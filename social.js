@@ -623,7 +623,7 @@ function editModal(p){
     try{
      await window.AcademicCoreInstance.saveAcademicProfile(fbUser.uid,{name,field,university:univ,bio:b});
     }catch(err){
-     return toast((err&&err.message)||sTr("تعذر حفظ الملف الأكاديمي","Could not save profile","Erreur"));
+     console.warn("Server profile sync skipped:",err&&err.message||err);
     }
    }
    if(SC.user&&SC.sb){
