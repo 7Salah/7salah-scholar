@@ -1,0 +1,25 @@
+/* 7Salah — redesign layer (loads last) */
+header.topbar{padding:8px 12px;gap:8px}
+header .header-actions{position:static;display:flex;align-items:center;gap:6px}
+#hmenu-btn svg{width:20px;height:20px;fill:currentColor}
+#hmenu{position:absolute;top:calc(100% + 6px);inset-inline-end:12px;z-index:30;
+  min-width:210px;padding:6px;display:flex;flex-direction:column;gap:2px;
+  background:var(--card);border:1px solid var(--line);border-radius:16px;
+  box-shadow:0 14px 34px rgba(11,40,84,.25)}
+#hmenu[hidden]{display:none}
+#hmenu>button{width:100%!important;height:auto!important;min-height:46px;
+  padding:0 12px!important;flex:none;display:flex;align-items:center;
+  justify-content:flex-start;gap:12px;border:0;border-radius:12px;
+  background:transparent;box-shadow:none;color:var(--ink);text-align:start}
+#hmenu>button:hover,#hmenu>button:active{background:var(--soft)}
+#hmenu>button::after{content:attr(aria-label);font-size:14.5px;font-weight:600}
+#hmenu>button svg{width:20px;height:20px;flex:none}
+
+.msheet{position:fixed;inset:0;z-index:60;background:rgba(5,15,35,.5);display:flex;align-items:flex-end;justify-content:center}
+.mpanel{width:100%;max-width:560px;background:var(--card);border-radius:24px 24px 0 0;padding:10px 16px calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -12px 40px rgba(0,0,0,.3)}
+.mgrab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 14px}
+.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.mtile{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 6px;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);font-size:13px;font-weight:700}
+.mtile svg{width:26px;height:26px;stroke:var(--gold);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mtile.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.mtile.on svg{stroke:#fff}
