@@ -577,7 +577,8 @@ async function profView(v){
  const vfB=SC.me&&SC.me.is_admin?h("button",{class:"btn",onclick:async()=>{const x=await SC.sb.rpc("admin_act",{act:p.verified?"unverify":"verify",tid:p.id});if(x.error)return toast(x.error.message);render()}},ic("star"),p.verified?"إلغاء التوثيق":"توثيق مميز"):null;
  const tcB=SC.me&&SC.me.is_admin?h("button",{class:"btn",onclick:async()=>{const x=await SC.sb.rpc("admin_act",{act:p.is_teacher?"unset_teacher":"set_teacher",tid:p.id});if(x.error)return toast(x.error.message);render()}},ic("cap"),p.is_teacher?"إزالة صفة الأستاذ":"اعتماد كأستاذ"):null;
 
- box.append(h("section",{class:"card pcard"},h("div",{class:"pcover"}),
+ const cvu=p.cover_url&&okU(p.cover_url)&&typeof SUPA!=="undefined"&&p.cover_url.startsWith(SUPA.url+"/")?p.cover_url:"";
+ box.append(h("section",{class:"card pcard"},h("div",{class:"pcover",style:cvu?"background-image:url('"+encodeURI(cvu).replace(/'/g,"%27")+"');background-size:cover;background-position:center":null}),
   h("div",{class:"pid"},h("div",{class:"pav"},av(p,88)),
    h("h3",{dir:"auto"},(p.name||p.username),p.verified?h("span",{class:"premium-badge"},ic("check",{w:2.6}),sTr("حساب مميز","Verified","Vérifié")):null,p.is_teacher?h("span",{class:"teacher-badge"},ic("cap"),sTr("أستاذ","Professor","Professeur")):null),
    h("div",{class:"meta ltr-handle"},"@"+p.username),p.researcher_uid?uidChip(p.researcher_uid):null,
@@ -595,6 +596,7 @@ async function profView(v){
 
 const square=(f,n)=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=c.height=n;const s=Math.min(i.width,i.height);
  c.getContext("2d").drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,n,n);c.toBlob(ok,"image/jpeg",.85)};i.onerror=no;i.src=URL.createObjectURL(f)});
+const wide=(f,w,hh)=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=w;c.height=hh;const r=Math.max(w/i.width,hh/i.height),dw=i.width*r,dh=i.height*r;c.getContext("2d").drawImage(i,(w-dw)/2,(hh-dh)/2,dw,dh);c.toBlob(ok,"image/jpeg",.82)};i.onerror=no;i.src=URL.createObjectURL(f)});
 
 function editModal(p){
  const I=(v,ph)=>h("input",{class:"cin",value:typeof v==="string"?v:"",placeholder:ph}),
@@ -602,11 +604,13 @@ function editModal(p){
   fl=h("input",{class:"cin",type:"text",maxlength:"80",autocomplete:"off",value:p.field?String(Net.discLabel(p.field)):"",placeholder:sTr("تخصصك الجامعي (اكتبه بحرية)","Your field of study (type freely)","Votre spécialité (saisie libre)")}),
   un=I(p.university,sTr("الجامعة / المؤسسة","University / Institution","Université")),
   bio=h("textarea",{class:"cta",maxlength:"300",placeholder:sTr("نبذة عن أبحاثك واهتماماتك","Academic bio & research interests","Biographie académique")},p.bio||""),
-  file=SC.user?h("input",{type:"file",accept:"image/*"}):null;
+  file=SC.user?h("input",{type:"file",accept:"image/*"}):null,
+  cvf=SC.user?h("input",{type:"file",accept:"image/*"}):null;
 
  const m=modal(
   h("h3",{},ic("pencil")," ",sTr("ملفي الأكاديمي","My Academic Profile","Mon profil académique")),
   file?[h("div",{class:"meta"},sTr("الصورة الشخصية","Avatar","Photo")),file]:null,
+  cvf?[h("div",{class:"meta"},sTr("صورة الغلاف","Cover photo","Photo de couverture")),cvf]:null,
   nm,fl,un,bio,
   h("button",{class:"pri",type:"button",onclick:async()=>{
    const name=nm.value.trim()||p.name||"Scholar";
@@ -628,7 +632,11 @@ function editModal(p){
      let url=p.avatar_url;const f=file&&file.files[0];
      if(f){const bl=await square(f,256),path=SC.user.id+"/avatar-"+Date.now()+".jpg",up=await SC.sb.storage.from("avatars").upload(path,bl,{contentType:"image/jpeg"});
       if(up.error)return toast(up.error.message);url=SC.sb.storage.from("avatars").getPublicUrl(path).data.publicUrl}
-     const r=await SC.sb.from("profiles").update({name,field,university:univ,bio:b,avatar_url:url}).eq("id",targetUuid);
+     const upd={name,field,university:univ,bio:b,avatar_url:url};
+     const cf=cvf&&cvf.files[0];
+     if(cf){const bl2=await wide(cf,1000,400),path2=SC.user.id+"/cover-"+Date.now()+".jpg",up2=await SC.sb.storage.from("avatars").upload(path2,bl2,{contentType:"image/jpeg"});
+      if(up2.error)return toast(up2.error.message);upd.cover_url=SC.sb.storage.from("avatars").getPublicUrl(path2).data.publicUrl}
+     const r=await SC.sb.from("profiles").update(upd).eq("id",targetUuid);
      if(r.error)return toast(r.error.message);
      await setUser((await SC.sb.auth.getSession()).data.session);
     }
