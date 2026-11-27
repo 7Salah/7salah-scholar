@@ -1,0 +1,315 @@
+{
+  "language": "en",
+  "level": "A1",
+  "version": 1,
+  "units": [
+    {
+      "id": "en-a1-u1",
+      "title_ar": "التحيات والمجاملات",
+      "title_en": "Greetings and politeness",
+      "cards": [
+        {
+          "id": "en-a1-u1-01",
+          "word": "hello",
+          "ar": "مرحباً",
+          "example": "Hello, how are you?",
+          "example_ar": "مرحباً، كيف حالك؟"
+        },
+        {
+          "id": "en-a1-u1-02",
+          "word": "goodbye",
+          "ar": "مع السلامة",
+          "example": "Goodbye, see you tomorrow.",
+          "example_ar": "مع السلامة، أراك غداً."
+        },
+        {
+          "id": "en-a1-u1-03",
+          "word": "please",
+          "ar": "من فضلك",
+          "example": "Please sit down.",
+          "example_ar": "تفضّل بالجلوس من فضلك."
+        },
+        {
+          "id": "en-a1-u1-04",
+          "word": "thank you",
+          "ar": "شكراً",
+          "example": "Thank you for your help.",
+          "example_ar": "شكراً على مساعدتك."
+        },
+        {
+          "id": "en-a1-u1-05",
+          "word": "sorry",
+          "ar": "آسف",
+          "example": "Sorry, I am late.",
+          "example_ar": "آسف، لقد تأخرت."
+        },
+        {
+          "id": "en-a1-u1-06",
+          "word": "yes",
+          "ar": "نعم",
+          "example": "Yes, I understand.",
+          "example_ar": "نعم، أنا أفهم."
+        },
+        {
+          "id": "en-a1-u1-07",
+          "word": "no",
+          "ar": "لا",
+          "example": "No, thank you.",
+          "example_ar": "لا، شكراً."
+        },
+        {
+          "id": "en-a1-u1-08",
+          "word": "good morning",
+          "ar": "صباح الخير",
+          "example": "Good morning, teacher.",
+          "example_ar": "صباح الخير يا أستاذ."
+        },
+        {
+          "id": "en-a1-u1-09",
+          "word": "good night",
+          "ar": "تصبح على خير",
+          "example": "Good night, my friend.",
+          "example_ar": "تصبح على خير يا صديقي."
+        },
+        {
+          "id": "en-a1-u1-10",
+          "word": "welcome",
+          "ar": "أهلاً وسهلاً",
+          "example": "Welcome to our university.",
+          "example_ar": "أهلاً بك في جامعتنا."
+        }
+      ]
+    },
+    {
+      "id": "en-a1-u2",
+      "title_ar": "الناس والعائلة",
+      "title_en": "People and family",
+      "cards": [
+        {
+          "id": "en-a1-u2-01",
+          "word": "mother",
+          "ar": "أمّ",
+          "example": "My mother is at home.",
+          "example_ar": "أمي في البيت."
+        },
+        {
+          "id": "en-a1-u2-02",
+          "word": "father",
+          "ar": "أب",
+          "example": "My father works in the city.",
+          "example_ar": "أبي يعمل في المدينة."
+        },
+        {
+          "id": "en-a1-u2-03",
+          "word": "brother",
+          "ar": "أخ",
+          "example": "I have one brother.",
+          "example_ar": "لدي أخ واحد."
+        },
+        {
+          "id": "en-a1-u2-04",
+          "word": "sister",
+          "ar": "أخت",
+          "example": "Her sister is a doctor.",
+          "example_ar": "أختها طبيبة."
+        },
+        {
+          "id": "en-a1-u2-05",
+          "word": "friend",
+          "ar": "صديق",
+          "example": "He is my best friend.",
+          "example_ar": "هو أفضل أصدقائي."
+        },
+        {
+          "id": "en-a1-u2-06",
+          "word": "teacher",
+          "ar": "معلّم",
+          "example": "The teacher is kind.",
+          "example_ar": "المعلّم لطيف."
+        },
+        {
+          "id": "en-a1-u2-07",
+          "word": "student",
+          "ar": "طالب",
+          "example": "I am a student.",
+          "example_ar": "أنا طالب."
+        },
+        {
+          "id": "en-a1-u2-08",
+          "word": "man",
+          "ar": "رجل",
+          "example": "The man is tall.",
+          "example_ar": "الرجل طويل."
+        },
+        {
+          "id": "en-a1-u2-09",
+          "word": "woman",
+          "ar": "امرأة",
+          "example": "The woman is reading.",
+          "example_ar": "المرأة تقرأ."
+        },
+        {
+          "id": "en-a1-u2-10",
+          "word": "child",
+          "ar": "طفل",
+          "example": "The child is playing.",
+          "example_ar": "الطفل يلعب."
+        }
+      ]
+    },
+    {
+      "id": "en-a1-u3",
+      "title_ar": "الحياة اليومية",
+      "title_en": "Daily life",
+      "cards": [
+        {
+          "id": "en-a1-u3-01",
+          "word": "water",
+          "ar": "ماء",
+          "example": "I drink water every day.",
+          "example_ar": "أشرب الماء كل يوم."
+        },
+        {
+          "id": "en-a1-u3-02",
+          "word": "bread",
+          "ar": "خبز",
+          "example": "We eat bread for breakfast.",
+          "example_ar": "نأكل الخبز في الفطور."
+        },
+        {
+          "id": "en-a1-u3-03",
+          "word": "house",
+          "ar": "منزل",
+          "example": "Their house is big.",
+          "example_ar": "منزلهم كبير."
+        },
+        {
+          "id": "en-a1-u3-04",
+          "word": "book",
+          "ar": "كتاب",
+          "example": "This book is interesting.",
+          "example_ar": "هذا الكتاب مثير للاهتمام."
+        },
+        {
+          "id": "en-a1-u3-05",
+          "word": "time",
+          "ar": "وقت",
+          "example": "I do not have time.",
+          "example_ar": "ليس لدي وقت."
+        },
+        {
+          "id": "en-a1-u3-06",
+          "word": "day",
+          "ar": "يوم",
+          "example": "Today is a good day.",
+          "example_ar": "اليوم يوم جميل."
+        },
+        {
+          "id": "en-a1-u3-07",
+          "word": "night",
+          "ar": "ليل",
+          "example": "It is cold at night.",
+          "example_ar": "الجو بارد في الليل."
+        },
+        {
+          "id": "en-a1-u3-08",
+          "word": "eat",
+          "ar": "يأكل",
+          "example": "They eat lunch at noon.",
+          "example_ar": "هم يتناولون الغداء ظهراً."
+        },
+        {
+          "id": "en-a1-u3-09",
+          "word": "drink",
+          "ar": "يشرب",
+          "example": "I like to drink tea.",
+          "example_ar": "أحب أن أشرب الشاي."
+        },
+        {
+          "id": "en-a1-u3-10",
+          "word": "sleep",
+          "ar": "ينام",
+          "example": "I sleep early.",
+          "example_ar": "أنام مبكراً."
+        }
+      ]
+    },
+    {
+      "id": "en-a1-u4",
+      "title_ar": "الحياة الجامعية",
+      "title_en": "University life",
+      "cards": [
+        {
+          "id": "en-a1-u4-01",
+          "word": "university",
+          "ar": "جامعة",
+          "example": "I study at the university.",
+          "example_ar": "أدرس في الجامعة."
+        },
+        {
+          "id": "en-a1-u4-02",
+          "word": "lecture",
+          "ar": "محاضرة",
+          "example": "The lecture starts at nine.",
+          "example_ar": "تبدأ المحاضرة في التاسعة."
+        },
+        {
+          "id": "en-a1-u4-03",
+          "word": "exam",
+          "ar": "امتحان",
+          "example": "The exam is next week.",
+          "example_ar": "الامتحان الأسبوع القادم."
+        },
+        {
+          "id": "en-a1-u4-04",
+          "word": "library",
+          "ar": "مكتبة",
+          "example": "She is in the library.",
+          "example_ar": "هي في المكتبة."
+        },
+        {
+          "id": "en-a1-u4-05",
+          "word": "study",
+          "ar": "يدرس",
+          "example": "We study together.",
+          "example_ar": "ندرس معاً."
+        },
+        {
+          "id": "en-a1-u4-06",
+          "word": "learn",
+          "ar": "يتعلّم",
+          "example": "I want to learn English.",
+          "example_ar": "أريد أن أتعلّم الإنجليزية."
+        },
+        {
+          "id": "en-a1-u4-07",
+          "word": "read",
+          "ar": "يقرأ",
+          "example": "I read a book every day.",
+          "example_ar": "أقرأ كتاباً كل يوم."
+        },
+        {
+          "id": "en-a1-u4-08",
+          "word": "write",
+          "ar": "يكتب",
+          "example": "Please write your name.",
+          "example_ar": "من فضلك اكتب اسمك."
+        },
+        {
+          "id": "en-a1-u4-09",
+          "word": "question",
+          "ar": "سؤال",
+          "example": "I have a question.",
+          "example_ar": "لدي سؤال."
+        },
+        {
+          "id": "en-a1-u4-10",
+          "word": "answer",
+          "ar": "إجابة",
+          "example": "The answer is correct.",
+          "example_ar": "الإجابة صحيحة."
+        }
+      ]
+    }
+  ]
+}
