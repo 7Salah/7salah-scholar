@@ -59,6 +59,16 @@
     if ((!local || !local.name) && remote && remote.name) out.name = remote.name;
     return out;
   }
+  function validBattle(b) { return b && typeof b.n === "number" && typeof b.hp === "number" && Array.isArray(b.gear); }
+  // الأكثر تقدماً يفوز: وحوش مهزومة أكثر، ثم مرحلة أعلى، ثم حياة وحش أقل
+  function mergeBattle(a, b) {
+    if (!validBattle(a)) return validBattle(b) ? b : null;
+    if (!validBattle(b)) return a;
+    var ka = a.kills || 0, kb = b.kills || 0;
+    if (ka !== kb) return ka > kb ? a : b;
+    if (a.n !== b.n) return a.n > b.n ? a : b;
+    return a.hp <= b.hp ? a : b;
+  }
   function idsOf(decks) {
     var d = [], c = [];
     (decks || []).forEach(function (x) { if (x && x.id) { d.push(x.id); (x.cards || []).forEach(function (y) { if (y && y.id) c.push(y.id); }); } });
@@ -76,7 +86,7 @@
   // ---------- التخزين المحلي للحالة ----------
   function loadMeta() { try { var x = JSON.parse(localStorage.getItem(META_KEY)); if (x && typeof x === "object") return x; } catch (e) {} return { uid: null, ids: { d: [], c: [] }, tomb: { d: {}, c: {} }, last: "" }; }
   function saveMeta(x) { try { localStorage.setItem(META_KEY, JSON.stringify(x)); } catch (e) {} }
-  function sigNow() { try { return (localStorage.getItem("7s_decks") || "") + "|" + (localStorage.getItem("7s_prof") || ""); } catch (e) { return ""; } }
+  function sigNow() { try { return (localStorage.getItem("7s_decks") || "") + "|" + (localStorage.getItem("7s_prof") || "") + "|" + (localStorage.getItem("7s_battle") || ""); } catch (e) { return ""; } }
 
   var busy = false, lastErr = 0;
   async function syncNow() {
@@ -91,7 +101,7 @@
       if (!c) return;
       var meta = loadMeta(), sameUser = meta.uid === u.id;
       if (sameUser) trackRemovals(meta, S.decks);
-      var r = await c.from("user_backup").select("decks,prof,tomb").eq("user_id", u.id).maybeSingle();
+      var r = await c.from("user_backup").select("decks,prof,tomb,battle").eq("user_id", u.id).maybeSingle();
       if (r.error) throw r.error;
       var remote = r.data || { decks: [], prof: {}, tomb: {} };
       var localDecks = S.decks, tomb;
@@ -99,18 +109,23 @@
         if (localDecks.length && !confirm(m("mix"))) localDecks = [];
         tomb = mergeTomb({}, remote.tomb);
       } else tomb = mergeTomb(meta.tomb, remote.tomb);
+      var B = window.__battle, declined = meta.uid && !sameUser && localDecks !== S.decks;
+      var localBattle = B && !declined ? B.state() : null;
+      var battle = mergeBattle(localBattle, remote.battle);
       var merged = mergeDecks(localDecks, remote.decks, tomb);
       var prof = mergeProf(S.prof, remote.prof);
       var changedLocal = stable(merged) !== stable(S.decks) || stable(prof) !== stable(S.prof);
+      var changedBattle = !!(B && ((battle && stable(battle) !== stable(B.state())) || (declined && !battle)));
+      if (changedBattle) { if (battle) B.replace(battle); else B.reset(); }
       if (changedLocal) { S.decks = merged; S.prof = prof; persist(); }
-      var changedRemote = stable(merged) !== stable(remote.decks || []) || stable(prof) !== stable(remote.prof || {}) || stable(tomb) !== stable(remote.tomb || {});
+      var changedRemote = stable(merged) !== stable(remote.decks || []) || stable(prof) !== stable(remote.prof || {}) || stable(tomb) !== stable(remote.tomb || {}) || (battle && stable(battle) !== stable(remote.battle || {}));
       if (changedRemote) {
         if (JSON.stringify(merged).length > MAX_BYTES) { toast(m("big")); return; }
-        var w = await c.from("user_backup").upsert({ user_id: u.id, decks: merged, prof: S.prof, tomb: tomb, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+        var w = await c.from("user_backup").upsert({ user_id: u.id, decks: merged, prof: S.prof, tomb: tomb, battle: battle || {}, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
         if (w.error) throw w.error;
       }
       saveMeta({ uid: u.id, ids: idsOf(S.decks), tomb: tomb, last: sigNow() });
-      if (changedLocal) { toast(m("ok")); try { render(); } catch (e) {} }
+      if (changedLocal || changedBattle) { toast(m("ok")); try { render(); } catch (e) {} }
     } catch (e) {
       if (Date.now() - lastErr > 6e4) console.warn("[sync]", e && e.message || e);
       lastErr = Date.now();
@@ -134,5 +149,5 @@
     setInterval(tick, 8000);
     document.addEventListener("visibilitychange", function () { if (document.hidden) { try { if (isStale()) syncNow(); } catch (e) {} } else lastPull = 0; });
   });
-  window.__sync = { mergeDecks: mergeDecks, mergeTomb: mergeTomb, mergeProf: mergeProf, pickCard: pickCard, trackRemovals: trackRemovals, idsOf: idsOf, syncNow: syncNow };
+  window.__sync = { mergeDecks: mergeDecks, mergeTomb: mergeTomb, mergeProf: mergeProf, mergeBattle: mergeBattle, pickCard: pickCard, trackRemovals: trackRemovals, idsOf: idsOf, syncNow: syncNow };
 })();
