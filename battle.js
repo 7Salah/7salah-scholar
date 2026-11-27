@@ -12,17 +12,17 @@
     { e: "🐲", hp: 230, ar: "تنين الامتحان", en: "Exam Dragon", fr: "Dragon de l'examen" }
   ];
   var GEAR = [
-    { e: "⚔️", ar: "سيف التركيز", en: "Sword of Focus", fr: "Épée de concentration" },
-    { e: "🛡️", ar: "درع الصبر", en: "Shield of Patience", fr: "Bouclier de patience" },
-    { e: "📜", ar: "لفافة الحكمة", en: "Scroll of Wisdom", fr: "Parchemin de sagesse" },
-    { e: "🥾", ar: "حذاء السرعة", en: "Boots of Speed", fr: "Bottes de vitesse" },
-    { e: "💍", ar: "خاتم الذاكرة", en: "Ring of Memory", fr: "Anneau de mémoire" },
-    { e: "👑", ar: "تاج المعرفة", en: "Crown of Knowledge", fr: "Couronne du savoir" }
+    { e: "⚔️", ar: "سيف التركيز", en: "Sword of Focus", fr: "Épée de concentration", da: "يشتدّ حدّها كلما ركّزت أكثر في جلسة الدراسة.", de: "It sharpens the more you focus in a study session.", df: "Elle s'aiguise quand vous restez concentré." },
+    { e: "🛡️", ar: "درع الصبر", en: "Shield of Patience", fr: "Bouclier de patience", da: "يحميك من الملل في المواد الصعبة.", de: "Protects you from boredom in hard subjects.", df: "Vous protège de l'ennui dans les matières difficiles." },
+    { e: "📜", ar: "لفافة الحكمة", en: "Scroll of Wisdom", fr: "Parchemin de sagesse", da: "تحفظ ما تعلمته من المحاضرات.", de: "Keeps what you learned from lectures.", df: "Garde ce que vous avez appris en cours." },
+    { e: "🥾", ar: "حذاء السرعة", en: "Boots of Speed", fr: "Bottes de vitesse", da: "تخطو بك سريعاً إلى مراجعة اليوم.", de: "Gets you quickly to today's review.", df: "Vous mène vite à la révision du jour." },
+    { e: "💍", ar: "خاتم الذاكرة", en: "Ring of Memory", fr: "Anneau de mémoire", da: "يعيد إليك البطاقات التي كدتَ تنساها.", de: "Brings back the cards you almost forgot.", df: "Ramène les cartes presque oubliées." },
+    { e: "👑", ar: "تاج المعرفة", en: "Crown of Knowledge", fr: "Couronne du savoir", da: "لا يلبسه إلا من هزم كل الوحوش الأولى.", de: "Worn only by those who beat the first monsters.", df: "Réservée à ceux qui ont vaincu les premiers monstres." }
   ];
   var TXT = {
-    ar: { title: "معركة اليوم", hero: "البطل", dmg: "ضرر", kills: "وحوش مهزومة", coins: "عملات", gear: "المعدات", none: "لا معدات بعد. اهزم وحشاً لتحصل على أولها.", bonus: "زيادة الضرر", hit: "ضربة", win: "هزمتَ {m}!", drop: "حصلتَ على {g}", tip: "ادرس أو راجع بطاقاتك لتضرب الوحش." },
-    en: { title: "Today's battle", hero: "Hero", dmg: "damage", kills: "Monsters defeated", coins: "Coins", gear: "Gear", none: "No gear yet. Defeat a monster to earn your first.", bonus: "Damage bonus", hit: "Hit", win: "You defeated {m}!", drop: "You got {g}", tip: "Study or review your cards to hit the monster." },
-    fr: { title: "Bataille du jour", hero: "Héros", dmg: "dégâts", kills: "Monstres vaincus", coins: "Pièces", gear: "Équipement", none: "Pas encore d'équipement. Vainquez un monstre.", bonus: "Bonus de dégâts", hit: "Coup", win: "Vous avez vaincu {m} !", drop: "Vous obtenez {g}", tip: "Étudiez ou révisez vos cartes pour frapper le monstre." }
+    ar: { title: "معركة اليوم", hero: "البطل", dmg: "ضرر", kills: "وحوش مهزومة", coins: "عملات", gear: "المعدات", none: "لا معدات بعد. اهزم وحشاً لتحصل على أولها.", bonus: "زيادة الضرر", hit: "ضربة", win: "هزمتَ {m}!", drop: "حصلتَ على {g}", tip: "ادرس أو راجع بطاقاتك لتضرب الوحش.", gearBtn: "المعدات", gearTitle: "معداتك", owned: "مملوكة", need: "اهزم {n} وحش لتحصل عليها", effect: "+10% ضرر", total: "الزيادة الكلية", mons: "الوحوش", now: "الحالي", done: "مهزوم", close: "إغلاق" },
+    en: { title: "Today's battle", hero: "Hero", dmg: "damage", kills: "Monsters defeated", coins: "Coins", gear: "Gear", none: "No gear yet. Defeat a monster to earn your first.", bonus: "Damage bonus", hit: "Hit", win: "You defeated {m}!", drop: "You got {g}", tip: "Study or review your cards to hit the monster.", gearBtn: "Gear", gearTitle: "Your gear", owned: "Owned", need: "Defeat {n} more monsters to get it", effect: "+10% damage", total: "Total bonus", mons: "Monsters", now: "Current", done: "Defeated", close: "Close" },
+    fr: { title: "Bataille du jour", hero: "Héros", dmg: "dégâts", kills: "Monstres vaincus", coins: "Pièces", gear: "Équipement", none: "Pas encore d'équipement. Vainquez un monstre.", bonus: "Bonus de dégâts", hit: "Coup", win: "Vous avez vaincu {m} !", drop: "Vous obtenez {g}", tip: "Étudiez ou révisez vos cartes pour frapper le monstre.", gearBtn: "Équipement", gearTitle: "Votre équipement", owned: "Obtenu", need: "Vainquez {n} monstres pour l'obtenir", effect: "+10 % de dégâts", total: "Bonus total", mons: "Monstres", now: "Actuel", done: "Vaincu", close: "Fermer" }
   };
   function lang() { try { return (S && S.lang) || "ar"; } catch (e) { return "ar"; } }
   function T(k, o) { var s = (TXT[lang()] || TXT.en)[k] || TXT.en[k] || k; return o ? s.replace(/\{(\w+)\}/g, function (a, x) { return o[x]; }) : s; }
@@ -92,6 +92,8 @@
     else g.append(el("div", "", T("none")));
     g.append(el("div", "", T("kills") + ": " + st.kills + " · " + T("coins") + ": " + st.coins));
     c.append(g);
+    var gb = el("button", "btn", "🎒 " + T("gearBtn")); gb.type = "button"; gb.style.marginTop = "8px"; gb.addEventListener("click", openGear);
+    c.append(gb);
     return c;
   }
   function mount(flash) {
@@ -105,6 +107,60 @@
       else if (v.firstElementChild && v.firstElementChild.nextSibling) v.insertBefore(c, v.firstElementChild.nextSibling);
       else v.appendChild(c);
     } catch (e) {}
+  }
+
+  // ---------- شاشة المعدات ----------
+  var opener = null;
+  function closeGear() {
+    var o = document.getElementById("battle-gear");
+    if (o && o.parentNode) o.parentNode.removeChild(o);
+    document.removeEventListener("keydown", onKey);
+    if (opener && opener.focus) { try { opener.focus(); } catch (e) {} }
+    opener = null;
+  }
+  function onKey(e) { if (e.key === "Escape") closeGear(); }
+  function openGear(ev) {
+    try {
+      closeGear();
+      opener = ev && ev.currentTarget ? ev.currentTarget : null;
+      var rtl = lang() === "ar";
+      var ov = el("div"); ov.id = "battle-gear";
+      ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", T("gearTitle")); ov.setAttribute("dir", rtl ? "rtl" : "ltr");
+      ov.style.cssText = "position:fixed;inset:0;z-index:99998;background:rgba(0,12,40,.72);display:flex;align-items:center;justify-content:center;padding:16px;";
+      ov.addEventListener("click", function (e) { if (e.target === ov) closeGear(); });
+      var box = el("div", "card");
+      box.style.cssText = "width:100%;max-width:420px;max-height:85vh;overflow:auto;padding:18px;";
+      box.append(el("h2", "", "🎒 " + T("gearTitle")));
+      box.append(el("div", "bt-meta", T("total") + ": +" + st.gear.length * 10 + "% · " + T("coins") + ": " + st.coins));
+      GEAR.forEach(function (g, i) {
+        var has = st.gear.indexOf(i) >= 0;
+        var row = el("div", "bt-row"); row.style.cssText = "margin:12px 0;" + (has ? "" : "opacity:.55;");
+        row.append(el("div", "bt-mon", has ? g.e : "🔒")); row.lastChild.style.fontSize = "34px";
+        var side = el("div"); side.style.flex = "1";
+        side.append(el("b", "", name(g)));
+        side.append(el("div", "bt-meta", (g["d" + lang().charAt(0)] || g.de)));
+        side.append(el("div", "bt-meta", has ? "✅ " + T("owned") + " · " + T("effect") : T("need", { n: Math.max(1, i + 1 - st.kills) })));
+        row.append(side); box.append(row);
+      });
+      box.append(el("h3", "", T("mons")));
+      for (var k = 0; k < MON.length; k++) {
+        var m = MON[k], cur = (st.n % MON.length) === k, beaten = st.kills > k;
+        var r = el("div", "bt-meta"); r.style.cssText = "margin:6px 0;";
+        r.textContent = m.e + " " + name(m) + (cur ? " · " + T("now") : beaten ? " · ✅ " + T("done") : "");
+        box.append(r);
+      }
+      var cl = el("button", "btn", T("close")); cl.type = "button"; cl.addEventListener("click", closeGear);
+      cl.style.cssText = "display:block;margin:14px auto 0;";
+      box.append(cl); ov.append(box); document.body.appendChild(ov);
+      document.addEventListener("keydown", onKey);
+      try { cl.focus(); } catch (e) {}
+    } catch (e) { console.warn("[battle]", e); }
+  }
+  // يستبدل الحالة (تستعمله المزامنة) بعد التحقق من الشكل
+  function replace(x) {
+    if (!x || typeof x.n !== "number" || typeof x.hp !== "number" || !Array.isArray(x.gear)) return false;
+    st = { n: Math.max(0, x.n | 0), hp: x.hp, gear: x.gear.filter(function (i) { return i >= 0 && i < GEAR.length; }).slice(0, GEAR.length), kills: Math.max(0, x.kills | 0), coins: Math.max(0, x.coins | 0) };
+    save(st); mount(false); return true;
   }
 
   // ---------- الربط ----------
@@ -130,5 +186,5 @@
     window.render = function () { var r = origRender.apply(this, arguments); mount(false); return r; };
   }
   window.addEventListener("load", function () { setTimeout(function () { mount(false); }, 0); });
-  window.__battle = { applyHit: applyHit, state: function () { return st; }, reset: function () { st = fresh(); save(st); }, maxHp: maxHp };
+  window.__battle = { openGear: openGear, closeGear: closeGear, replace: replace, applyHit: applyHit, state: function () { return st; }, reset: function () { st = fresh(); save(st); }, maxHp: maxHp };
 })();
