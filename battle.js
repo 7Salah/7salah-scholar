@@ -233,7 +233,7 @@
   // ---------- محرك الإطارات (Sprite) ----------
   var SP = window.HERO_SPRITES || null, SK = 0.72, spAnim = "idle", spF = 0, spTimer = null, seqT = [], spX = 0, spFace = 1;
   function dirv() { return lang() === "ar" ? -1 : 1; }
-  function spOn() { return !!(SP && A); }
+  function spOn() { return !!SP; }
   function spDraw() {
     var h = document.getElementById("battle-hero"); if (!h || !SP) return;
     var d = h.firstChild, a = SP.anims[spAnim] || SP.anims.idle;
@@ -298,8 +298,9 @@
   }
   function applyPose(cls) {
     var i = document.getElementById("battle-hero");
-    if (!i || !A) return;
+    if (!i) return;
     if (spOn()) { spResume(); return; }
+    if (!A) return;
     var d = poseData();
     i.src = d.s; i.style.height = d.h + "px";
     i.classList.remove("bt-lunge", "bt-hop", "bt-wave");
@@ -412,7 +413,7 @@
     var c = el("div", "card"); c.id = "battle-card"; c.setAttribute("role", "group"); c.setAttribute("aria-label", T("title")); c.style.setProperty("--bt-dir", lang() === "ar" ? "-1" : "1");
     c.append(el("div", "bt-meta", T("title") + " · " + T("hero") + ": " + heroLevel() + " · " + name(ttl)));
     var sc = el("div", "bt-scene"); sc.style.cssText = "background:" + arena.bg + ";";
-    if (A && A.body) {
+    if (spOn() || (A && A.body)) {
       var hb = el("button", "bt-herobtn"); hb.type = "button"; hb.setAttribute("aria-label", T("heroBtn")); hb.addEventListener("click", onHeroTap);
       var img;
       if (spOn()) {

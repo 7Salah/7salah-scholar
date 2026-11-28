@@ -1,6 +1,6 @@
-/* أطلس حركة البطل: كل صف حركة، وكل عمود إطار. الملف hero-sprites.webp يجب أن يكون بجانب index.html */
+/* أطلس حركة البطل: كل صف حركة، وكل عمود إطار. الملف hero-sprites.png يجب أن يكون بجانب index.html */
 window.HERO_SPRITES = {
-  src: "hero-sprites.webp", cw: 172, ch: 181, cols: 8, rows: 8,
+  src: "hero-sprites.png", cw: 172, ch: 181, cols: 8, rows: 8,
   anims: {
     idle:    { row: 0, n: 6, fps: 6,  loop: true },
     walk:    { row: 1, n: 8, fps: 9,  loop: true },
