@@ -121,3 +121,15 @@ async function instGroups(out,i){
  try{const box=v.lastElementChild,card=box&&box.firstElementChild;if(!card||!SC.uid)return;const uid=SC.uid;
   const r=await SC.sb.rpc("user_institutions",{uid});if(r.error||!(r.data||[]).length||SC.uid!==uid||!card.isConnected)return;
   card.append(h("div",{class:"btns",style:"justify-content:center"},r.data.map(x=>h("button",{class:"btn",onclick:()=>openInst(x.id)},(x.kind==="lab"?"🔬 ":"🏛 ")+x.name+(x.verified?" ✓":"")))))}catch(e){}}}
+
+// ---------- ربط الجامعات بتبويب «المجتمع» ----------
+// 1) عرض شاشتي القائمة والصفحة   2) بلاطة 🏛 في شريط المجتمع
+{const _cb=comBody;comBody=function(v){
+ if(SC.view==="inst"||SC.view==="instp"){if(window.stopChat)stopChat();v.append(comNav(SC.user));return SC.view==="inst"?instView(v):instPage(v)}
+ return _cb(v)}}
+{const _cn=comNav;comNav=function(u){const nav=_cn(u);
+ try{const grid=nav.querySelector(".cgrid"),V=SC.view||"feed",on=V==="inst"||V==="instp";
+  const label=S.lang==="ar"?"الجامعات":S.lang==="fr"?"Universités":"Universities";
+  const b=h("button",{class:"ctile"+(on?" on":""),type:"button","aria-current":on?"page":null,onclick:()=>{SC.view="inst";SC.iid=null;render()}},h("span",{style:"font-size:20px;line-height:1"},"🏛"),h("span",{},label));
+  grid.insertBefore(b,grid.children[4]||null);grid.style.setProperty("--n",String(grid.children.length))}catch(e){}
+ return nav}}
