@@ -233,7 +233,21 @@
   // ---------- محرك الإطارات (Sprite) ----------
   var SP = window.HERO_SPRITES || null, SK = 0.72, spAnim = "idle", spF = 0, spTimer = null, seqT = [], spX = 0, spFace = 1;
   function dirv() { return lang() === "ar" ? -1 : 1; }
-  function spOn() { return !!SP; }
+  var spReady = false;
+  function spOn() { return !!(SP && spReady); }
+  // نتحقق أن صورة الحركة موجودة فعلاً قبل استعمالها، وإلا نعود للشكل البسيط
+  (function () {
+    if (!SP) return;
+    var tries = [SP.src], alt = SP.src.replace(/\.(png|webp)$/i, function (m, e) { return e.toLowerCase() === "png" ? ".webp" : ".png"; });
+    if (alt !== SP.src) tries.push(alt);
+    (function next() {
+      if (!tries.length) { SP = null; try { mount(false); } catch (e) {} return; }
+      var u = tries.shift(), im = new Image();
+      im.onload = function () { SP.src = u; spReady = true; try { mount(false); } catch (e) {} };
+      im.onerror = next;
+      im.src = u;
+    })();
+  })();
   function spDraw() {
     var h = document.getElementById("battle-hero"); if (!h || !SP) return;
     var d = h.firstChild, a = SP.anims[spAnim] || SP.anims.idle;
