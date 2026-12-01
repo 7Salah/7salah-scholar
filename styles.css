@@ -2825,3 +2825,13 @@ header #lang.lang{
 
 
 
+
+/* animated 7SALAH logo */
+.l7{transform-box:fill-box;transform-origin:center;animation:l7-pop 1.2s cubic-bezier(.3,1.4,.5,1) both}
+.l7 path{transform-box:fill-box;animation:l7-b .8s cubic-bezier(.2,.8,.2,1) calc(var(--i)*.09s) both}
+.l7 path.b{--from:translateX(-18px)}.l7 path.r{--from:translateY(20px)}
+@keyframes l7-pop{from{transform:scale(.9)}to{transform:scale(1)}}
+@keyframes l7-b{from{opacity:0;transform:var(--from)}to{opacity:1;transform:none}}
+.l7s .gl{transform:translateX(-60px) skewX(-20deg);animation:l7-gl 5s cubic-bezier(.3,.2,.7,.8) 1.3s infinite}
+@keyframes l7-gl{0%,68%{transform:translateX(-60px) skewX(-20deg)}100%{transform:translateX(150px) skewX(-20deg)}}
+@media (prefers-reduced-motion:reduce){.l7,.l7 path,.l7s .gl{animation:none!important}.l7s .gl{opacity:0}}
