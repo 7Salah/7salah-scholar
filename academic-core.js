@@ -121,6 +121,9 @@
           name: profileFields && profileFields.name,
           field: profileFields && profileFields.field,
           university: profileFields && profileFields.university,
+          institutionId: profileFields && profileFields.institutionId,
+          faculty: profileFields && profileFields.faculty,
+          academicLevel: profileFields && profileFields.academicLevel,
           academicTitle: profileFields && (profileFields.academicTitle || profileFields.title),
           bio: profileFields && profileFields.bio
         })

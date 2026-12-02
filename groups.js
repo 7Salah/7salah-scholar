@@ -5,23 +5,36 @@ const gTr=(a,e,f)=>S.lang==="ar"?a:S.lang==="fr"?(f||e):e;
 const lvSel=any=>h("select",{class:"cin"},h("option",{value:""},any?gTr("كل المستويات","All levels","Tous niveaux"):gTr("المستوى (اختياري)","Level (optional)","Niveau")),LVCODE.map((c,i)=>h("option",{value:c},S.lang==="ar"?LVN[i]:LVN_EN[i])));
 const lvName=c=>{const idx=LVCODE.indexOf(c);if(idx<0)return"";return S.lang==="ar"?LVN[idx]:LVN_EN[idx]};
 
-function newGroupModal(){
+function newGroupModal(opts){
+ opts=opts||{};
  const me=window.Net?Net.myIdentity():{id:SC.user&&SC.user.id,name:(SC.me&&SC.me.name)||S.prof.name||"Scholar",username:(SC.me&&SC.me.username)||"scholar"};
  const ti=h("input",{class:"cin",placeholder:gTr("اسم المجموعة: مثال، حلقة علم الاجتماع","Group name: e.g., Sociology Seminar","Nom du groupe"),maxlength:"80"});
  const fd=window.Net?h("select",{class:"cin"},Net.DISCIPLINES.map(d=>h("option",{value:d.id||"General",selected:(me.field||"")===d.id?"selected":null},d.id?(d[S.lang]||d.en):gTr("متعدد التخصصات","Interdisciplinary","Interdisciplinaire")))):null;
  const sb=h("input",{class:"cin",placeholder:gTr("المادة / الموضوع البحثي (اختياري)","Subject / Research topic (optional)","Matière"),maxlength:"80"});
  const lv=lvSel(false);
- const un=h("input",{class:"cin",placeholder:gTr("الجامعة (اختياري)","University (optional)","Université"),maxlength:"80",value:me.university||""});
+ const initUniv=opts.university||me.university||"";
+ const univPicker=typeof window.createInstitutionPicker==="function"
+  ?window.createInstitutionPicker({
+    initialValue:initUniv,
+    placeholder:gTr("الجامعة الرسمية (اختياري)","Official University (optional)","Université (optionnel)")
+   })
+  :null;
+ const un=univPicker?univPicker.el:h("input",{class:"cin",placeholder:gTr("الجامعة (اختياري)","University (optional)","Université"),maxlength:"80",value:initUniv});
  const pub=h("input",{type:"checkbox",checked:true});
  const createBtn=h("button",{class:"pri",type:"button",onclick:async()=>{
   const title=ti.value.trim();if(!title)return toast(gTr("اكتب اسم المجموعة","Enter a group name","Entrez un nom"));
+  const selInst=univPicker&&univPicker.getSelected();
+  const univStr=(selInst?(S.lang==="ar"?selInst.nameAr:selInst.nameFr):(univPicker?univPicker.getValue():un.value.trim())).slice(0,120);
   createBtn.disabled=true;
   if(SC.user&&SC.sb){
    try{
-    const r=await SC.sb.rpc("create_study_group",{ttl:title,subj:sb.value,lvl:lv.value||null,univ:un.value,pub:pub.checked});
+    const r=await SC.sb.rpc("create_study_group",{ttl:title,subj:sb.value,lvl:lv.value||null,univ:univStr,pub:pub.checked});
     if(!r.error&&r.data){
+     if(selInst&&selInst.supabaseId){
+      await SC.sb.from("conversations").update({institution_id:selInst.supabaseId}).eq("id",r.data).catch(()=>{});
+     }
      if(window.Net){
-      Net.apiPost("/api/groups",{title,field:(fd&&fd.value)||sb.value||"General",level:lv.value||"",university:un.value.trim(),description:sb.value.trim(),visibility:pub.checked?"public":"private",creatorId:me.id,creatorName:me.name,creatorHandle:me.username}).catch(()=>{});
+      Net.apiPost("/api/groups",{title,field:(fd&&fd.value)||sb.value||"General",level:lv.value||"",university:univStr,institutionId:selInst?selInst.id:(opts.institutionId||null),description:sb.value.trim(),visibility:pub.checked?"public":"private",creatorId:me.id,creatorName:me.name,creatorHandle:me.username}).catch(()=>{});
      }
      m.remove();return openChat(r.data,"👥 "+title);
     }
@@ -29,7 +42,7 @@ function newGroupModal(){
   }
   if(window.Net){
    try{
-    const res=await Net.apiPost("/api/groups",{title,field:(fd&&fd.value)||sb.value||"General",level:lv.value||"",university:un.value.trim(),description:sb.value.trim(),visibility:pub.checked?"public":"private",creatorId:me.id,creatorName:me.name,creatorHandle:me.username});
+    const res=await Net.apiPost("/api/groups",{title,field:(fd&&fd.value)||sb.value||"General",level:lv.value||"",university:univStr,institutionId:selInst?selInst.id:(opts.institutionId||null),description:sb.value.trim(),visibility:pub.checked?"public":"private",creatorId:me.id,creatorName:me.name,creatorHandle:me.username});
     m.remove();
     toast(gTr("تم إنشاء المجموعة ✓ · رمز الدعوة: ","Group created ✓ · Invite code: ","Groupe créé ✓ · Code : ")+res.group.inviteCode);
     return openChat(res.group.id,"👥 "+res.group.title);

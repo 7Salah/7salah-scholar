@@ -45,6 +45,21 @@ export async function getUserAcademicBundle(uid: string, email: string, displayN
   }
 }
 
+export async function isSqlAdmin(uid: string, email?: string) {
+  try {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const envAdmins = (process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (cleanEmail && envAdmins.includes(cleanEmail)) return true;
+    const rows = await db.select({ isAdmin: users.isAdmin }).from(users).where(eq(users.uid, uid)).limit(1);
+    return Boolean(rows[0]?.isAdmin);
+  } catch {
+    return false;
+  }
+}
+
 export async function upsertAcademicProfile(
   uid: string,
   email: string,
@@ -52,6 +67,9 @@ export async function upsertAcademicProfile(
     name?: string;
     field?: string;
     university?: string;
+    institutionId?: number | null;
+    faculty?: string;
+    academicLevel?: string;
     academicTitle?: string;
     bio?: string;
   }
@@ -60,7 +78,10 @@ export async function upsertAcademicProfile(
     const user = await getOrCreateUser(uid, email, fields.name);
     const name = (fields.name || user.displayName || 'Scholar').trim().slice(0, 80);
     const field = (fields.field || '').trim().slice(0, 80);
-    const university = (fields.university || '').trim().slice(0, 120);
+    const university = (fields.university || '').trim().slice(0, 140);
+    const institutionId = typeof fields.institutionId === 'number' && fields.institutionId > 0 ? fields.institutionId : null;
+    const faculty = (fields.faculty || '').trim().slice(0, 140);
+    const academicLevel = (fields.academicLevel || '').trim().slice(0, 32);
     const academicTitle = (fields.academicTitle || '').trim().slice(0, 80);
     const bio = (fields.bio || '').trim().slice(0, 300);
 
@@ -71,6 +92,9 @@ export async function upsertAcademicProfile(
         name,
         field,
         university,
+        institutionId,
+        faculty,
+        academicLevel,
         academicTitle,
         bio,
         updatedAt: new Date(),
@@ -81,6 +105,9 @@ export async function upsertAcademicProfile(
           name,
           field,
           university,
+          ...(fields.institutionId !== undefined ? { institutionId } : {}),
+          ...(fields.faculty !== undefined ? { faculty } : {}),
+          ...(fields.academicLevel !== undefined ? { academicLevel } : {}),
           academicTitle,
           bio,
           updatedAt: new Date(),
@@ -116,6 +143,9 @@ export async function upsertStudentMemory(
   patch: {
     field?: string;
     university?: string;
+    institutionId?: number | null;
+    faculty?: string;
+    academicLevel?: string;
     lastTopic?: string;
     memoryNotes?: string;
   }
@@ -131,6 +161,9 @@ export async function upsertStudentMemory(
 
     const field = patch.field !== undefined ? patch.field : (prev?.field || '');
     const university = patch.university !== undefined ? patch.university : (prev?.university || '');
+    const institutionId = patch.institutionId !== undefined ? patch.institutionId : (prev?.institutionId ?? null);
+    const faculty = patch.faculty !== undefined ? patch.faculty.slice(0, 140) : (prev?.faculty || '');
+    const academicLevel = patch.academicLevel !== undefined ? patch.academicLevel.slice(0, 32) : (prev?.academicLevel || '');
     const lastTopic = patch.lastTopic !== undefined ? patch.lastTopic.slice(0, 160) : (prev?.lastTopic || '');
     const memoryNotes = patch.memoryNotes !== undefined ? patch.memoryNotes.slice(0, 1500) : (prev?.memoryNotes || '');
 
@@ -140,6 +173,9 @@ export async function upsertStudentMemory(
         userId: user.id,
         field,
         university,
+        institutionId,
+        faculty,
+        academicLevel,
         lastTopic,
         memoryNotes,
         updatedAt: new Date(),
@@ -149,6 +185,9 @@ export async function upsertStudentMemory(
         set: {
           field,
           university,
+          institutionId,
+          faculty,
+          academicLevel,
           lastTopic,
           memoryNotes,
           updatedAt: new Date(),
@@ -170,6 +209,8 @@ export async function createSqlStudyRoom(
     roomCode: string;
     title: string;
     field?: string;
+    university?: string;
+    institutionId?: number | null;
     description?: string;
     visibility?: string;
     hostName: string;
@@ -186,6 +227,8 @@ export async function createSqlStudyRoom(
         roomCode: input.roomCode.trim().toUpperCase(),
         title: input.title.trim().slice(0, 120),
         field: (input.field || 'General').trim().slice(0, 80),
+        university: (input.university || '').trim().slice(0, 140),
+        institutionId: typeof input.institutionId === 'number' && input.institutionId > 0 ? input.institutionId : null,
         description: (input.description || '').trim().slice(0, 400),
         visibility: input.visibility === 'private' ? 'private' : 'public',
         status: 'open',

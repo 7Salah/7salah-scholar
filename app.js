@@ -1144,9 +1144,32 @@ function renderLibrary(v){
  const tr=(a,e)=>ar?a:e;
  const headCopy=h("div",{});headCopy.append(h("div",{class:"dash-kicker"},tr("تنظيم محاضراتك ومراجعك على جهازك","ORGANIZE YOUR LECTURES AND REFERENCES")),h("h1",{},title),h("p",{},tr("صنّف ملفاتك حسب الجامعة والكلية والقسم والمستوى والسداسي والمقياس، ثم ابحث فيها بسهولة.","Classify files by university, faculty, department, level, semester and course, then find them quickly.")));
  v.append(h("div",{class:"lib-head"},headCopy));
- const field=(label,placeholder,key)=>{const wrap=h("label",{class:"lib-meta-field"},h("span",{},label));const el=h("input",{class:"in",type:"text",placeholder,value:"",maxlength:"100",autocomplete:"off"});el.dataset.meta=key;wrap.append(el);return {wrap,el}};
- const uni=field(tr("الجامعة","University"),tr("اسم الجامعة","University name"),"university");
- const faculty=field(tr("الكلية","Faculty"),tr("اسم الكلية","Faculty name"),"faculty");
+ const field=(label,placeholder,key,initVal,listId)=>{const wrap=h("label",{class:"lib-meta-field"},h("span",{},label));const attrs={class:"in",type:"text",placeholder,value:initVal||"",maxlength:"100",autocomplete:"off"};if(listId)attrs.list=listId;const el=h("input",attrs);el.dataset.meta=key;wrap.append(el);return {wrap,el}};
+ const presetUni=S.libPresetUniversity||(S.prof&&S.prof.university)||"";
+ const presetFac=S.libPresetFaculty||(S.prof&&S.prof.faculty)||"";
+ S.libPresetUniversity="";S.libPresetFaculty="";
+ const libFacList=h("datalist",{id:"lib-fac-list"});
+ let uni;
+ if(typeof window.createInstitutionPicker==="function"){
+  const uniWrap=h("div",{class:"lib-meta-field"},h("span",{},tr("الجامعة","University")));
+  const picker=window.createInstitutionPicker({
+   inputClass:"in",
+   initialValue:presetUni,
+   placeholder:tr("ابحث عن الجامعة الرسمية…","Search official university…"),
+   onSelect:inst=>{
+    if(inst&&Array.isArray(inst.faculties)){
+     libFacList.replaceChildren(inst.faculties.map(f=>h("option",{value:S.lang==="ar"?(f.nameAr||f.nameFr):(f.nameFr||f.nameAr)})));
+    }
+   }
+  });
+  picker.input.dataset.meta="university";
+  uniWrap.append(picker.el);
+  uni={wrap:uniWrap,el:picker.input};
+ }else{
+  uni=field(tr("الجامعة","University"),tr("اسم الجامعة","University name"),"university",presetUni);
+ }
+ const faculty=field(tr("الكلية","Faculty"),tr("اسم الكلية","Faculty name"),"faculty",presetFac,"lib-fac-list");
+ faculty.wrap.append(libFacList);
  const dept=field(tr("القسم","Department"),tr("اسم القسم","Department name"),"department");
  const level=field(tr("المستوى","Level"),tr("مثال: السنة الأولى ليسانس","e.g. Year 1 Licence"),"level");
  const semester=field(tr("السداسي","Semester"),tr("مثال: السداسي الأول","e.g. Semester 1"),"semester");
@@ -1213,7 +1236,28 @@ function openScholarAccountModal(){
  const discList=(window.Net&&Net.DISCIPLINES)||[];
  const nameIn=h("input",{class:"cin",maxlength:"80",value:S.prof.name||user.displayName||"",placeholder:t("mName")});
  const fieldSel=h("select",{class:"cin"},discList.length?discList.map(d=>h("option",{value:d.id,selected:(S.prof.field||"")===d.id?"selected":null},d.id?(d[S.lang]||d.en):tr("اختر تخصصك…","Select your field…"))):[h("option",{value:S.prof.field||""},S.prof.field||tr("عام","General"))]);
- const univIn=h("input",{class:"cin",maxlength:"120",value:S.prof.university||(mem&&mem.university)||"",placeholder:tr("الجامعة / المؤسسة","University / Institution")});
+ const facDatalist=h("datalist",{id:"acct-fac-list"});
+ const facIn=h("input",{class:"cin",maxlength:"140",list:"acct-fac-list",value:S.prof.faculty||(mem&&mem.faculty)||"",placeholder:tr("الكلية / المعهد (اختياري)","Faculty / Institute (optional)")});
+ const initUniv=S.prof.university||(mem&&mem.university)||"";
+ const univPicker=typeof window.createInstitutionPicker==="function"
+  ?window.createInstitutionPicker({
+    initialValue:initUniv,
+    placeholder:tr("ابحث واختر مؤسستك الجامعية الرسمية…","Search official Algerian university…"),
+    onSelect:inst=>{
+     if(inst&&Array.isArray(inst.faculties)){
+      facDatalist.replaceChildren(inst.faculties.map(f=>h("option",{value:S.lang==="ar"?(f.nameAr||f.nameFr):(f.nameFr||f.nameAr)})));
+     }
+    }
+   })
+  :null;
+ const univEl=univPicker?univPicker.el:h("input",{class:"cin",maxlength:"120",value:initUniv,placeholder:tr("الجامعة / المؤسسة","University / Institution")});
+ const levelSel=h("select",{class:"cin"},
+  h("option",{value:""},tr("المستوى الجامعي (اختياري)","Academic level (optional)")),
+  ["l1","l2","l3","m1","m2","phd"].map((lv,idx)=>{
+   const lbl=S.lang==="ar"?["ليسانس 1","ليسانس 2","ليسانس 3","ماستر 1","ماستر 2","دكتوراه"][idx]:["Licence 1","Licence 2","Licence 3","Master 1","Master 2","Doctorate (PhD)"][idx];
+   return h("option",{value:lv,selected:(S.prof.academicLevel||(mem&&mem.academicLevel)||"")===lv?"selected":null},lbl);
+  })
+ );
  const titleIn=h("input",{class:"cin",maxlength:"80",value:(S.prof.academicTitle||""),placeholder:tr("الصفة العلمية (طالب، باحث، أستاذ…)","Academic title (Student, Researcher…)")});
  const bioIn=h("textarea",{class:"cta",rows:"2",maxlength:"300",placeholder:tr("نبذة أو محور البحث الحالي","Short bio or current research focus")},S.prof.bio||"");
  const msgEl=h("div",{class:"meta",style:"margin-top:4px"},"");
@@ -1224,20 +1268,37 @@ function openScholarAccountModal(){
   lastTopic?h("div",{class:"note",style:"margin-bottom:8px"},tr("آخر موضوع في ذاكرة المساعد: ","Last remembered research topic: ")+lastTopic):null,
   h("label",{class:"lbl"},t("mName")),nameIn,
   h("label",{class:"lbl"},tr("التخصص الجامعي","Academic Field")),fieldSel,
-  h("label",{class:"lbl"},tr("الجامعة / المؤسسة","University / Institution")),univIn,
+  h("label",{class:"lbl"},tr("الجامعة / المؤسسة","University / Institution")),univEl,
+  h("label",{class:"lbl"},tr("الكلية / المعهد","Faculty / Institute")),facIn,facDatalist,
+  h("label",{class:"lbl"},tr("المستوى الجامعي","Academic Level")),levelSel,
   h("label",{class:"lbl"},tr("الرتبة / الصفة","Academic Title")),titleIn,
   h("label",{class:"lbl"},tr("الاهتمامات البحثية","Research Interests")),bioIn,
   msgEl,
   h("button",{class:"pri",type:"button",onclick:async()=>{
    const name=nameIn.value.trim()||user.displayName||"Scholar";
    const field=fieldSel.value||"";
-   const university=univIn.value.trim();
+   const selInst=univPicker&&univPicker.getSelected();
+   const university=(selInst?(S.lang==="ar"?selInst.nameAr:selInst.nameFr):(univPicker?univPicker.getValue():univEl.value.trim()));
+   const institutionId=selInst?selInst.id:(S.prof.institutionId||null);
+   const institutionSlug=selInst?selInst.slug:(S.prof.institutionSlug||"");
+   const faculty=facIn.value.trim();
+   const academicLevel=levelSel.value||"";
    const academicTitle=titleIn.value.trim();
    const bio=bioIn.value.trim();
-   S.prof.name=name;S.prof.field=field;S.prof.university=university;S.prof.academicTitle=academicTitle;S.prof.bio=bio;persist();
+   S.prof.name=name;S.prof.field=field;S.prof.university=university;S.prof.faculty=faculty;S.prof.academicLevel=academicLevel;
+   if(institutionId)S.prof.institutionId=institutionId;
+   if(institutionSlug)S.prof.institutionSlug=institutionSlug;
+   S.prof.academicTitle=academicTitle;S.prof.bio=bio;persist();
    try{
     if(core&&typeof core.saveAcademicProfile==="function"){
-     await core.saveAcademicProfile(user.uid,{name,field,university,academicTitle,bio});
+     await core.saveAcademicProfile(user.uid,{name,field,university,institutionId,faculty,academicLevel,academicTitle,bio});
+    }
+    if(selInst){
+     const peerId=(window.Net&&Net.ensurePeerId())||user.uid;
+     fetch("/api/institutions/"+encodeURIComponent(selInst.slug)+"/join",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({memberKey:peerId,memberName:name,memberHandle:(S.prof&&S.prof.handle)||"scholar",faculty,academicLevel,setAsPrimary:true})
+     }).catch(()=>{});
     }
     if(window.Net&&typeof Net.syncDirectory==="function")await Net.syncDirectory();
     m.remove();toast(tr("تم حفظ ملفك ومسارك الأكاديمي ✓","Academic profile & track saved ✓"));render();
@@ -1285,6 +1346,9 @@ if(window.ScholarAuth&&typeof window.ScholarAuth.onChange==="function"){
      if(p.name&&!S.prof.name){S.prof.name=p.name;changed=true}
      if(p.field&&!S.prof.field){S.prof.field=p.field;changed=true}
      if(p.university&&!S.prof.university){S.prof.university=p.university;changed=true}
+     if(p.institutionId&&!S.prof.institutionId){S.prof.institutionId=p.institutionId;changed=true}
+     if(p.faculty&&!S.prof.faculty){S.prof.faculty=p.faculty;changed=true}
+     if(p.academicLevel&&!S.prof.academicLevel){S.prof.academicLevel=p.academicLevel;changed=true}
      if(p.academicTitle&&!S.prof.academicTitle){S.prof.academicTitle=p.academicTitle;changed=true}
      if(p.bio&&!S.prof.bio){S.prof.bio=p.bio;changed=true}
     }else if(user.displayName&&!S.prof.name){
@@ -1293,6 +1357,9 @@ if(window.ScholarAuth&&typeof window.ScholarAuth.onChange==="function"){
     if(mem){
      if(mem.field&&!S.prof.field){S.prof.field=mem.field;changed=true}
      if(mem.university&&!S.prof.university){S.prof.university=mem.university;changed=true}
+     if(mem.institutionId&&!S.prof.institutionId){S.prof.institutionId=mem.institutionId;changed=true}
+     if(mem.faculty&&!S.prof.faculty){S.prof.faculty=mem.faculty;changed=true}
+     if(mem.academicLevel&&!S.prof.academicLevel){S.prof.academicLevel=mem.academicLevel;changed=true}
     }
     if(changed)persist();
    }

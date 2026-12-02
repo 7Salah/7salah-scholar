@@ -7,6 +7,7 @@ import express from "express";
 import { WebSocketServer, WebSocket } from "ws";
 import { registerAiResearchRoutes, generateCompanionReply, mapAiError } from "./ai-research.js";
 import { createLiveVoiceWss } from "./live-voice.js";
+import { registerInstitutionsRoutes } from "./src/institutions-api.ts";
 import { requireAuth, type AuthRequest } from "./src/middleware/auth.ts";
 import { adminAuth } from "./src/lib/firebase-admin.ts";
 import {
@@ -353,8 +354,11 @@ function leaveRoom(peer: LivePeer, roomId: string) {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: "30mb" }));
+  app.use("/institution-media", express.static(path.join(__dirname, "public", "institution-media"), { maxAge: "1d" }));
   app.use("/api", (req, res, next) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    if (!req.path.startsWith("/admin/")) {
+      res.setHeader("Access-Control-Allow-Origin", "*");
+    }
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization");
     res.setHeader("Access-Control-Max-Age", "86400");
@@ -392,6 +396,12 @@ async function startServer() {
   });
 
   registerAiResearchRoutes(app);
+  registerInstitutionsRoutes(app, {
+    getProfiles: () => Object.values(store.profiles),
+    getGroups: () => store.groups,
+    getRooms: () => store.rooms,
+    getPosts: () => store.posts
+  });
 
   // ---- Cloud SQL Protected Academic Profile, Track Memory, Voice Companion & Rooms ----
   app.get("/api/sql/me", requireAuth, async (req: AuthRequest, res) => {
@@ -418,7 +428,11 @@ async function startServer() {
       }
       const name = cleanStr(req.body?.name || (req.user as any).name || "Scholar", 80);
       const field = cleanStr(req.body?.field || "", 80);
-      const university = cleanStr(req.body?.university || "", 120);
+      const university = cleanStr(req.body?.university || "", 140);
+      const institutionIdRaw = Number(req.body?.institutionId);
+      const institutionId = Number.isFinite(institutionIdRaw) && institutionIdRaw > 0 ? Math.round(institutionIdRaw) : undefined;
+      const faculty = cleanStr(req.body?.faculty || "", 140);
+      const academicLevel = cleanStr(req.body?.academicLevel || "", 32);
       const academicTitle = cleanStr(req.body?.academicTitle || req.body?.title || "", 80);
       const bio = cleanStr(req.body?.bio || "", 300);
 
@@ -426,14 +440,20 @@ async function startServer() {
         name,
         field,
         university,
+        institutionId,
+        faculty,
+        academicLevel,
         academicTitle,
         bio
       });
 
-      if (field || university) {
+      if (field || university || institutionId || faculty || academicLevel) {
         await upsertStudentMemory(uid, email, {
           ...(field ? { field } : {}),
-          ...(university ? { university } : {})
+          ...(university ? { university } : {}),
+          ...(institutionId ? { institutionId } : {}),
+          ...(faculty ? { faculty } : {}),
+          ...(academicLevel ? { academicLevel } : {})
         }).catch(() => {});
       }
 
@@ -556,10 +576,14 @@ async function startServer() {
         return;
       }
       const roomCode = cleanStr(req.body?.roomCode || req.body?.code || genRoomCode(), 32).toUpperCase();
+      const instIdRaw = Number(req.body?.institutionId);
+      const institutionId = Number.isFinite(instIdRaw) && instIdRaw > 0 ? Math.round(instIdRaw) : null;
       const room = await createSqlStudyRoom(req.user!.uid, req.user!.email || "", {
         roomCode,
         title,
         field: cleanStr(req.body?.field || "General", 80),
+        university: cleanStr(req.body?.university || "", 140),
+        institutionId,
         description: cleanStr(req.body?.description || "", 400),
         visibility: req.body?.visibility === "private" ? "private" : "public",
         hostName: cleanStr(req.body?.hostName || (req.user as any).name || "Scholar", 80),
@@ -856,10 +880,14 @@ async function startServer() {
     if (authHeader && authHeader.startsWith("Bearer ")) {
       try {
         const decoded = await adminAuth.verifyIdToken(authHeader.split("Bearer ")[1]);
+        const instIdRaw = Number(req.body?.institutionId);
+        const institutionId = Number.isFinite(instIdRaw) && instIdRaw > 0 ? Math.round(instIdRaw) : null;
         await createSqlStudyRoom(decoded.uid, decoded.email || "", {
           roomCode: room.code,
           title: room.title,
           field: room.field,
+          university: cleanStr(req.body?.university || "", 140),
+          institutionId,
           description: room.description,
           visibility: room.visibility,
           hostName: room.hostName,

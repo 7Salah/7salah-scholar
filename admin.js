@@ -35,7 +35,13 @@ async function adminAcademicResources(box){
   });
  }catch(e){list.append(h("div",{class:"meta"},"المكتبة السحابية المشتركة غير متاحة مؤقتًا."))}
 }
-async function adminView(v){const box=h("div",{});v.append(h("div",{class:"card"},h("h3",{},"🛡 البلاغات المفتوحة")),box);
+async function adminView(v){const box=h("div",{});v.append(
+ h("div",{class:"card"},
+  h("h3",{},"🏛 دليل الجامعات الجزائرية (117 مؤسسة)"),
+  h("div",{class:"meta"},"إدارة البيانات الرسمية، الشعارات، صور الحرم الجامعي، واستيراد تحديثات وزارة التعليم العالي."),
+  h("div",{class:"btns"},h("button",{class:"btn fill",type:"button",onclick:()=>{if(typeof window.openUniversitiesAdminModal==="function")window.openUniversitiesAdminModal()}},"فتح لوحة إدارة الجامعات"))
+ ),
+ h("div",{class:"card"},h("h3",{},"🛡 البلاغات المفتوحة")),box);
  adminAcademicResources(box);
  try{
   const r=await SC.sb.rpc("admin_reports");if(r.error)return box.append(h("div",{class:"card meta"},"تعذر تحميل البلاغات مؤقتًا."));
