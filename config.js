@@ -10,8 +10,10 @@ window.SUPA={url:"https://sgacauoadufbuotreeeh.supabase.co",key:"sb_publishable_
  SUPA.bad=(u||k)?(!/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)$/i.test(u)?"Project URL غير صالح — الصيغة الصحيحة: https://xxxxxxxx.supabase.co (بلا / في النهاية وبلا /rest/v1)":(!/^(eyJ|sb_publishable_)/.test(k)?"مفتاح anon غير صالح — انسخ anon public (يبدأ بـ eyJ) أو publishable key":"")):"";
  if(SUPA.bad){console.warn("[SUPA] "+SUPA.bad);SUPA.url="";SUPA.key=""}
 })();
+var __isStaticHost=typeof location==="undefined"||location.protocol==="file:"||/\.github\.io$/i.test(location.hostname||"");
 window.APP={
   pilot:false, // تفعيل أزرار المكالمات الصوتية والفيديو وغرف الدراسة المباشرة
-  apiBase:"https://sgacauoadufbuotreeeh.supabase.co/functions/v1/scholar-api",
+  localApi:!__isStaticHost,
+  apiBase:__isStaticHost?"https://sgacauoadufbuotreeeh.supabase.co/functions/v1/scholar-api":"",
   contact:"ضع-بريد-التواصل-هنا@example.com", // بريدك: يُرسَل مع طلبات الترجمة المجانية (MyMemory)
 };

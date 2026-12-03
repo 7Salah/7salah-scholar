@@ -94,7 +94,17 @@ const P={
  hash:"<path d='M4 9h16M4 15h16M10 3 8 21M16 3l-2 18'/>",
  volume:"<polygon points='11 5 6 9 2 9 2 15 6 15 11 19 11 5'/><path d='M15.54 8.46a5 5 0 0 1 0 7.07'/><path d='M19.07 4.93a10 10 0 0 1 0 14.14'/>",
  "volume-x":"<polygon points='11 5 6 9 2 9 2 15 6 15 11 19 11 5'/><line x1='22' y1='9' x2='16' y2='15'/><line x1='16' y1='9' x2='22' y2='15'/>",
- square:"<rect x='5' y='5' width='14' height='14' rx='2'/>"
+ square:"<rect x='5' y='5' width='14' height='14' rx='2'/>",
+ building:"<path d='M3 21h18'/><path d='M5 18h14'/><path d='M6 18v-8M10 18v-8M14 18v-8M18 18v-8'/><path d='M12 3 3 9h18z'/>",
+ grid:"<rect x='3.5' y='3.5' width='7' height='7' rx='1.5'/><rect x='13.5' y='3.5' width='7' height='7' rx='1.5'/><rect x='3.5' y='13.5' width='7' height='7' rx='1.5'/><rect x='13.5' y='13.5' width='7' height='7' rx='1.5'/>",
+ languages:"<path d='m5 8 6 6'/><path d='m4 14 6-6 2-3'/><path d='M2 5h12'/><path d='M7 2h1'/><path d='m22 22-5-10-5 10'/><path d='M14 18h6'/>",
+ sun:"<circle cx='12' cy='12' r='4'/><path d='M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42'/>",
+ moon:"<path d='M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z'/>",
+ upload:"<path d='M12 15V3m-5 5 5-5 5 5'/><path d='M4 21h16'/>",
+ save:"<path d='M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z'/><path d='M17 21v-8H7v8M7 3v5h8'/>",
+ mail:"<rect x='2' y='4' width='20' height='16' rx='2'/><path d='m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7'/>",
+ cloud:"<path d='M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z'/>",
+ sliders:"<path d='M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4'/>"
 };
 const A={},ALIAS={"arrow-start":"arrow-left"};
 const NS="http://www.w3.org/2000/svg";
@@ -111,7 +121,8 @@ const M={"🔎":"search","🔍":"search","🏠":"home","👥":"users","🤝":"us
  "✏":"pencil","✍":"pencil","📝":"pencil","＋":"plus","✓":"check","✔":"check","✕":"x","✖":"x","❌":"x","🔔":"bell","🌐":"globe","🛡":"shield","🏆":"trophy","📚":"book","📘":"book","📖":"book",
  "🃏":"cards","⚡":"zap","🆚":"zap","💪":"zap","⚔":"zap","🔥":"flame","⭐":"star","🌟":"star","❤":"heart","🤍":"heart","🔗":"link","📎":"paperclip","⏰":"clock","⏳":"hourglass","🖼":"image","🗺":"map","📄":"file-text","📜":"file-text",
  "🧪":"flask","🔬":"flask","🎓":"cap","❓":"help","✨":"sparkles","🎉":"sparkles","👏":"sparkles","🚀":"sparkles","🚪":"logout","🎤":"mic","🔇":"mic-off","📷":"camera","🔖":"bookmark","🎯":"target","💡":"bulb","🧠":"bulb",
- "⚠":"alert","✅":"check-circle","🔒":"lock","📥":"inbox","▶":"play","👁":"eye","🙈":"eye-off","🧭":"compass","🎲":"dice","🏅":"award","💯":"award","🏷":"tag","📋":"clipboard","📍":"pin","📅":"calendar"};
+ "⚠":"alert","✅":"check-circle","🔒":"lock","📥":"inbox","▶":"play","👁":"eye","🙈":"eye-off","🧭":"compass","🎲":"dice","🏅":"award","💯":"award","🏷":"tag","📋":"clipboard","📍":"pin","📅":"calendar",
+ "🏛":"building","🗂":"layers","✉":"mail","💾":"save","⬇":"download","⬆":"upload","📤":"upload","🔁":"repeat","🎙":"mic","☁":"cloud","🔈":"volume","🔊":"volume"};
 const RE=new RegExp("("+Object.keys(M).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|")+")[\\uFE0E\\uFE0F]?","g");
 const strip=s=>String(s).replace(RE,"").replace(/^\s+/,"");
 // ie(emoji): أيقونة إن كان الرمز واجهة، وإلا الرمز نفسه (لشارات الإنجازات ونحوها)

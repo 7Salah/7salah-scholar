@@ -592,7 +592,7 @@ function renderStudy(v){const st=S.study;if(!st){S.tab="home";return render()}
    an.weak.length?h("button",{class:"btn",onclick:()=>{const did=st.deckId;S.study=null;S.tab="home";conceptDeepDive(did)}},ic("compass"),t("srsDeep")):null,
    h("button",{class:"btn",onclick:exitStudy},t("sBack")))));return}
  const[did,cid]=st.q[st.i],d=deckBy(did),c=d&&d.cards.find(x=>x.id===cid);if(!c){st.q.splice(st.i,1);return renderStudy(v)}
- v.append(h("div",{class:"top"},h("button",{class:"x",onclick:exitStudy},"✕"),h("div",{class:"bar d"},h("i",{style:"width:"+Math.round(st.i/st.q.length*100)+"%;background:var(--teal)"})),h("div",{class:"meta"},(st.q.length-st.i)+"")));
+ v.append(h("div",{class:"top"},h("button",{class:"x","aria-label":t("sBack"),onclick:exitStudy},ic("x")),h("div",{class:"bar d"},h("i",{style:"width:"+Math.round(st.i/st.q.length*100)+"%;background:var(--teal)"})),h("div",{class:"meta"},(st.q.length-st.i)+"")));
  if(st.cram)v.append(h("div",{class:"note",style:"text-align:center"},t("sCram")));
  const tro=h("div",{class:"trout",dir:"auto"});
  v.append(h("div",{class:"fc",onclick:()=>{if(!st.show){st.show=true;render()}}},h("div",{class:"meta"},d.emoji+" "+d.title),
@@ -641,7 +641,7 @@ function renderQuiz(v){const q=S.quiz;if(!q){go("play");return}document.body.cla
   v.append(h("div",{class:"sec"},"📖 "+t("qRem")));q.qs.forEach((x,i)=>{const bad=q.missed.includes(x.c);
    v.append(h("div",{class:"card"},h("div",{class:"crow",style:"border:0"},h("div",{class:"q",dir:"auto"},(bad?"❌ ":"✅ ")+x.c.q.replace("_____","＿＿＿")),h("div",{class:"a",dir:"auto"},x.c.a),srcBox(x.c.src,(q.rh=q.rh||{})[i]=(q.rh[i]||{src:false})))))});return}
  const it=q.qs[q.i],a=q.ans;
- v.append(h("div",{class:"top"},h("button",{class:"x",onclick:()=>exitQuiz(true)},"✕"),h("div",{class:"qhud",style:"flex:1;padding:0"},h("span",{},(q.i+1)+" "+t("qOf")+" "+q.qs.length),h("span",{},"⭐ "+q.score),h("span",{},q.combo>1?"🔥×"+q.combo:""))));
+ v.append(h("div",{class:"top"},h("button",{class:"x","aria-label":t("sBack"),onclick:()=>exitQuiz(true)},ic("x")),h("div",{class:"qhud",style:"flex:1;padding:0"},h("span",{},(q.i+1)+" "+t("qOf")+" "+q.qs.length),h("span",{},ic("star",{s:14,cls:"gold"})," ",q.score),h("span",{},q.combo>1?[ic("flame",{s:14,cls:"gold"}),"×"+q.combo]:""))));
  v.append(h("div",{class:"tbar"},h("i",{id:"tfill",style:a?"width:0":""})));
  v.append(h("div",{class:"qq"},clozeNodes(it.c,!!a)));
  it.opts.forEach((o,i)=>v.append(h("button",{class:"opt"+(a?(o===it.c.a?" ok":i===a.idx?" bad":""):""),disabled:a?true:false,onclick:()=>answer(i)},o)));
@@ -771,11 +771,11 @@ function renderHome(v){const q=queueFor(),nDue=q.due.length+q.fresh.length,done=
    )
   )));
  v.append(h("div",{class:"qa"},
-  h("button",{onclick:()=>notesModal()},h("b",{},"📝"),t("qNotes")),h("button",{onclick:()=>notesModal(true)},h("b",{},"📄"),t("qFile")),
-  h("button",{onclick:()=>go("play")},h("b",{},"🔗"),t("qCode")),h("button",{onclick:()=>{S.sub="sav";go("res")}},h("b",{},"📚"),t("qSaved"))));
+  h("button",{onclick:()=>notesModal()},h("b",{},ic("pencil")),t("qNotes")),h("button",{onclick:()=>notesModal(true)},h("b",{},ic("file-text")),t("qFile")),
+  h("button",{onclick:()=>go("play")},h("b",{},ic("link")),t("qCode")),h("button",{onclick:()=>{S.sub="sav";go("res")}},h("b",{},ic("book")),t("qSaved"))));
  v.append(h("div",{class:"card goal-shine-host"+(done>=goal?" goal-achieved-glow":"")},
   h("div",{class:"today"},h("div",{class:"ring",style:"--p:"+pc},h("div",{},done+"/"+goal,h("small",{},t("goalT")))),
-   h("div",{style:"flex:1"},nDue?[h("div",{class:"big"},nDue+" "+t("dueNow")),h("button",{class:"btn fill",style:"margin-top:8px",onclick:()=>startStudy(null)},"🧠 "+t("studyNow"))]:h("div",{style:"line-height:1.7"},S.decks.length?t("nothingDue"):t("noDecks")))),
+   h("div",{style:"flex:1"},nDue?[h("div",{class:"big"},nDue+" "+t("dueNow")),h("button",{class:"btn fill",style:"margin-top:8px",onclick:()=>startStudy(null)},ic("play",{s:15})," ",t("studyNow"))]:h("div",{style:"line-height:1.7"},S.decks.length?t("nothingDue"):t("noDecks")))),
   an.total?h("div",{class:"srs-strip"},
    h("div",{class:"srs-cell"},h("b",{},String(an.due+an.fresh)),h("small",{},t("dDue"))),
    h("div",{class:"srs-cell"},h("b",{},String(an.learning)),h("small",{},t("srsLearn"))),
@@ -792,24 +792,28 @@ function renderHome(v){const q=queueFor(),nDue=q.due.length+q.fresh.length,done=
  ex.forEach(x=>v.append(h("div",{class:"card dk",onclick:()=>openDeck(x.d.id)},h("div",{class:"em"},ic("target")),h("div",{class:"tx"},h("h3",{dir:"auto"},t("exam")+": "+x.d.title),h("div",{class:"meta"},(x.n?tf("inDays",{n:x.n}):t("examToday"))+" · "+tf("perDay",{n:newLimit(x.d)}))))));
  const last=S.decks.filter(d=>d.last).sort((a,b)=>b.last-a.last)[0];
  if(last){v.append(h("div",{class:"sec"},t("jump")));v.append(deckCard(last))}
- const rest=S.decks.filter(d=>d!==last).slice(0,3);if(rest.length){v.append(h("div",{class:"sec"},h("span",{},t("dT")),h("button",{class:"btn",onclick:()=>go("decks")},"›")));rest.forEach(d=>v.append(deckCard(d)))}
+ const rest=S.decks.filter(d=>d!==last).slice(0,3);if(rest.length){v.append(h("div",{class:"sec"},h("span",{},t("dT")),h("button",{class:"btn",type:"button","aria-label":t("dT"),onclick:()=>go("decks")},ic("chevron-left",{s:16,cls:"flip"}))));rest.forEach(d=>v.append(deckCard(d)))}
  renderAcademicOverview(v);}
 
 // لوحة دراسية إضافية: المؤشرات الدراسية، والمجتمع العلمي، وغرف الدراسة المباشرة
 function renderAcademicOverview(v){
  const totalCards=S.decks.reduce((n,d)=>n+d.cards.length,0),mastered=S.decks.reduce((n,d)=>n+d.cards.filter(c=>c.sr&&c.sr.i>=21).length,0);
- const studyBox=h("section",{class:"dash-section"},h("div",{class:"dash-head"},h("div",{},h("div",{class:"dash-kicker"},S.lang==="ar"?"مساحتك الدراسية":"YOUR ACADEMIC SPACE"),h("h2",{},S.lang==="ar"?"نظرة سريعة على دراستك وشبكتك":"Your study & network overview")),h("div",{class:"dash-head-actions"},h("button",{class:"dash-link",onclick:()=>go("rooms")},S.lang==="ar"?"غرف الدراسة ←":"Study rooms →"),h("button",{class:"dash-link",onclick:()=>go("library")},S.lang==="ar"?"مكتبتي ←":"My library →"),h("button",{class:"dash-link",onclick:()=>go("decks")},S.lang==="ar"?"كل الحزم ←":"All decks →"))),
+ const studyBox=h("section",{class:"dash-section"},h("div",{class:"dash-head"},h("div",{},h("div",{class:"dash-kicker"},S.lang==="ar"?"مساحتك الدراسية":"YOUR ACADEMIC SPACE"),h("h2",{},S.lang==="ar"?"نظرة سريعة على دراستك وشبكتك":"Your study & network overview")),
+  h("div",{class:"dash-head-actions"},
+   h("button",{class:"dash-link",type:"button",onclick:()=>go("rooms")},S.lang==="ar"?"غرف الدراسة":"Study rooms",ic("chevron-left",{s:13,cls:"flip"})),
+   h("button",{class:"dash-link",type:"button",onclick:()=>go("library")},S.lang==="ar"?"مكتبتي":"My library",ic("chevron-left",{s:13,cls:"flip"})),
+   h("button",{class:"dash-link",type:"button",onclick:()=>go("decks")},S.lang==="ar"?"كل الحزم":"All decks",ic("chevron-left",{s:13,cls:"flip"})))),
   h("div",{class:"dash-stats"},
-   h("div",{class:"dash-stat"},h("span",{},"📚"),h("b",{},String(S.decks.length)),h("small",{},S.lang==="ar"?"حزم دراسية":"Study decks")),
-   h("div",{class:"dash-stat"},h("span",{},"🗂️"),h("b",{},String(totalCards)),h("small",{},S.lang==="ar"?"بطاقات محفوظة":"Saved cards")),
-   h("div",{class:"dash-stat"},h("span",{},"✓"),h("b",{},String(mastered)),h("small",{},S.lang==="ar"?"بطاقات متقنة":"Mastered cards"))));
+   h("div",{class:"dash-stat"},h("span",{class:"dash-stat-ic"},ic("book",{s:20})),h("b",{},String(S.decks.length)),h("small",{},S.lang==="ar"?"حزم دراسية":"Study decks")),
+   h("div",{class:"dash-stat"},h("span",{class:"dash-stat-ic"},ic("layers",{s:20})),h("b",{},String(totalCards)),h("small",{},S.lang==="ar"?"بطاقات محفوظة":"Saved cards")),
+   h("div",{class:"dash-stat"},h("span",{class:"dash-stat-ic"},ic("check-circle",{s:20})),h("b",{},String(mastered)),h("small",{},S.lang==="ar"?"بطاقات متقنة":"Mastered cards"))));
  const last=S.decks.filter(d=>d.last).sort((a,b)=>b.last-a.last)[0];
- const resume=h("div",{class:"dash-panel"},h("div",{class:"dash-panel-title"},h("b",{},S.lang==="ar"?"متابعة آخر دراسة":"Continue studying"),h("span",{},"↗")));
- if(last){resume.append(h("div",{class:"dash-resume"},h("div",{class:"dash-book"},last.emoji||"📘"),h("div",{class:"dash-resume-info"},h("b",{dir:"auto"},last.title),h("small",{},S.lang==="ar"?"آخر حزمة درستها":"Last studied deck")),h("button",{class:"btn fill",onclick:()=>openDeck(last.id)},S.lang==="ar"?"متابعة":"Continue")))}
+ const resume=h("div",{class:"dash-panel"},h("div",{class:"dash-panel-title"},h("b",{},S.lang==="ar"?"متابعة آخر دراسة":"Continue studying"),h("span",{class:"dash-panel-ic"},ic("arrow-left",{s:16,cls:"flip"}))));
+ if(last){resume.append(h("div",{class:"dash-resume"},h("div",{class:"dash-book"},last.emoji||ic("book",{s:20})),h("div",{class:"dash-resume-info"},h("b",{dir:"auto"},last.title),h("small",{},S.lang==="ar"?"آخر حزمة درستها":"Last studied deck")),h("button",{class:"btn fill",onclick:()=>openDeck(last.id)},S.lang==="ar"?"متابعة":"Continue")))}
  else resume.append(h("p",{class:"dash-empty"},S.lang==="ar"?"لم تبدأ دراسة حزمة بعد. أنشئ حزمة أو ابدأ بموضوع من شريط البحث.":"No recently studied deck yet. Create a deck or search for a topic."),h("button",{class:"btn",onclick:()=>go("decks")},S.lang==="ar"?"افتح مكتبتي":"Open my library"));
- const activity=h("div",{class:"dash-panel"},h("div",{class:"dash-panel-title"},h("b",{},S.lang==="ar"?"المجتمع الجامعي":"University community"),h("button",{class:"dash-link",onclick:()=>{if(window.SC){SC.view="feed";SC.kind=""}go("com")}},S.lang==="ar"?"فتح المجتمع ←":"Open community →")),h("div",{class:"dash-live",id:"dash-live-posts"},h("p",{class:"dash-empty"},S.lang==="ar"?"جارٍ تحميل أحدث النقاشات…":"Loading latest posts…")));
- const roomsPanel=h("div",{class:"dash-panel"},h("div",{class:"dash-panel-title"},h("b",{},S.lang==="ar"?"غرف الدراسة المباشرة":"Live Study Rooms"),h("button",{class:"dash-link",onclick:()=>go("rooms")},S.lang==="ar"?"كل الغرف ←":"All rooms →")),h("div",{class:"dash-live",id:"dash-live-rooms"},h("p",{class:"dash-empty"},S.lang==="ar"?"تواصل بالفيديو ومشاركة الشاشة مع الباحثين.":"Collaborate via live video & screen sharing.")),h("div",{class:"btns",style:"margin-top:8px"},h("button",{class:"btn fill",onclick:()=>{if(typeof openRoomCreator==="function")openRoomCreator({});else go("rooms")}},S.lang==="ar"?"بدء غرفة فيديو":"Start Video Room")));
- const messages=h("div",{class:"dash-panel"},h("div",{class:"dash-panel-title"},h("b",{},S.lang==="ar"?"الرسائل وطلبات التواصل":"Messages & Connections")),h("div",{class:"dash-message-row",id:"dash-live-messages"},h("span",{},"✉️"),h("div",{class:"dash-resume-info"},h("b",{},S.lang==="ar"?"الرسائل والمجموعات":"Academic messages & groups"),h("small",{},S.lang==="ar"?"تواصل مع زملائك ومجموعات البحث":"Connect with peers & study groups")),h("button",{class:"btn",onclick:()=>{if(window.SC){SC.view="chats"}go("com")}},S.lang==="ar"?"فتح":"Open")));
+ const activity=h("div",{class:"dash-panel"},h("div",{class:"dash-panel-title"},h("b",{},S.lang==="ar"?"المجتمع الجامعي":"University community"),h("button",{class:"dash-link",type:"button",onclick:()=>{if(window.SC){SC.view="feed";SC.kind=""}go("com")}},S.lang==="ar"?"فتح المجتمع":"Open community",ic("chevron-left",{s:13,cls:"flip"}))),h("div",{class:"dash-live",id:"dash-live-posts"},h("p",{class:"dash-empty"},S.lang==="ar"?"جارٍ تحميل أحدث النقاشات…":"Loading latest posts…")));
+ const roomsPanel=h("div",{class:"dash-panel"},h("div",{class:"dash-panel-title"},h("b",{},S.lang==="ar"?"غرف الدراسة المباشرة":"Live Study Rooms"),h("button",{class:"dash-link",type:"button",onclick:()=>go("rooms")},S.lang==="ar"?"كل الغرف":"All rooms",ic("chevron-left",{s:13,cls:"flip"}))),h("div",{class:"dash-live",id:"dash-live-rooms"},h("p",{class:"dash-empty"},S.lang==="ar"?"تواصل بالفيديو ومشاركة الشاشة مع الباحثين.":"Collaborate via live video & screen sharing.")),h("div",{class:"btns",style:"margin-top:8px"},h("button",{class:"btn fill",onclick:()=>{if(typeof openRoomCreator==="function")openRoomCreator({});else go("rooms")}},ic("video",{s:15})," ",S.lang==="ar"?"بدء غرفة فيديو":"Start Video Room")));
+ const messages=h("div",{class:"dash-panel"},h("div",{class:"dash-panel-title"},h("b",{},S.lang==="ar"?"الرسائل وطلبات التواصل":"Messages & Connections")),h("div",{class:"dash-message-row",id:"dash-live-messages"},h("span",{class:"dash-msg-ic"},ic("mail",{s:20})),h("div",{class:"dash-resume-info"},h("b",{},S.lang==="ar"?"الرسائل والمجموعات":"Academic messages & groups"),h("small",{},S.lang==="ar"?"تواصل مع زملائك ومجموعات البحث":"Connect with peers & study groups")),h("button",{class:"btn",onclick:()=>{if(window.SC){SC.view="chats"}go("com")}},S.lang==="ar"?"فتح":"Open")));
  const grid=h("div",{class:"dash-grid"},resume,activity,roomsPanel,messages);studyBox.append(grid);v.append(studyBox);
  loadAcademicLive(activity.querySelector("#dash-live-posts"),messages.querySelector("#dash-live-messages"),roomsPanel.querySelector("#dash-live-rooms"));
 }
@@ -839,7 +843,7 @@ async function loadAcademicLive(postsBox,msgBox,roomsBox){
     rms.slice(0,2).forEach(r=>{
      const cnt=(r.activeParticipants&&r.activeParticipants.length)||0;
      roomsBox.append(h("button",{class:"dash-post",onclick:()=>typeof joinStudyRoom==="function"?joinStudyRoom(r.id):go("rooms")},
-      h("span",{class:"dash-post-kind"},cnt>0?("🔴 "+cnt):(r.code||"ROOM")),
+      h("span",{class:"dash-post-kind"},cnt>0?[h("span",{class:"live-pulse-dot","aria-hidden":"true"}),String(cnt)]:(r.code||"ROOM")),
       h("b",{dir:"auto"},r.title),
       h("small",{},Net.discLabel(r.field))
      ));
@@ -852,9 +856,10 @@ async function loadAcademicLive(postsBox,msgBox,roomsBox){
    await loadSb();
    const {data}=await SC.sb.from("posts").select("id,title,body,kind,created_at").order("created_at",{ascending:false}).limit(3);
    if(data&&data.length)posts=posts.concat(data);
-   if(SC.user){if(typeof refreshUnread==="function")await refreshUnread();const count=typeof unreadTotal==="function"?unreadTotal():0;msgBox.replaceChildren(h("span",{},"✉️"),h("div",{class:"dash-resume-info"},h("b",{},arUI?"الرسائل غير المقروءة":"Unread messages"),h("small",{},count?String(count)+(arUI?" رسالة غير مقروءة":" unread messages"):(arUI?"لا توجد رسائل غير مقروءة":"No unread messages"))),h("button",{class:"btn",onclick:()=>{SC.view="chats";go("com")}},arUI?"فتح":"Open"));}
+   if(SC.user&&msgBox){if(typeof refreshUnread==="function")await refreshUnread();const count=typeof unreadTotal==="function"?unreadTotal():0;msgBox.replaceChildren(h("span",{class:"dash-msg-ic"},ic("mail",{s:20})),h("div",{class:"dash-resume-info"},h("b",{},arUI?"الرسائل غير المقروءة":"Unread messages"),h("small",{},count?String(count)+(arUI?" رسالة غير مقروءة":" unread messages"):(arUI?"لا توجد رسائل غير مقروءة":"No unread messages"))),h("button",{class:"btn",onclick:()=>{SC.view="chats";go("com")}},arUI?"فتح":"Open"));}
   }catch(e){}
  }
+ if(!postsBox)return;
  posts.sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
  posts=posts.slice(0,3);
  postsBox.replaceChildren();
@@ -867,44 +872,44 @@ async function loadAcademicLive(postsBox,msgBox,roomsBox){
 
 // ---------- الحزم ----------
 function renderDecks(v){const code=h("input",{class:"in",placeholder:t("dImpPh"),style:"direction:ltr",onkeydown:e=>{if(e.key==="Enter")openCode(code.value)}});
- v.append(h("div",{class:"hero"},h("div",{class:"eyebrow"},"🃏"),h("h1",{},t("dT")),h("div",{class:"btns"},h("button",{class:"btn",style:"color:#fff;border-color:#fff",onclick:newDeckModal},"＋ "+t("dNew")),h("button",{class:"btn",style:"color:#fff;border-color:#fff",onclick:()=>notesModal()},"📝 "+t("qNotes")))));
+ v.append(h("div",{class:"hero"},h("div",{class:"eyebrow"},ic("cards")),h("h1",{},t("dT")),h("div",{class:"btns"},h("button",{class:"btn",style:"color:#fff;border-color:#fff",onclick:newDeckModal},ic("plus"),t("dNew")),h("button",{class:"btn",style:"color:#fff;border-color:#fff",onclick:()=>notesModal()},ic("pencil"),t("qNotes")))));
  if(!S.decks.length)v.append(h("div",{class:"msg"},t("noDecks")));S.decks.forEach(d=>v.append(deckCard(d)));
- v.append(h("div",{class:"card"},h("div",{class:"meta"},"🔗 "+t("dImp")),code,h("div",{class:"btns"},h("button",{class:"btn",onclick:()=>openCode(code.value)},t("pGo")))))}
+ v.append(h("div",{class:"card"},h("div",{class:"meta"},ic("link"),t("dImp")),code,h("div",{class:"btns"},h("button",{class:"btn",onclick:()=>openCode(code.value)},t("pGo")))))}
 function renderDeck(v){const d=deckBy(S.deckId);if(!d){go("decks");return}const s=deckStats(d),ev=evRate(d),q=queueFor(d.id),nq=q.due.length+q.fresh.length,an=srsAnalyze(d.id);
- v.append(h("div",{class:"top"},h("button",{class:"btn",onclick:()=>go("decks")},"‹ "+t("dBack")),h("div",{style:"flex:1"}),
-  h("button",{class:"btn",onclick:()=>{const n=prompt(t("dName"),d.title);if(n&&n.trim()){d.title=n.trim();persist();render()}}},"✏️")));
- v.append(h("div",{class:"card"},h("div",{class:"dk"},h("div",{class:"em"},d.emoji),h("div",{class:"tx"},h("h3",{dir:"auto",style:"font-size:18px"},d.title),h("div",{class:"meta"},d.cards.length+" "+t("cards")+(d.best?" · 🏆 "+d.best:"")+(an.total?" · "+an.masteryPct+"% "+t("srsMastRate"):"")))),
+ v.append(h("div",{class:"top"},h("button",{class:"btn",onclick:()=>go("decks")},ic("arrow-right",{s:15,cls:"flip"}),t("dBack")),h("div",{style:"flex:1"}),
+  h("button",{class:"btn","aria-label":t("dName"),onclick:()=>{const n=prompt(t("dName"),d.title);if(n&&n.trim()){d.title=n.trim();persist();render()}}},ic("pencil"))));
+ v.append(h("div",{class:"card"},h("div",{class:"dk"},h("div",{class:"em"},d.emoji),h("div",{class:"tx"},h("h3",{dir:"auto",style:"font-size:18px"},d.title),h("div",{class:"meta"},d.cards.length+" "+t("cards")+(d.best?[ " · ",ic("trophy",{s:13,cls:"gold"})," ",d.best]:"")+(an.total?" · "+an.masteryPct+"% "+t("srsMastRate"):"")))),
   h("div",{class:"stats"},h("div",{},h("b",{},s.due),t("dDue")),h("div",{},h("b",{},s.n),t("dNewC")),h("div",{},h("b",{},s.mast),t("dMast"))),
   h("div",{class:"btns"},
-   h("button",{class:"btn fill",disabled:!nq,onclick:()=>startStudy(d.id)},"🧠 "+t("dStudy")+(nq?" ("+nq+")":"")),
+   h("button",{class:"btn fill",disabled:!nq,onclick:()=>startStudy(d.id)},ic("play",{s:15}),t("dStudy")+(nq?" ("+nq+")":"")),
    an.weak.length?h("button",{class:"btn",onclick:()=>startWeakStudy(d.id)},ic("compass"),t("srsWeakGo")+" ("+an.weak.length+")"):null,
    an.weak.length&&d.cards.length>=2?h("button",{class:"btn",onclick:()=>startAdaptiveQuiz(d.id)},ic("zap"),t("srsWeakQuiz")):null,
-   h("button",{class:"btn",disabled:!d.cards.length,onclick:()=>startStudy(d.id,{cram:true})},"🔁 "+t("dCram")),
-   h("button",{class:"btn",disabled:d.cards.length<2,onclick:()=>startQuiz(d.id)},"⚡ "+t("dQuiz")),
+   h("button",{class:"btn",disabled:!d.cards.length,onclick:()=>startStudy(d.id,{cram:true})},ic("repeat"),t("dCram")),
+   h("button",{class:"btn",disabled:d.cards.length<2,onclick:()=>startQuiz(d.id)},ic("zap"),t("dQuiz")),
    d.cards.length?h("button",{class:"btn",onclick:()=>conceptDeepDive(d.id)},ic("search"),t("srsDeep")):null,
-   h("button",{class:"btn",disabled:!d.cards.length,onclick:async()=>{if(d.cards.length>40)toast(t("shBig"));const u=await mkLink("d",d.title,d.emoji,d.cards,null);shareLink(u,t("shD").replace("{t}",d.title))}},"📤 "+t("dShare")))));
+   h("button",{class:"btn",disabled:!d.cards.length,onclick:async()=>{if(d.cards.length>40)toast(t("shBig"));const u=await mkLink("d",d.title,d.emoji,d.cards,null);shareLink(u,t("shD").replace("{t}",d.title))}},ic("upload"),t("dShare")))));
  // ميزة التميّز: التوثيق
- v.append(h("div",{class:"card"},h("h3",{},"🔖 "+t("evMeter")+": "+ev+"%"),h("div",{class:"mini",style:"height:10px"},h("i",{style:"width:"+ev+"%"})),
-  h("div",{class:"btns"},h("button",{class:"btn",onclick:()=>bibModal(d)},"📚 "+t("dBib")+" ("+S.citeStyle.toUpperCase()+")"))));
+ v.append(h("div",{class:"card"},h("h3",{},ic("bookmark"),t("evMeter")+": "+ev+"%"),h("div",{class:"mini",style:"height:10px"},h("i",{style:"width:"+ev+"%"})),
+  h("div",{class:"btns"},h("button",{class:"btn",onclick:()=>bibModal(d)},ic("book"),t("dBib")+" ("+S.citeStyle.toUpperCase()+")"))));
  const days=d.exam?Math.ceil((new Date(d.exam+"T00:00:00")-sod(Date.now()))/DAY):null;
- v.append(h("div",{class:"card"},h("label",{class:"lbl",style:"margin-top:0"},"🎯 "+t("dExam")),h("div",{style:"display:flex;gap:8px"},h("input",{class:"in",type:"date",value:d.exam||"",min:dkey(new Date()),onchange:e=>{d.exam=e.target.value||null;persist();render()}}),
+ v.append(h("div",{class:"card"},h("label",{class:"lbl",style:"margin-top:0"},ic("target"),t("dExam")),h("div",{style:"display:flex;gap:8px"},h("input",{class:"in",type:"date",value:d.exam||"",min:dkey(new Date()),onchange:e=>{d.exam=e.target.value||null;persist();render()}}),
   d.exam?h("button",{class:"btn",onclick:()=>{d.exam=null;persist();render()}},t("dExamClr")):null),
   days!=null&&days>=0?h("div",{class:"meta",style:"margin-top:6px"},(days?tf("inDays",{n:days}):t("examToday"))+" · "+tf("perDay",{n:newLimit(d)})):null));
- v.append(h("div",{class:"sec"},h("span",{},t("rCards")+" ("+d.cards.length+")"),h("button",{class:"btn",onclick:()=>cardModal(d)},"＋ "+t("dAdd"))));
+ v.append(h("div",{class:"sec"},h("span",{},t("rCards")+" ("+d.cards.length+")"),h("button",{class:"btn",onclick:()=>cardModal(d)},ic("plus"),t("dAdd"))));
  if(!d.cards.length)v.append(h("div",{class:"msg"},t("dNoC")));
  else v.append(h("div",{class:"card"},d.cards.map(c=>h("div",{class:"crow"},h("div",{class:"q",dir:"auto"},c.q.replace("_____","＿＿＿")),h("div",{class:"a",dir:"auto"},c.a),
   h("div",{class:"btns",style:"align-items:center"},evBadge(c.src),c.src&&c.src.t?h("span",{class:"meta",dir:"auto"},(c.src.t||"").slice(0,40)):null,
-   h("button",{class:"btn",onclick:()=>cardModal(d,c)},"✏️"),h("button",{class:"btn danger",onclick:()=>{if(confirm(t("dDelC"))){d.cards=d.cards.filter(x=>x!==c);persist();render()}}},"🗑"))))));
- v.append(h("div",{class:"btns",style:"padding:0 16px"},h("button",{class:"btn danger",onclick:()=>{if(confirm(t("dDelQ"))){S.decks=S.decks.filter(x=>x!==d);persist();go("decks")}}},"🗑 "+t("dDel"))))}
+   h("button",{class:"btn","aria-label":t("dEdit"),onclick:()=>cardModal(d,c)},ic("pencil")),h("button",{class:"btn danger","aria-label":t("rm"),onclick:()=>{if(confirm(t("dDelC"))){d.cards=d.cards.filter(x=>x!==c);persist();render()}}},ic("trash")))))));
+ v.append(h("div",{class:"btns",style:"padding:0 16px"},h("button",{class:"btn danger",onclick:()=>{if(confirm(t("dDelQ"))){S.decks=S.decks.filter(x=>x!==d);persist();go("decks")}}},ic("trash"),t("dDel"))))}
 
 // ---------- اللعب والتحدّي ----------
 function renderPlay(v){const code=h("input",{class:"in",placeholder:t("dImpPh"),style:"direction:ltr",onkeydown:e=>{if(e.key==="Enter")openCode(code.value)}});
- v.append(h("div",{class:"hero"},h("div",{class:"eyebrow"},"⚡"),h("h1",{},t("pT")),h("p",{},t("pSub"))));
+ v.append(h("div",{class:"hero"},h("div",{class:"eyebrow"},ic("zap")),h("h1",{},t("pT")),h("p",{},t("pSub"))));
  const ok=S.decks.filter(d=>d.cards.length>=2);
  v.append(h("div",{class:"sec"},t("pDeck")));
  if(!ok.length)v.append(h("div",{class:"msg"},t("pNeed")));
- else{v.append(h("div",{class:"card"},h("button",{class:"btn fill",onclick:()=>startQuiz(null)},"🎲 "+t("pAll")),h("div",{class:"meta",style:"margin-top:6px"},tf("pRound",{n:10}))));
-  ok.forEach(d=>v.append(h("div",{class:"card dk",onclick:()=>startQuiz(d.id)},h("div",{class:"em"},d.emoji),h("div",{class:"tx"},h("h3",{dir:"auto"},d.title),h("div",{class:"meta"},d.cards.length+" "+t("cards")+(d.best?" · 🏆 "+d.best:""))),h("span",{style:"font-size:22px"},"⚡"))))}
+ else{v.append(h("div",{class:"card"},h("button",{class:"btn fill",onclick:()=>startQuiz(null)},ic("dice"),t("pAll")),h("div",{class:"meta",style:"margin-top:6px"},tf("pRound",{n:10}))));
+  ok.forEach(d=>v.append(h("div",{class:"card dk",onclick:()=>startQuiz(d.id)},h("div",{class:"em"},d.emoji),h("div",{class:"tx"},h("h3",{dir:"auto"},d.title),h("div",{class:"meta"},d.cards.length+" "+t("cards")+(d.best?" · "+d.best:""))),h("span",{class:"play-go"},ic("zap",{s:20,cls:"gold"})))))}
  v.append(h("div",{class:"sec"},"🔗 "+t("pCodeT")));
  v.append(h("div",{class:"card"},code,h("div",{class:"btns"},h("button",{class:"btn fill",onclick:()=>openCode(code.value)},t("pGo")))));
  v.append(h("div",{class:"sec"},"🆚 "+t("pRiv")));
@@ -950,10 +955,10 @@ function renderData(v){
  const file=h("input",{type:"file",accept:"application/json,.json",style:"display:none",onchange:e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const o=JSON.parse(r.result);if(!o||typeof o!=="object"||Array.isArray(o))throw 0;let n=0;const okv=k=>{if(k==="7s_lang"||k==="7s_tour"||k==="7s_instx")return true;try{JSON.parse(o[k]);return true}catch(e){return false}};
   const ks=Object.keys(o).filter(k=>/^7s_[\w-]{1,40}$/.test(k)&&typeof o[k]==="string"&&o[k].length<5e6&&okv(k));if(!ks.length)throw 0;if(!confirm(S.lang==="ar"?"سيستبدل هذا الاستعادة بياناتك الحالية على هذا الجهاز. المتابعة؟":"Restoring will replace your current data on this device. Continue?"))return;ks.forEach(k=>{localStorage.setItem(k,o[k]);n++});toast(t("mImpOk"));setTimeout(()=>location.reload(),700)}catch(x){toast(t("mImpBad"))}};r.readAsText(f)}});
- v.append(h("div",{class:"card"},h("h3",{},"💾 "+t("mBackT")),h("div",{class:"meta",style:"line-height:1.8"},t("mBackD")),
+ v.append(h("div",{class:"card"},h("h3",{},ic("save"),t("mBackT")),h("div",{class:"meta",style:"line-height:1.8"},t("mBackD")),
   h("div",{class:"btns"},h("button",{class:"btn fill",onclick:()=>{persist();saveG();const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^7s_/.test(k)&&k!=="7s_instx"&&k!=="7s_tour")o[k]=localStorage.getItem(k)}}catch(e){}
-   const a=h("a",{href:URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"})),download:"7salah-backup-"+dkey(new Date())+".json"});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}},"⬇ "+t("mExp")),
-   h("button",{class:"btn",onclick:()=>file.click()},"⬆ "+t("mImp")),file)));
+   const a=h("a",{href:URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"})),download:"7salah-backup-"+dkey(new Date())+".json"});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}},ic("download"),t("mExp")),
+   h("button",{class:"btn",onclick:()=>file.click()},ic("upload"),t("mImp")),file)));
  v.append(h("div",{class:"card"},h("div",{class:"btns"},h("button",{class:"btn danger",onclick:()=>{if(confirm(gt("resetQ"))){G={pts:0,counts:{},daily:{},active:{},badges:{},xpd:{}};saveG();render()}}},gt("reset")))));
  v.append(h("details",{class:"card"},h("summary",{style:"font-weight:700;color:var(--blue)"},t("aboutT")),h("ul",{class:"meta",style:"line-height:1.8;padding-inline-start:20px"},T[S.lang].aboutB.map(x=>h("li",{},x)))));
  v.append(h("div",{class:"note",style:"text-align:center;opacity:.7"},"v "+APP_VER))}
@@ -1195,7 +1200,7 @@ function renderLibrary(v){
  libraryGetAll().then(async docs=>{
   if(S.tab!=="library")return;
   if(!docs.length)items.append(h("div",{class:"lib-empty"},h("div",{},ic("file-text")),h("b",{},tr("مكتبتك فارغة حاليًا","Your library is empty")),h("p",{},tr("أدخل بيانات التصنيف أعلاه ثم أضف أول محاضرة PDF.","Enter classification above, then add your first PDF lecture."))));
-  docs.forEach(d=>{const m=d.meta||{},kindLabel=({lecture:tr("محاضرة","Lecture"),td:tr("أعمال TD","TD"),summary:tr("ملخص","Summary"),reference:tr("مرجع","Reference"),other:tr("أخرى","Other")})[m.kind]||tr("غير مصنّف","Unclassified");const parts=[m.university,m.faculty,m.department,m.level,m.semester,m.course,kindLabel,d.name].filter(Boolean);const row=h("button",{class:"lib-file"+(d.id===LIB_OPEN_ID?" active":""),type:"button",onclick:()=>{LIB_OPEN_ID=d.id;render()},"data-lib-search":parts.join(" ").toLowerCase(),"data-lib-kind":m.kind||"","data-lib-semester":String(m.semester||"").toLowerCase()},h("span",{class:"lib-file-icon"},ic("file-text")),h("span",{class:"lib-file-info"},h("b",{dir:"auto"},d.name),h("small",{},kindLabel+" · "+libraryBytes(d.size||0)+" · "+tr("صفحة ","Page ")+(d.page||1)),h("small",{class:"lib-file-meta",dir:"auto"},[m.university,m.department,m.level,m.semester,m.course].filter(Boolean).join(" · ")||tr("لم تُضف بيانات التصنيف","No classification details"))),h("span",{class:"lib-file-arrow"},"›"));items.append(row)});
+  docs.forEach(d=>{const m=d.meta||{},kindLabel=({lecture:tr("محاضرة","Lecture"),td:tr("أعمال TD","TD"),summary:tr("ملخص","Summary"),reference:tr("مرجع","Reference"),other:tr("أخرى","Other")})[m.kind]||tr("غير مصنّف","Unclassified");const parts=[m.university,m.faculty,m.department,m.level,m.semester,m.course,kindLabel,d.name].filter(Boolean);const row=h("button",{class:"lib-file"+(d.id===LIB_OPEN_ID?" active":""),type:"button",onclick:()=>{LIB_OPEN_ID=d.id;render()},"data-lib-search":parts.join(" ").toLowerCase(),"data-lib-kind":m.kind||"","data-lib-semester":String(m.semester||"").toLowerCase()},h("span",{class:"lib-file-icon"},ic("file-text")),h("span",{class:"lib-file-info"},h("b",{dir:"auto"},d.name),h("small",{},kindLabel+" · "+libraryBytes(d.size||0)+" · "+tr("صفحة ","Page ")+(d.page||1)),h("small",{class:"lib-file-meta",dir:"auto"},[m.university,m.department,m.level,m.semester,m.course].filter(Boolean).join(" · ")||tr("لم تُضف بيانات التصنيف","No classification details"))),h("span",{class:"lib-file-arrow"},ic("chevron-left",{s:16,cls:"flip"})));items.append(row)});
   if(!LIB_OPEN_ID&&docs.length)LIB_OPEN_ID=docs[0].id;
   if(!LIB_OPEN_ID){reader.append(h("div",{class:"lib-empty lib-reader-empty"},h("div",{},ic("book")),h("b",{},tr("قارئ المحاضرات","Lecture reader")),h("p",{},tr("اختر ملفًا من القائمة أو أضف ملف PDF جديدًا.","Choose a file or add a new PDF."))));return}
   const d=docs.find(x=>x.id===LIB_OPEN_ID)||await libraryGet(LIB_OPEN_ID);if(!d||S.tab!=="library")return;

@@ -10,7 +10,7 @@ var L=function(ar,en,fr){return S.lang==="ar"?ar:S.lang==="fr"?(fr||en):en};
 
 T.ar.nLangs="اللغات";T.en.nLangs="Languages";T.fr.nLangs="Langues";
 if(!TABS.some(function(x){return x[0]==="langs"}))
- TABS.push(["langs","nLangs","<path d='M4 5h16v11h-8l-4 4v-4H4z'/><path d='M8 9h8M8 12h5'/>"]);
+ TABS.push(["langs","nLangs",typeof icp==="function"?icp("languages"):"<path d='m5 8 6 6'/><path d='m4 14 6-6 2-3'/><path d='M2 5h12'/><path d='M7 2h1'/><path d='m22 22-5-10-5 10'/><path d='M14 18h6'/>"]);
 
 function load(cb){
  if(pack)return cb();if(loading)return;loading=true;failed=false;
@@ -52,14 +52,14 @@ function unitCard(u,i){
  ];
  if(open)kids.push(h("div",{class:"lg-words"},u.cards.map(function(w){
   return h("div",{class:"lg-w"},
-   h("button",{class:"lg-say",type:"button","aria-label":"audio",onclick:function(){say(w.word)}},"🔊"),
+   h("button",{class:"lg-say",type:"button","aria-label":"audio",onclick:function(){say(w.word)}},typeof ic==="function"?ic("volume",{s:18}):"Audio"),
    h("div",{class:"lg-wt"},h("b",{dir:"ltr"},w.word),h("span",{dir:"auto"},w.ar),h("small",{dir:"ltr"},w.example||"")));
  })));
  return h("div",{class:"card"},kids);
 }
 function renderLangs(v){
  var tips=[
-  L("أهلاً! أنا صلاح 👋 خمس عشرة دقيقة يومياً تكفي. اضغط 🔊 لتسمع النطق.","Hi! I'm Salah 👋 Fifteen minutes a day is enough. Tap 🔊 to hear the word.","Salut ! Je suis Salah 👋 Quinze minutes par jour suffisent. Touchez 🔊 pour écouter."),
+  L("أهلاً! أنا صلاح · خمس عشرة دقيقة يومياً تكفي. اضغط زر الصوت لتسمع النطق.","Hi! I'm Salah · Fifteen minutes a day is enough. Tap the speaker icon to hear pronunciation.","Salut ! Je suis Salah · Quinze minutes par jour suffisent. Touchez l'icône audio."),
   L("كل كلمة تأتيك مرتين: ترجمة ثم جملة بفراغ. هكذا تثبت في الذاكرة.","Every word comes twice: translation, then a fill-in-the-blank sentence.","Chaque mot revient deux fois : traduction, puis phrase à trous."),
   L("ما نسيته سيعود قريباً، وما أتقنته سيتأخر. المراجعة تعمل عنك.","What you forget returns soon; what you master comes later.","Ce que vous oubliez revient vite ; ce que vous maîtrisez revient plus tard.")];
  v.append(h("div",{class:"lg-hero"},

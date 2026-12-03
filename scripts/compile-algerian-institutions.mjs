@@ -5,57 +5,77 @@ const ROOT = process.cwd();
 const MEDIA_DIR = path.join(ROOT, "public", "institution-media");
 const OUT_FILE = path.join(ROOT, "data", "algerian-institutions.json");
 
-// Official 58 Wilayas reference table (Arabic & French + official MESRS region + South flag)
-const WILAYAS = {
-  "01": { ar: "أدرار", fr: "Adrar", region: "west", isSouth: true },
-  "02": { ar: "الشلف", fr: "Chlef", region: "west", isSouth: false },
-  "03": { ar: "الأغواط", fr: "Laghouat", region: "center", isSouth: true },
-  "04": { ar: "أم البواقي", fr: "Oum El Bouaghi", region: "east", isSouth: false },
-  "05": { ar: "باتنة", fr: "Batna", region: "east", isSouth: false },
-  "06": { ar: "بجاية", fr: "Béjaïa", region: "center", isSouth: false },
-  "07": { ar: "بسكرة", fr: "Biskra", region: "east", isSouth: true },
-  "08": { ar: "بشار", fr: "Béchar", region: "west", isSouth: true },
-  "09": { ar: "البليدة", fr: "Blida", region: "center", isSouth: false },
-  "10": { ar: "البويرة", fr: "Bouira", region: "center", isSouth: false },
-  "11": { ar: "تمنراست", fr: "Tamanrasset", region: "center", isSouth: true },
-  "12": { ar: "تبسة", fr: "Tébessa", region: "east", isSouth: false },
-  "13": { ar: "تلمسان", fr: "Tlemcen", region: "west", isSouth: false },
-  "14": { ar: "تيارت", fr: "Tiaret", region: "west", isSouth: false },
-  "15": { ar: "تيزي وزو", fr: "Tizi Ouzou", region: "center", isSouth: false },
-  "16": { ar: "الجزائر", fr: "Alger", region: "center", isSouth: false },
-  "17": { ar: "الجلفة", fr: "Djelfa", region: "center", isSouth: false },
-  "18": { ar: "جيجل", fr: "Jijel", region: "east", isSouth: false },
-  "19": { ar: "سطيف", fr: "Sétif", region: "east", isSouth: false },
-  "20": { ar: "سعيدة", fr: "Saïda", region: "west", isSouth: false },
-  "21": { ar: "سكيكدة", fr: "Skikda", region: "east", isSouth: false },
-  "22": { ar: "سيدي بلعباس", fr: "Sidi Bel Abbès", region: "west", isSouth: false },
-  "23": { ar: "عنابة", fr: "Annaba", region: "east", isSouth: false },
-  "24": { ar: "قالمة", fr: "Guelma", region: "east", isSouth: false },
-  "25": { ar: "قسنطينة", fr: "Constantine", region: "east", isSouth: false },
-  "26": { ar: "المدية", fr: "Médéa", region: "center", isSouth: false },
-  "27": { ar: "مستغانم", fr: "Mostaganem", region: "west", isSouth: false },
-  "28": { ar: "المسيلة", fr: "M'Sila", region: "east", isSouth: false },
-  "29": { ar: "معسكر", fr: "Mascara", region: "west", isSouth: false },
-  "30": { ar: "ورقلة", fr: "Ouargla", region: "east", isSouth: true },
-  "31": { ar: "وهران", fr: "Oran", region: "west", isSouth: false },
-  "32": { ar: "البيض", fr: "El Bayadh", region: "west", isSouth: true },
-  "33": { ar: "إليزي", fr: "Illizi", region: "center", isSouth: true },
-  "34": { ar: "برج بوعريريج", fr: "Bordj Bou Arréridj", region: "east", isSouth: false },
-  "35": { ar: "بومرداس", fr: "Boumerdès", region: "center", isSouth: false },
-  "36": { ar: "الطارف", fr: "El Tarf", region: "east", isSouth: false },
-  "37": { ar: "تندوف", fr: "Tindouf", region: "west", isSouth: true },
-  "38": { ar: "تيسمسيلت", fr: "Tissemsilt", region: "west", isSouth: false },
-  "39": { ar: "الوادي", fr: "El Oued", region: "east", isSouth: true },
-  "40": { ar: "خنشلة", fr: "Khenchela", region: "east", isSouth: false },
-  "41": { ar: "سوق أهراس", fr: "Souk Ahras", region: "east", isSouth: false },
-  "42": { ar: "تيبازة", fr: "Tipaza", region: "center", isSouth: false },
-  "43": { ar: "ميلة", fr: "Mila", region: "east", isSouth: false },
-  "44": { ar: "عين الدفلى", fr: "Aïn Defla", region: "center", isSouth: false },
-  "45": { ar: "النعامة", fr: "Naâma", region: "west", isSouth: true },
-  "46": { ar: "عين تموشنت", fr: "Aïn Témouchent", region: "west", isSouth: false },
-  "47": { ar: "غرداية", fr: "Ghardaïa", region: "center", isSouth: true },
-  "48": { ar: "غليزان", fr: "Relizane", region: "west", isSouth: false },
+const GEO_FILE = path.join(ROOT, "data", "algerian-geo-2026.json");
+const GEO_DATA = JSON.parse(fs.readFileSync(GEO_FILE, "utf8"));
+
+// Official 2026 Wilayas (69 wilayas) & Communes (1,541 communes) loaded from data/algerian-geo-2026.json
+const WILAYAS = Object.fromEntries(
+  GEO_DATA.wilayas.map((w) => [
+    w.code,
+    {
+      ar: w.ar,
+      fr: w.fr,
+      region: w.region,
+      isSouth: Boolean(w.isSouth),
+      motherWilayaCode: w.motherWilayaCode || null,
+      law: w.law || ""
+    }
+  ])
+);
+
+const COMMUNES_BY_WILAYA = new Map();
+const COMMUNES_BY_CODE = new Map();
+for (const c of GEO_DATA.communes) {
+  COMMUNES_BY_CODE.set(c.code, c);
+  if (!COMMUNES_BY_WILAYA.has(c.wilayaCode)) COMMUNES_BY_WILAYA.set(c.wilayaCode, []);
+  COMMUNES_BY_WILAYA.get(c.wilayaCode).push(c);
+}
+
+const normGeo = (s) =>
+  String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/[ىئ]/g, "ي")
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const COMMUNE_CODE_OVERRIDES = {
+  "univ-alger-1": "1601", // Alger Centre (Siège Didouche Mourad)
+  "ensia-alger": "1647",  // Maalma (Pôle technologique Sidi Abdellah)
+  "nhsm-alger": "1647",   // Maalma (Pôle technologique Sidi Abdellah)
+  "enscs-alger": "1647",  // Maalma (Pôle technologique Sidi Abdellah)
+  "ensnn-alger": "1647",  // Maalma (Pôle technologique Sidi Abdellah)
+  "enstsa-alger": "1647", // Maalma (Pôle technologique Sidi Abdellah)
+  "ensta-alger": "1630"   // Bordj El Kiffan (Siège Dergana)
 };
+
+function resolveInstitutionCommune(slug, wilayaCode, cityAr, cityFr, opts) {
+  if (opts && opts.communeCode && COMMUNES_BY_CODE.has(opts.communeCode)) {
+    return COMMUNES_BY_CODE.get(opts.communeCode);
+  }
+  if (COMMUNE_CODE_OVERRIDES[slug] && COMMUNES_BY_CODE.has(COMMUNE_CODE_OVERRIDES[slug])) {
+    return COMMUNES_BY_CODE.get(COMMUNE_CODE_OVERRIDES[slug]);
+  }
+  const candidates = COMMUNES_BY_WILAYA.get(wilayaCode) || [];
+  const rawCity = String(cityFr || cityAr || "").split(",")[0].split("/")[0].trim();
+  const rawCityAr = String(cityAr || "").split("،")[0].split(",")[0].split("/")[0].trim();
+  const targetFr = normGeo(rawCity);
+  const targetAr = normGeo(rawCityAr);
+  const found =
+    candidates.find((c) => normGeo(c.fr) === targetFr || normGeo(c.ar) === targetAr) ||
+    candidates.find((c) => normGeo(c.fr) === normGeo(WILAYAS[wilayaCode]?.fr) || normGeo(c.ar) === normGeo(WILAYAS[wilayaCode]?.ar)) ||
+    candidates[0] ||
+    null;
+  if (!found) {
+    throw new Error(`Unable to resolve official 2026 commune for ${slug} (wilaya ${wilayaCode})`);
+  }
+  return found;
+}
 
 // Complete verified MESRS Algerian Higher Education Directory (2024-2025 base + official 2024/2025 decrees)
 // Format: [slug, type, wilayaCode, nameAr, nameFr, shortName, website, establishedYear, supabaseId, opts]
@@ -185,8 +205,8 @@ const RAW = [
 
   // ==================== UNIVERSITY CENTERS (5 active) ====================
   ["cu-illizi", "university_center", "33", "المركز الجامعي إليزي - المقاوم الشيخ آمود بن مختار", "Centre Universitaire d'Illizi – Cheikh Amoud Ben Mokhtar", "CU Illizi", "https://www.cuillizi.dz", 2012, null, {}],
-  ["cu-aflou", "university_center", "03", "المركز الجامعي آفلو", "Centre Universitaire d'Aflou", "CU Aflou", "https://www.cu-aflou.dz", 2012, null, { cityAr: "آفلو", cityFr: "Aflou" }],
-  ["cu-barika", "university_center", "05", "المركز الجامعي بريكة - سي الحواس", "Centre Universitaire de Barika – Si El Haouès", "CU Barika", "https://cu-barika.dz", 2011, null, { cityAr: "بريكة", cityFr: "Barika" }],
+  ["cu-aflou", "university_center", "59", "المركز الجامعي آفلو", "Centre Universitaire d'Aflou", "CU Aflou", "https://www.cu-aflou.dz", 2012, null, { cityAr: "آفلو", cityFr: "Aflou" }],
+  ["cu-barika", "university_center", "60", "المركز الجامعي بريكة - سي الحواس", "Centre Universitaire de Barika – Si El Haouès", "CU Barika", "https://cu-barika.dz", 2011, null, { cityAr: "بريكة", cityFr: "Barika" }],
   ["cu-el-bayadh", "university_center", "32", "المركز الجامعي بالبيض - نور البشير", "Centre Universitaire d'El Bayadh – Nour Bachir", "CU El Bayadh", "https://www.cu-elbayadh.dz", 2010, null, {}],
   ["cu-maghnia", "university_center", "13", "المركز الجامعي مغنية", "Centre Universitaire de Maghnia", "CU Maghnia", "https://www.cu-maghnia.dz", 2006, null, { cityAr: "مغنية", cityFr: "Maghnia" }],
 
@@ -246,7 +266,7 @@ const RAW = [
   ["ens-constantine", "higher_normal_school", "25", "المدرسة العليا للأساتذة بقسنطينة - آسيا جبار", "École Normale Supérieure de Constantine – Assia Djebar", "ENS Constantine", "https://www.ensc.dz", 1981, null, {}],
   ["enset-skikda", "higher_normal_school", "21", "المدرسة العليا لأساتذة التعليم التكنولوجي بسكيكدة", "École Normale Supérieure d'Enseignement Technologique de Skikda", "ENSET Skikda", "https://www.enset-skikda.dz", 2009, null, {}],
   ["ens-setif", "higher_normal_school", "19", "المدرسة العليا للأساتذة بسطيف - المجاهد مسعود زغار", "École Normale Supérieure de Sétif – Messaoud Zeghar", "ENS Sétif", "https://www.ens-setif.dz", 2015, null, { cityAr: "العلمة، سطيف", cityFr: "El Eulma, Sétif" }],
-  ["ens-bou-saada", "higher_normal_school", "28", "المدرسة العليا للأساتذة ببوسعادة - الفريق أحمد قايد صالح", "École Normale Supérieure de Bou Saâda", "ENS Bou Saâda", "https://www.ens-bousaada.dz", 2015, null, { cityAr: "بوسعادة، المسيلة", cityFr: "Bou Saâda, M'Sila" }],
+  ["ens-bou-saada", "higher_normal_school", "68", "المدرسة العليا للأساتذة ببوسعادة - الفريق أحمد قايد صالح", "École Normale Supérieure de Bou Saâda", "ENS Bou Saâda", "https://www.ens-bousaada.dz", 2015, null, { cityAr: "بوسعادة", cityFr: "Bou Saâda" }],
   ["ens-ouargla", "higher_normal_school", "30", "المدرسة العليا للأساتذة بورقلة", "École Normale Supérieure de Ouargla", "ENS Ouargla", "https://www.ens-ouargla.dz", 2015, null, {}],
 
   // ==================== HIGHER NORMAL SCHOOLS — WEST (4) ====================
@@ -323,14 +343,20 @@ async function resolveWikimediaUrls(fileNames) {
   return urlMap;
 }
 
-async function downloadVerifiedAsset(url, destBase) {
-  if (!url) return null;
+function findLocalAsset(destBase) {
   for (const existingExt of ["png", "jpg", "jpeg", "webp", "svg"]) {
     const candidate = `${destBase}.${existingExt}`;
     if (fs.existsSync(candidate) && fs.statSync(candidate).size > 500) {
       return "/" + path.relative(path.join(ROOT, "public"), candidate).replace(/\\/g, "/");
     }
   }
+  return null;
+}
+
+async function downloadVerifiedAsset(url, destBase) {
+  const existing = findLocalAsset(destBase);
+  if (existing) return existing;
+  if (!url || process.argv.includes("--offline")) return null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       await sleep(380 + attempt * 1200);
@@ -396,11 +422,15 @@ async function main() {
   fs.mkdirSync(MEDIA_DIR, { recursive: true });
 
   const allFiles = [];
-  for (const cfg of Object.values(VERIFIED_WIKIMEDIA)) {
-    if (cfg.logo) allFiles.push(cfg.logo);
-    if (cfg.cover) allFiles.push(cfg.cover);
+  for (const row of RAW) {
+    const slug = row[0];
+    const mediaCfg = VERIFIED_WIKIMEDIA[slug] || {};
+    if (mediaCfg.logo && !findLocalAsset(path.join(MEDIA_DIR, slug, "logo"))) allFiles.push(mediaCfg.logo);
+    if (mediaCfg.cover && !findLocalAsset(path.join(MEDIA_DIR, slug, "cover"))) allFiles.push(mediaCfg.cover);
   }
-  const urlMap = await resolveWikimediaUrls(allFiles).catch(() => new Map());
+  const urlMap = (allFiles.length && !process.argv.includes("--offline"))
+    ? await resolveWikimediaUrls(allFiles).catch(() => new Map())
+    : new Map();
 
   const out = [];
   const slugs = new Set();
@@ -429,6 +459,7 @@ async function main() {
       coverPath = await downloadVerifiedAsset(resolved, path.join(MEDIA_DIR, slug, "cover"));
     }
 
+    const commune = resolveInstitutionCommune(slug, wilayaCode, opts.cityAr || w.ar, opts.cityFr || w.fr, opts);
     const desc = buildFactualDescription(institutionType, nameAr, nameFr, w, establishedYear, opts.historicalType || "");
 
     out.push({
@@ -444,8 +475,13 @@ async function main() {
       wilayaFr: w.fr,
       region: w.region,
       isSouth: w.isSouth,
-      cityAr: opts.cityAr || w.ar,
-      cityFr: opts.cityFr || w.fr,
+      cityAr: opts.cityAr || commune.ar || w.ar,
+      cityFr: opts.cityFr || commune.fr || w.fr,
+      communeCode: commune.code,
+      communeAr: commune.ar,
+      communeFr: commune.fr,
+      geoStandard: GEO_DATA.metadata.standard,
+      geoUpdatedAt: GEO_DATA.metadata.lastUpdated,
       officialWebsite: officialWebsite || null,
       logoPath,
       coverPath,

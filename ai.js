@@ -389,7 +389,10 @@
   const metaBase=metaEl?metaEl.getAttribute("content")||"":"";
   let storedBase="";
   try{storedBase=localStorage.getItem("7s_api_base")||""}catch(_){}
-  const base=String((window.APP&&window.APP.apiBase)||metaBase||storedBase||"").trim().replace(/\/+$/,"");
+  const isLocalApi=Boolean(window.APP&&window.APP.localApi);
+  const appBase=(window.APP&&typeof window.APP.apiBase==="string")?window.APP.apiBase.trim():"";
+  if(isLocalApi&&!appBase&&!storedBase)return normalized;
+  const base=String(appBase||metaBase||storedBase||"").trim().replace(/\/+$/,"");
   return base?(base+normalized):normalized;
  }
 

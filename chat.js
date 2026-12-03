@@ -181,10 +181,10 @@ async function chatRoom(v){
   close=sheet(h("p",{class:"pf-p"},chL("حذف هذه الرسالة للجميع؟ لا يمكن التراجع.","Delete this message for everyone? This can’t be undone.")),h("div",{class:"pf-bar"},h("button",{class:"pf-btn",type:"button",onclick:()=>close()},chL("إلغاء","Cancel")),ok))};
  const msgSheet=id=>{const m=MSG[id];if(!m||m.deleted_at)return;const mine=m.user_id===SC.user.id,fresh=Date.now()-new Date(m.created_at).getTime()<15*60000;let close;
   const emo=h("div",{class:"pf-emoji"},["👍","❤️","😂","😮","😢","🙏"].map(e=>h("button",{type:"button",onclick:()=>{close();toggleRx(id,e)}},tn(e))));
-  close=sheet(emo,act("↩️ "+chL("رد","Reply"),()=>{close();setReply(m)}),
-   m.body?act("📋 "+chL("نسخ","Copy"),()=>{close();try{navigator.clipboard.writeText(m.body);toast(chL("تم النسخ","Copied"))}catch(e){}}):null,
-   mine&&m.body&&fresh?act("✏️ "+chL("تعديل","Edit"),()=>{close();editSheet(m)}):null,
-   mine?act("🗑 "+chL("حذف للجميع","Delete for everyone"),()=>{close();delSheet(m)},true):null)};
+  close=sheet(emo,act([ic("reply",{s:17}),chL("رد","Reply")],()=>{close();setReply(m)}),
+   m.body?act([ic("clipboard",{s:17}),chL("نسخ","Copy")],()=>{close();try{navigator.clipboard.writeText(m.body);toast(chL("تم النسخ","Copied"))}catch(e){}}):null,
+   mine&&m.body&&fresh?act([ic("pencil",{s:17}),chL("تعديل","Edit")],()=>{close();editSheet(m)}):null,
+   mine?act([ic("trash",{s:17}),chL("حذف للجميع","Delete for everyone")],()=>{close();delSheet(m)},true):null)};
  const add=m=>{if(seen.has(m.id))return;seen.add(m.id);MSG[m.id]=m;const me=m.user_id===SC.user.id;if(!me&&SC.blocked.has(m.user_id))return;
   if(!me&&!P[m.user_id]){P[m.user_id]={name:"…"};SC.sb.from("profiles").select("name,username,avatar_url").eq("id",m.user_id).maybeSingle().then(r=>{const d=r.data;P[m.user_id]=d?{name:d.name||d.username,username:d.username,avatar_url:d.avatar_url}:{name:"?"};list.querySelectorAll('[data-u="'+m.user_id+'"] .mname').forEach(e=>e.textContent=P[m.user_id].name);list.querySelectorAll('[data-u="'+m.user_id+'"] .mav').forEach(e=>e.replaceChildren(av(P[m.user_id],30)))})}
   const stick=near()||me,day=dkey(new Date(m.created_at));
@@ -247,24 +247,31 @@ async function chatRoom(v){
   .on("postgres_changes",{event:"UPDATE",schema:"public",table:"messages",filter:"conv_id=eq."+cid},p=>applyUpdate(p.new))
   .on("postgres_changes",{event:"*",schema:"public",table:"message_reactions"},p=>{const id=(p.new&&p.new.message_id)||(p.old&&p.old.message_id);if(id&&MSG[id])loadRx([id])}).subscribe()}
 function newGroupModal(){const ti=h("input",{class:"cin",placeholder:"اسم المجموعة: مثال، بحث التكيّف المناخي",maxlength:"80"}),pub=h("input",{type:"checkbox",checked:true});
- const m=modal(h("h3",{},"👥 مجموعة بحثية جديدة"),ti,h("label",{class:"meta",style:"display:flex;gap:6px;align-items:center"},pub,"عامة: يستطيع أي باحث اكتشافها والانضمام"),
-  h("button",{class:"pri",onclick:async()=>{if(!ti.value.trim())return toast("اكتب اسمًا");const r=await SC.sb.rpc("create_group",{ttl:ti.value.trim(),pub:pub.checked});if(r.error)return toast(r.error.message);m.remove();openChat(r.data,"👥 "+ti.value.trim())}},"إنشاء"),cancelB({remove:()=>m.remove()}))}
-async function discoverModal(){const box=h("div",{},"⏳"),m=modal(h("h3",{},"🔎 مجموعات عامة"),box,cancelB({remove:()=>m.remove()}));
+ const m=modal(h("h3",{},ic("users")," مجموعة بحثية جديدة"),ti,h("label",{class:"meta",style:"display:flex;gap:6px;align-items:center"},pub,"عامة: يستطيع أي باحث اكتشافها والانضمام"),
+  h("button",{class:"pri",onclick:async()=>{if(!ti.value.trim())return toast("اكتب اسمًا");const r=await SC.sb.rpc("create_group",{ttl:ti.value.trim(),pub:pub.checked});if(r.error)return toast(r.error.message);m.remove();openChat(r.data,ti.value.trim())}},"إنشاء"),cancelB({remove:()=>m.remove()}))}
+async function discoverModal(){const box=h("div",{},ic("hourglass")),m=modal(h("h3",{},ic("search")," مجموعات عامة"),box,cancelB({remove:()=>m.remove()}));
  const {data,error}=await SC.sb.from("conversations").select("id,title").eq("kind","group").eq("is_public",true).order("last_at",{ascending:false}).limit(30);
- box.replaceChildren(...(error?[h("div",{},"⚠ "+error.message)]:(data&&data.length?data:[]).map(g=>h("div",{class:"btns",style:"align-items:center"},h("b",{dir:"auto",style:"flex:1"},g.title),
-  h("button",{class:"btn",onclick:async()=>{const r=await SC.sb.rpc("join_group",{cid:g.id});if(r.error)return toast(r.error.message);m.remove();openChat(g.id,"👥 "+g.title)}},"انضم")))));
+ box.replaceChildren(...(error?[h("div",{},ic("alert")," ",error.message)]:(data&&data.length?data:[]).map(g=>h("div",{class:"btns",style:"align-items:center"},h("b",{dir:"auto",style:"flex:1"},g.title),
+  h("button",{class:"btn",onclick:async()=>{const r=await SC.sb.rpc("join_group",{cid:g.id});if(r.error)return toast(r.error.message);m.remove();openChat(g.id,g.title)}},"انضم")))));
  if(!error&&!(data||[]).length)box.textContent="لا مجموعات عامة بعد."}
 
 function reportModal(t0){if(!SC.user)return authModal();
  const sel=h("select",{class:"cin"},["spam: رسائل مزعجة أو إعلانات","abuse: إساءة أو تحرّش","unsafe: محتوى غير لائق أو خطير","fake: انتحال أو معلومات مضلّلة","other: سبب آخر"].map(x=>h("option",{value:x.split(":")[0]},x.split(":")[1].trim())));
- const m=modal(h("h3",{},"🚩 إبلاغ"),sel,h("button",{class:"pri",onclick:async()=>{const r=await SC.sb.from("reports").insert(Object.assign({user_id:SC.user.id,reason:sel.value},t0));
-  if(r.error)return toast(r.error.message);m.remove();toast("🚩 شكرًا، وصل بلاغك وسنراجعه")}},"إرسال البلاغ"),cancelB({remove:()=>m.remove()}))}
+ const m=modal(h("h3",{},ic("flag")," إبلاغ"),sel,h("button",{class:"pri",onclick:async()=>{const r=await SC.sb.from("reports").insert(Object.assign({user_id:SC.user.id,reason:sel.value},t0));
+  if(r.error)return toast(r.error.message);m.remove();toast(chL("شكرًا، وصل بلاغك وسنراجعه ✓","Thank you, report submitted ✓"))}},"إرسال البلاغ"),cancelB({remove:()=>m.remove()}))}
 
 // ---- الرسائل غير المقروءة والإشعارات ----
 let _nch=null;
 const unreadTotal=()=>Object.values(SC.unread||{}).reduce((a,b)=>a+b,0);
-function paintDot(){const i=TABS.findIndex(x=>x[0]==="com"),b=$("tabs").children[i];if(!b)return;const o=b.querySelector(".dot");if(o)o.remove();const n=unreadTotal();if(n)b.append(h("span",{class:"dot"},n>99?"99+":n))}
-const _bt=buildTabs;buildTabs=function(){_bt();paintDot()};
+function paintDot(){
+ const n=unreadTotal();
+ document.querySelectorAll('#tabs [data-tab="com"], #side-tabs [data-tab="com"], #msheet [data-tab="com"]').forEach(b=>{
+  const o=b.querySelector(".dot");if(o)o.remove();
+  if(n)b.append(h("span",{class:"dot"},n>99?"99+":String(n)));
+ });
+}
+window.paintDot=paintDot;
+if(typeof buildTabs==="function"){const _bt=buildTabs;buildTabs=function(){_bt();paintDot()};}
 const markRead=async cid=>{SC.unread=SC.unread||{};SC.unread[cid]=0;paintDot();await SC.sb.rpc("mark_read",{cid})};
 async function refreshUnread(){SC.unread={};if(SC.user)((await SC.sb.rpc("unread_counts")).data||[]).forEach(x=>SC.unread[x.conv_id]=Number(x.n));paintDot()}
 function startNotif(){if(_nch){SC.sb.removeChannel(_nch);_nch=null}if(!SC.user){SC.unread={};paintDot();return}refreshUnread();

@@ -703,7 +703,7 @@ body.inchat #view{flex:1;min-height:0;display:flex;flex-direction:column}
 }
 @media (min-width: 1200px) {
   .app { margin-inline-start: 248px; padding-inline: 36px; }
-  header { margin-inline: -36px; }
+  header { margin-inline: 0; }
   #tabbar { width: 248px; padding-inline: 16px; }
   #view { width: min(100%, 1240px); }
 }
@@ -2387,9 +2387,14 @@ header #lang.lang{
 }
 .hbtn-auth .ic{margin:0;flex:none}
 .hbtn-auth.signed{
-  background:rgba(250,204,21,.2)!important;
-  color:#fde047!important;
-  border-color:rgba(250,204,21,.55)!important;
+  background:var(--ds-gold-soft, #F5E9C7)!important;
+  color:var(--ds-gold-ink, #725313)!important;
+  border-color:var(--ds-gold, #D9AD45)!important;
+}
+:root[data-theme="dark"] .hbtn-auth.signed{
+  background:rgba(226,188,97,.18)!important;
+  color:#F3D98F!important;
+  border-color:rgba(226,188,97,.55)!important;
 }
 .ai-companion-card{
   display:grid;gap:10px;
@@ -2831,7 +2836,7 @@ header #lang.lang{
 .univ-hero{margin-bottom:14px}
 .univ-hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .univ-hero-copy{flex:1 1 320px;min-width:0}
-.univ-hero-actions{display:flex;align-items:center;gap:8px;flex-none}
+.univ-hero-actions{display:flex;align-items:center;gap:8px;flex:none}
 .univ-admin-btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.4);color:#fff;font-weight:700}
 .univ-admin-btn:hover{background:rgba(255,255,255,.22)}
 

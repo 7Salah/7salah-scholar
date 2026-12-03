@@ -107,9 +107,12 @@ textarea:focus-visible, select:focus-visible {
 /* Navigation */
 #tabbar { background: color-mix(in srgb, var(--ds-surface) 94%, transparent); border-color: var(--ds-line); }
 #tabbar button { color: var(--ds-muted); }
-#tabbar button.on { color: var(--ds-gold-ink); border-top-color: var(--ds-gold); }
-header.topbar { background: color-mix(in srgb, var(--ds-surface) 94%, transparent); border-color: var(--ds-line); }
+#tabbar button.on { color: var(--ds-gold-ink); }
+header.topbar { background: color-mix(in srgb, var(--ds-surface) 94%, transparent); border-color: var(--ds-line); margin-inline: 0; }
 #desktop-sidebar { background: linear-gradient(165deg, #050B2B, #101D40 72%, #172B50); }
+.mtile { background-color: var(--ds-surface-2); border-color: var(--ds-line); color: var(--ds-text); }
+.mtile.on { background-color: var(--ds-navy); border-color: var(--ds-gold); color: #FFFFFF; }
+.mclose { background-color: var(--ds-surface-2); border-color: var(--ds-line); color: var(--ds-text); }
 
 /* Existing social, notification, and AI surfaces */
 .post, .post-card, .social-card, .feed-card, .notification-item,
@@ -121,11 +124,17 @@ header.topbar { background: color-mix(in srgb, var(--ds-surface) 94%, transparen
 }
 
 :root[data-theme="dark"] .brand .logo { background: #050B2B; border-color: var(--ds-gold); }
-:root[data-theme="dark"] .sb { background: var(--ds-surface-2); border: 1px solid var(--ds-line); }
-:root[data-theme="dark"] .sb input { color: var(--ds-text); }
+:root[data-theme="dark"] .sb,
+:root[data-theme="dark"] #view > .hero .sb { background: var(--ds-surface-2); border: 1px solid var(--ds-line); }
+:root[data-theme="dark"] .sb input,
+:root[data-theme="dark"] #view > .hero .sb input { color: var(--ds-text); }
 :root[data-theme="dark"] .sb input::placeholder { color: var(--ds-muted); }
-:root[data-theme="dark"] .sb button { background: var(--ds-gold); color: #171B27; }
-:root[data-theme="dark"] .qa button b, :root[data-theme="dark"] .dash-book { background: var(--ds-surface-3); color: var(--ds-gold); }
+:root[data-theme="dark"] .sb button,
+:root[data-theme="dark"] #view > .hero .sb button { background: var(--ds-gold); color: #171B27; }
+:root[data-theme="dark"] .qa button b,
+:root[data-theme="dark"] #view > .qa button b,
+:root[data-theme="dark"] .dash-book,
+:root[data-theme="dark"] #view .dash-book { background: var(--ds-surface-3); color: var(--ds-gold); }
 :root[data-theme="dark"] .masks, :root[data-theme="dark"] .msheet { background: var(--ds-overlay); }
 :root[data-theme="dark"] .badge.n { background: var(--ds-surface-3); color: var(--ds-text-2); }
 :root[data-theme="dark"] .btn { border-color: var(--ds-gold); color: var(--ds-gold); }

@@ -86,11 +86,49 @@ async function run() {
   const southFilter = await fetchJson("/api/institutions?south=true");
   assert(southFilter.ok && southFilter.json.institutions.length >= 10, "South filter returned too few institutions");
 
+  // Verify official 2026 geo dataset (69 wilayas & 1,541 communes)
+  const geoPath = path.join(ROOT, "data/algerian-geo-2026.json");
+  const geo = JSON.parse(fs.readFileSync(geoPath, "utf8"));
+  assert(Array.isArray(geo.wilayas) && geo.wilayas.length === 69, `Expected 69 wilayas in geo dataset, got ${geo.wilayas?.length}`);
+  assert(Array.isArray(geo.communes) && geo.communes.length === 1541, `Expected 1541 communes in geo dataset, got ${geo.communes?.length}`);
+  assert(geo.metadata?.lastUpdated === "2026-08-21", `Expected geo metadata.lastUpdated 2026-08-21`);
+  const sumCommunes = geo.wilayas.reduce((acc, w) => acc + Number(w.communesCount || 0), 0);
+  assert(sumCommunes === 1541, `Expected per-wilaya communesCount sum === 1541, got ${sumCommunes}`);
+  const geoCodes = new Set(geo.wilayas.map((w) => w.code));
+  for (let i = 1; i <= 69; i++) {
+    assert(geoCodes.has(String(i).padStart(2, "0")), `Missing wilaya code ${i}`);
+  }
+
+  // Verify live /api/institutions/geo endpoint
+  const rGeo = await fetchJson("/api/institutions/geo");
+  assert(rGeo.ok && rGeo.json.totalWilayas === 69 && rGeo.json.totalCommunes === 1541, "Live /api/institutions/geo failed 69/1541 check");
+  const rGeo59 = await fetchJson("/api/institutions/geo?wilaya=59");
+  assert(rGeo59.ok && Array.isArray(rGeo59.json.communes) && rGeo59.json.communes.length === 12, "Expected 12 communes for Wilaya 59 (Aflou)");
+
   const facets = await fetchJson("/api/institutions/facets");
-  assert(facets.ok && (facets.json.wilayas || []).length >= 45, "Facets wilaya count unexpected");
+  assert(facets.ok && (facets.json.wilayas || []).length === 69, `Facets expected 69 wilayas, got ${facets.json.wilayas?.length}`);
+
+  // Verify 3 relocated institutions under 2026 administrative division (in JSON + live DB/API)
+  const expectedRelocated = { "cu-aflou": "59", "cu-barika": "60", "ens-bou-saada": "68" };
+  for (const [slug, wCode] of Object.entries(expectedRelocated)) {
+    const jsonItem = dataset.find((x) => x.slug === slug);
+    const apiItem = list.find((x) => x.slug === slug);
+    assert(jsonItem && jsonItem.wilayaCode === wCode, `JSON ${slug} expected wilaya ${wCode}, got ${jsonItem?.wilayaCode}`);
+    assert(apiItem && apiItem.wilayaCode === wCode, `API ${slug} expected wilaya ${wCode}, got ${apiItem?.wilayaCode}`);
+  }
+  const w59 = await fetchJson("/api/institutions?wilaya=59");
+  assert(w59.ok && w59.json.institutions.some((x) => x.slug === "cu-aflou"), "Wilaya 59 filter missing cu-aflou");
+  const w60 = await fetchJson("/api/institutions?wilaya=60");
+  assert(w60.ok && w60.json.institutions.some((x) => x.slug === "cu-barika"), "Wilaya 60 filter missing cu-barika");
+  const w68 = await fetchJson("/api/institutions?wilaya=68");
+  assert(w68.ok && w68.json.institutions.some((x) => x.slug === "ens-bou-saada"), "Wilaya 68 filter missing ens-bou-saada");
+  const cMaalma = await fetchJson("/api/institutions?commune=1647");
+  assert(cMaalma.ok && cMaalma.json.institutions.length === 5, `Expected 5 Sidi Abdellah/Maalma schools in commune 1647, got ${cMaalma.json.institutions?.length}`);
+  const bousaadaSearch = await fetchJson("/api/institutions?q=" + encodeURIComponent("بوسعادة"));
+  assert(bousaadaSearch.ok && bousaadaSearch.json.institutions.some((x) => x.slug === "ens-bou-saada"), "Search for بوسعادة failed");
 
   // Profile endpoints & membership toggle
-  for (const slug of ["usthb", "univ-tipaza", "ens-constantine", "ufc"]) {
+  for (const slug of ["usthb", "univ-tipaza", "ens-constantine", "ufc", "cu-aflou", "cu-barika", "ens-bou-saada"]) {
     const prof = await fetchJson("/api/institutions/" + slug);
     assert(prof.ok && prof.json.institution?.slug === slug, `Profile endpoint failed for ${slug}`);
   }
@@ -132,6 +170,8 @@ async function run() {
     preservedSupabaseUuids: apiSupaIds.size,
     byType: counts,
     wilayasCount: (facets.json.wilayas || []).length,
+    communesCount: rGeo.json.totalCommunes,
+    relocatedVerified2026: expectedRelocated,
     verifiedMediaFilesServed200: mediaChecked,
     searchArabicPassed: true,
     searchFrenchPassed: true,

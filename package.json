@@ -7,12 +7,10 @@
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production tsx server.ts",
     "build": "esbuild src/lib/firebase.ts --bundle --format=iife --outfile=firebase-auth.js --platform=browser && vite build",
-    "test": "node game/tests/run.mjs",
+    "test": "node scripts/verify-universities.mjs",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@babylonjs/core": "^8.0.0",
-    "@babylonjs/loaders": "^8.0.0",
     "@google/genai": "^3.3.0",
     "@types/express": "^5.0.6",
     "@types/pg": "^8.23.1",

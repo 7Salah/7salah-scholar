@@ -1471,7 +1471,10 @@ async function startServer() {
       appType: "mpa"
     });
     app.use(vite.middlewares);
+    app.use(express.static(path.join(__dirname, "public")));
+    app.use(express.static(__dirname, { index: "index.html" }));
   } else {
+    app.use(express.static(path.join(__dirname, "public")));
     app.use(express.static(__dirname, { index: "index.html" }));
   }
 

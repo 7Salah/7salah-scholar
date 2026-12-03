@@ -25,7 +25,8 @@
   return d?(d[S.lang]||d.en):id;
  }
 
- function ensurePeerId(){  try{var au=window.ScholarAuth&&window.ScholarAuth.getUser&&window.ScholarAuth.getUser();if(au&&au.id)return au.id}catch(e){}  try{var au=window.ScholarAuth&&window.ScholarAuth.getUser&&window.ScholarAuth.getUser();if(au&&au.id)return au.id}catch(e){}
+ function ensurePeerId(){
+  try{var au=window.ScholarAuth&&window.ScholarAuth.getUser&&window.ScholarAuth.getUser();if(au&&(au.uid||au.id))return au.uid||au.id}catch(e){}
   if(window.SC&&SC.user&&SC.user.id)return SC.user.id;
   let id="";
   try{id=localStorage.getItem("7s_peer_id")||""}catch(e){}
@@ -49,13 +50,15 @@
  function myIdentity(){
   const id=ensurePeerId();
   const me=window.SC&&SC.me;
+  const lvCodes=(typeof LVCODE!=="undefined"&&Array.isArray(LVCODE))?LVCODE:["l1","l2","l3","m1","m2","phd"];
+  const colIdx=typeof myCol==="function"?myCol():(window.S&&S.prof?(S.prof.col|0):0);
   return{
    id,
    username:(me&&me.username)||myHandle(),
    name:(me&&me.name)||(S.prof&&S.prof.name)||tr3("باحث أكاديمي","Academic Researcher","Chercheur"),
    field:(me&&me.field)||(S.prof&&S.prof.field)||"",
    university:(me&&me.university)||(S.prof&&S.prof.university)||"",
-   level:(me&&me.academic_level)||LVCODE[myCol()]||"l1",
+   level:(me&&me.academic_level)||lvCodes[colIdx]||"l1",
    bio:(me&&me.bio)||(S.prof&&S.prof.bio)||"",
    avatar:(S.prof&&S.prof.av)||"🎓",
    avatarUrl:(me&&me.avatar_url)||"",

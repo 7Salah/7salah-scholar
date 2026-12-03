@@ -5,14 +5,14 @@ function searchBar(){const ph=S.lang==="ar"?"ابحث عن باحث أو تخص�
  return h("div",{style:"padding:0 16px"},inp)}
 function userRow(p,fw){const sub=[p.field&&(window.Net?Net.discLabel(p.field):p.field),p.university].filter(Boolean).join(" · ");
  const row=h("div",{class:"card phd"},h("div",{style:"display:flex;gap:10px;align-items:center;flex:1;min-width:0",onclick:()=>openProf(p.id)},av(p,42),
-  h("div",{},h("b",{dir:"auto"},(p.name||p.username)+(p.verified?" ✅":"")),h("div",{class:"meta",dir:"auto"},"@"+p.username+(sub?" · "+sub:"")))));
- if(fw&&SC.user&&SC.sb)row.append(h("button",{class:"btn",onclick:async e=>{e.stopPropagation();const r=await SC.sb.from("follows").insert({follower:SC.user.id,followee:p.id});if(r.error)return toast(r.error.message);row.remove()}},"＋ متابعة"));
+  h("div",{},h("b",{dir:"auto"},p.name||p.username,p.verified?ic("check-circle",{s:13,cls:"gold"}):null),h("div",{class:"meta",dir:"auto"},"@"+p.username+(sub?" · "+sub:"")))));
+ if(fw&&SC.user&&SC.sb)row.append(h("button",{class:"btn",onclick:async e=>{e.stopPropagation();const r=await SC.sb.from("follows").insert({follower:SC.user.id,followee:p.id});if(r.error)return toast(r.error.message);row.remove()}},ic("plus",{s:14}),"متابعة"));
  else if(window.startPeerCall&&window.Net&&p.id!==Net.ensurePeerId())row.append(h("button",{class:"ibtn",type:"button",title:S.lang==="ar"?"مكالمة فيديو":"Video Call",onclick:e=>{e.stopPropagation();startPeerCall(p.id,p.name||p.username,true)}},ic("video")));
  return row}
 async function sugBox(v){if(!SC.sb||!SC.user)return;const box=h("div",{});v.append(box);const r=await SC.sb.rpc("suggested_users"),l=((r.data)||[]).filter(p=>!SC.blocked.has(p.id)).slice(0,4);if(r.error||!l.length)return;
- box.append(h("div",{class:"meta",style:"padding:8px 16px 0;font-weight:700"},"✨ باحثون قد تهتم بمتابعتهم"),...l.map(p=>userRow(p,true)))}
-async function searchView(v){const q=SC.q;v.append(searchBar());const pb=h("div",{}),xb=h("div",{}),T=x=>h("div",{class:"meta",style:"padding:8px 16px 0;font-weight:700"},x);
- v.append(T(S.lang==="ar"?"👤 باحثون":"👤 Researchers"),pb,T(S.lang==="ar"?"📄 منشورات":"📄 Posts"),xb);
+ box.append(h("div",{class:"meta",style:"padding:8px 16px 0;font-weight:700"},ic("sparkles",{s:14,cls:"gold"}),"باحثون قد تهتم بمتابعتهم"),...l.map(p=>userRow(p,true)))}
+async function searchView(v){const q=SC.q;v.append(searchBar());const pb=h("div",{}),xb=h("div",{}),T=(n,x)=>h("div",{class:"meta",style:"padding:8px 16px 0;font-weight:700"},ic(n,{s:14}),x);
+ v.append(T("user",S.lang==="ar"?"باحثون":"Researchers"),pb,T("file-text",S.lang==="ar"?"منشورات":"Posts"),xb);
  const seen=new Set(),rows=[];
  if(window.Net){
   try{
@@ -50,7 +50,7 @@ function rankForYou(rows,fol,field){
  return out}
 async function loadForYou(box){
  const u=SC.user,field=SC.me&&SC.me.field;
- const hint=h("div",{class:"meta",style:"padding:0 16px 8px"},"✨ مرتّبة لك بحسب من تتابعهم وتخصصك.",
+ const hint=h("div",{class:"meta",style:"padding:0 16px 8px"},ic("sparkles",{s:14,cls:"gold"}),"مرتّبة لك بحسب من تتابعهم وتخصصك.",
   field?null:h("button",{class:"btn",style:"margin-inline-start:6px",onclick:()=>SC.me&&editModal(SC.me)},"حدّد تخصصك لخلاصة أدق"));
  box.append(hint);
  const fl=await SC.sb.from("follows").select("followee").eq("follower",u.id),fol=new Set((fl.data||[]).map(x=>x.followee));

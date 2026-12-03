@@ -73,11 +73,13 @@
 
   function resolveMediaSrc(p) {
     if (!p) return "";
-    if (/^https?:\/\//i.test(p) || p.startsWith("/")) return p;
-    if (p.startsWith("institution-media/") && global.SUPA && SUPA.url) {
-      return SUPA.url + "/storage/v1/object/public/" + p;
+    if (/^https?:\/\//i.test(p)) return p;
+    const clean = p.replace(/^\/+/, "");
+    if (clean.startsWith("institution-media/")) {
+      return clean;
     }
-    return "/" + p.replace(/^\/+/, "");
+    if (p.startsWith("/")) return p;
+    return "/" + clean;
   }
 
   function initialsOf(inst) {
@@ -89,24 +91,174 @@
     return base.slice(0, 3).toUpperCase();
   }
 
-  // Shared API state (zero hardcoded institutions — populated dynamically from /api/institutions)
+  // Shared API state (populated from /api/institutions with automatic static JSON fallback)
   const US = {
     all: null,
     facets: null,
+    geo: null,
     loading: false,
     error: "",
     q: "",
     type: "",
     region: "",
     wilaya: "",
+    commune: "",
     featuredOnly: false,
     showFeaturedStrip: true,
     activeSlug: null,
     profileData: null,
     profileLoading: false,
     profileTab: "overview",
-    adminOpen: false
+    adminOpen: false,
+    _staticMode: false
   };
+
+  const JOINED_STORAGE_KEY = "7s_univ_joined";
+  function readLocalJoinedSlugs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(JOINED_STORAGE_KEY) || "[]");
+      return new Set(Array.isArray(raw) ? raw.map(String) : []);
+    } catch (_) {
+      return new Set();
+    }
+  }
+  function writeLocalJoinedSlugs(set) {
+    try {
+      localStorage.setItem(JOINED_STORAGE_KEY, JSON.stringify(Array.from(set)));
+    } catch (_) {}
+  }
+
+  async function fetchStaticGeoJson() {
+    if (US.geo && Array.isArray(US.geo.wilayas) && US.geo.wilayas.length) return US.geo;
+    const candidates = ["data/algerian-geo-2026.json", "/data/algerian-geo-2026.json"];
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url, { cache: "no-cache" });
+        if (!res.ok) continue;
+        const ct = (res.headers.get("content-type") || "").toLowerCase();
+        if (ct && !ct.includes("json") && !ct.includes("text/plain")) continue;
+        const data = await res.json();
+        if (data && Array.isArray(data.wilayas) && data.wilayas.length) {
+          US.geo = data;
+          return data;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function buildStaticDirectoryPayload(rawList, geoData) {
+    const joinedSet = readLocalJoinedSlugs();
+    const list = (Array.isArray(rawList) ? rawList : []).map((row, idx) => ({
+      ...row,
+      id: row.id != null ? row.id : idx + 1,
+      memberCount: row.memberCount != null ? row.memberCount : (joinedSet.has(row.slug) ? 1 : 0),
+      joined: Boolean(row.joined || joinedSet.has(row.slug) || (S.prof && S.prof.institutionSlug === row.slug))
+    }));
+    list.sort((a, b) => {
+      if (Boolean(b.isFeatured) !== Boolean(a.isFeatured)) return b.isFeatured ? 1 : -1;
+      const wc = String(a.wilayaCode || "").localeCompare(String(b.wilayaCode || ""));
+      if (wc !== 0) return wc;
+      return String(a.nameAr || "").localeCompare(String(b.nameAr || ""), "ar");
+    });
+
+    const byType = {
+      university: 0,
+      university_center: 0,
+      national_higher_school: 0,
+      higher_normal_school: 0,
+      continuing_education: 0
+    };
+    const byRegion = { all: list.length, center: 0, east: 0, west: 0, south: 0 };
+    const wilayaCounts = new Map();
+    const fallbackWilayaMap = new Map();
+    let featured = 0;
+    let withMedia = 0;
+
+    for (const row of list) {
+      byType[row.institutionType] = (byType[row.institutionType] || 0) + 1;
+      byRegion[row.region] = (byRegion[row.region] || 0) + 1;
+      if (row.isSouth) byRegion.south += 1;
+      if (row.isFeatured) featured += 1;
+      if (row.coverPath || row.logoPath) withMedia += 1;
+      const code = String(row.wilayaCode || "").trim();
+      if (code) {
+        wilayaCounts.set(code, (wilayaCounts.get(code) || 0) + 1);
+        if (!fallbackWilayaMap.has(code)) {
+          fallbackWilayaMap.set(code, { code, ar: row.wilayaAr || code, fr: row.wilayaFr || code, count: 0 });
+        }
+        fallbackWilayaMap.get(code).count += 1;
+      }
+    }
+
+    const wilayas = geoData && Array.isArray(geoData.wilayas) && geoData.wilayas.length
+      ? geoData.wilayas.map((w) => ({
+          code: w.code,
+          codeNum: w.codeNum,
+          ar: w.ar,
+          fr: w.fr,
+          region: w.region,
+          isSouth: w.isSouth,
+          created: w.created,
+          law: w.law,
+          motherWilayaCode: w.motherWilayaCode,
+          communesCount: w.communesCount,
+          count: wilayaCounts.get(w.code) || 0
+        }))
+      : Array.from(fallbackWilayaMap.values()).sort((a, b) => a.code.localeCompare(b.code));
+
+    return {
+      institutions: list,
+      counts: { byType, byRegion, featured, withMedia },
+      facets: {
+        total: list.length,
+        totalWilayas: geoData && geoData.wilayas ? geoData.wilayas.length : wilayas.length,
+        totalCommunes: geoData && geoData.communes ? geoData.communes.length : 0,
+        geoMetadata: geoData ? geoData.metadata : null,
+        wilayas
+      }
+    };
+  }
+
+  async function fetchStaticJsonDirectory() {
+    const candidates = ["data/algerian-institutions.json", "/data/algerian-institutions.json"];
+    const geoData = await fetchStaticGeoJson();
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url, { cache: "no-cache" });
+        if (!res.ok) continue;
+        const ct = (res.headers.get("content-type") || "").toLowerCase();
+        if (ct && !ct.includes("json") && !ct.includes("text/plain")) continue;
+        const raw = await res.json();
+        if (Array.isArray(raw) && raw.length) {
+          return buildStaticDirectoryPayload(raw, geoData);
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function resolveApiUrl(ep) {
+    const path = String(ep || "");
+    if (!path.startsWith("/")) return path;
+    let base = "";
+    try {
+      const override = global.localStorage && global.localStorage.getItem("7s_api_base");
+      if (override && /^https?:\/\//i.test(override.trim())) base = override.trim().replace(/\/+$/, "");
+    } catch (_) {}
+    if (!base && global.APP && typeof global.APP.apiBase === "string" && global.APP.apiBase.trim()) {
+      const configured = global.APP.apiBase.trim().replace(/\/+$/, "");
+      if (!global.APP.localApi || /^https?:\/\//i.test(configured)) base = configured;
+    }
+    return base ? base + path : path;
+  }
+
+  function canUseApi() {
+    if (US._staticMode) return false;
+    if (global.location && global.location.protocol === "file:") return false;
+    if (global.APP && global.APP.localApi === false && !(global.APP.apiBase && global.APP.apiBase.trim())) return false;
+    return true;
+  }
 
   async function apiHeaders(withAuth) {
     const headers = { "Content-Type": "application/json", "Accept": "application/json" };
@@ -120,27 +272,56 @@
   }
 
   async function fetchDirectory(force) {
-    if (!force && Array.isArray(US.all) && US.all.length && US.facets) {
-      return { institutions: US.all, facets: US.facets };
+    if (!force && Array.isArray(US.all) && US.all.length && US.facets && US.geo) {
+      return { institutions: US.all, facets: US.facets, geo: US.geo };
     }
     US.loading = true;
     US.error = "";
     try {
       const peerId = (global.Net && Net.ensurePeerId()) || "";
-      const [listRes, facetsRes] = await Promise.all([
-        fetch("/api/institutions?memberKey=" + encodeURIComponent(peerId), { cache: "no-store" }),
-        fetch("/api/institutions/facets", { cache: "no-store" })
-      ]);
-      if (!listRes.ok) throw new Error("HTTP " + listRes.status);
-      const listJson = await listRes.json();
-      const facetsJson = facetsRes.ok ? await facetsRes.json() : null;
-      US.all = Array.isArray(listJson.institutions) ? listJson.institutions : [];
-      US.counts = listJson.counts || null;
-      US.facets = facetsJson;
-      return { institutions: US.all, facets: US.facets };
+      if (canUseApi()) {
+        try {
+          const [listRes, facetsRes, geoRes] = await Promise.all([
+            fetch(resolveApiUrl("/api/institutions?memberKey=" + encodeURIComponent(peerId)), { cache: "no-store" }),
+            fetch(resolveApiUrl("/api/institutions/facets"), { cache: "no-store" }),
+            fetch(resolveApiUrl("/api/institutions/geo"), { cache: "no-store" })
+          ]);
+          const ct = (listRes.headers.get("content-type") || "").toLowerCase();
+          if (listRes.ok && ct.includes("json")) {
+            const listJson = await listRes.json();
+            const facetsJson = facetsRes.ok && (facetsRes.headers.get("content-type") || "").toLowerCase().includes("json")
+              ? await facetsRes.json()
+              : null;
+            const geoJson = geoRes.ok && (geoRes.headers.get("content-type") || "").toLowerCase().includes("json")
+              ? await geoRes.json()
+              : null;
+            if (geoJson && Array.isArray(geoJson.wilayas) && geoJson.wilayas.length) {
+              US.geo = geoJson;
+            } else {
+              await fetchStaticGeoJson();
+            }
+            if (Array.isArray(listJson.institutions) && listJson.institutions.length) {
+              US.all = listJson.institutions;
+              US.counts = listJson.counts || null;
+              US.facets = facetsJson;
+              return { institutions: US.all, facets: US.facets, geo: US.geo };
+            }
+          }
+        } catch (_) {}
+      }
+
+      const fallback = await fetchStaticJsonDirectory();
+      if (fallback && fallback.institutions.length) {
+        US._staticMode = true;
+        US.all = fallback.institutions;
+        US.counts = fallback.counts;
+        US.facets = fallback.facets;
+        return { institutions: US.all, facets: US.facets, geo: US.geo };
+      }
+      throw new Error("Directory data unavailable");
     } catch (err) {
       US.error = (err && err.message) || tr3("تعذر تحميل دليل الجامعات.", "Unable to load universities directory.", "Erreur de chargement.");
-      return { institutions: [], facets: null };
+      return { institutions: [], facets: null, geo: US.geo };
     } finally {
       US.loading = false;
     }
@@ -148,9 +329,20 @@
 
   function filterLocal(list) {
     const qNorm = normClient(US.q);
+    const commNorm = normClient(US.commune);
+    const wilayaLookup = new Map(((US.geo && US.geo.wilayas) || []).map((w) => [w.code, w]));
     return (list || []).filter((inst) => {
       if (US.type && inst.institutionType !== US.type) return false;
       if (US.wilaya && inst.wilayaCode !== US.wilaya) return false;
+      if (US.commune) {
+        const matchesCode = inst.communeCode && String(inst.communeCode) === String(US.commune);
+        const matchesName =
+          normClient(inst.communeAr) === commNorm ||
+          normClient(inst.communeFr) === commNorm ||
+          normClient(inst.cityAr).includes(commNorm) ||
+          normClient(inst.cityFr).includes(commNorm);
+        if (!matchesCode && !matchesName) return false;
+      }
       if (US.region) {
         if (US.region === "south") {
           if (!inst.isSouth) return false;
@@ -160,6 +352,8 @@
       }
       if (US.featuredOnly && !inst.isFeatured) return false;
       if (qNorm) {
+        const wMeta = wilayaLookup.get(inst.wilayaCode);
+        const motherMeta = wMeta && wMeta.motherWilayaCode ? wilayaLookup.get(wMeta.motherWilayaCode) : null;
         const hay = normClient(
           [
             inst.nameAr,
@@ -171,6 +365,10 @@
             inst.wilayaCode,
             inst.cityAr,
             inst.cityFr,
+            inst.communeAr,
+            inst.communeFr,
+            inst.communeCode,
+            motherMeta ? motherMeta.ar + " " + motherMeta.fr : "",
             ...(inst.faculties || []).map((f) => (f.nameAr || "") + " " + (f.nameFr || ""))
           ].join(" ")
         );
@@ -248,20 +446,26 @@
     const me = global.Net ? Net.myIdentity() : { id: peerId, name: S.prof.name || "Scholar", username: "scholar" };
     const headers = await apiHeaders(true);
 
-    try {
-      await fetch("/api/institutions/" + encodeURIComponent(inst.slug) + "/join", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          memberKey: me.id,
-          memberName: me.name,
-          memberHandle: me.username,
-          academicLevel: extraOpts.academicLevel || S.prof.academicLevel || "",
-          faculty: extraOpts.faculty || S.prof.faculty || "",
-          setAsPrimary: true
-        })
-      });
-    } catch (_) {}
+    const joinedSet = readLocalJoinedSlugs();
+    joinedSet.add(inst.slug);
+    writeLocalJoinedSlugs(joinedSet);
+
+    if (canUseApi()) {
+      try {
+        await fetch(resolveApiUrl("/api/institutions/" + encodeURIComponent(inst.slug) + "/join"), {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            memberKey: me.id,
+            memberName: me.name,
+            memberHandle: me.username,
+            academicLevel: extraOpts.academicLevel || S.prof.academicLevel || "",
+            faculty: extraOpts.faculty || S.prof.faculty || "",
+            setAsPrimary: true
+          })
+        });
+      } catch (_) {}
+    }
 
     const fbUser = global.ScholarAuth && global.ScholarAuth.getUser();
     if (fbUser && global.AcademicCoreInstance) {
@@ -299,29 +503,63 @@
     render();
   }
 
+  async function joinInstitutionSilently(inst, payload) {
+    if (!inst || !inst.slug) return;
+    const joinedSet = readLocalJoinedSlugs();
+    joinedSet.add(inst.slug);
+    writeLocalJoinedSlugs(joinedSet);
+    if (!canUseApi()) return;
+    try {
+      const headers = await apiHeaders(true);
+      await fetch(resolveApiUrl("/api/institutions/" + encodeURIComponent(inst.slug) + "/join"), {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload || {})
+      });
+    } catch (_) {}
+  }
+
   async function toggleMembership(inst) {
     const peerId = (global.Net && Net.ensurePeerId()) || "";
     const me = global.Net ? Net.myIdentity() : { id: peerId, name: S.prof.name || "Scholar", username: "scholar" };
     const headers = await apiHeaders(true);
     const isJoined = Boolean(inst.joined);
     try {
-      const url = "/api/institutions/" + encodeURIComponent(inst.slug) + "/join" + (isJoined ? "?memberKey=" + encodeURIComponent(me.id) : "");
-      const res = await fetch(url, {
-        method: isJoined ? "DELETE" : "POST",
-        headers,
-        body: isJoined ? undefined : JSON.stringify({
-          memberKey: me.id,
-          memberName: me.name,
-          memberHandle: me.username,
-          academicLevel: S.prof.academicLevel || "",
-          faculty: S.prof.faculty || "",
-          setAsPrimary: !S.prof.institutionId
-        })
-      });
-      if (!res.ok) throw new Error("Failed");
-      const json = await res.json();
+      let updatedFromServer = false;
+      if (canUseApi()) {
+        const url = resolveApiUrl("/api/institutions/" + encodeURIComponent(inst.slug) + "/join" + (isJoined ? "?memberKey=" + encodeURIComponent(me.id) : ""));
+        const res = await fetch(url, {
+          method: isJoined ? "DELETE" : "POST",
+          headers,
+          body: isJoined ? undefined : JSON.stringify({
+            memberKey: me.id,
+            memberName: me.name,
+            memberHandle: me.username,
+            academicLevel: S.prof.academicLevel || "",
+            faculty: S.prof.faculty || "",
+            setAsPrimary: !S.prof.institutionId
+          })
+        });
+        if (res.ok) {
+          const json = await res.json();
+          inst.memberCount = json.memberCount != null ? json.memberCount : inst.memberCount;
+          updatedFromServer = true;
+        } else if (res.status === 404 || res.status === 405) {
+          US._staticMode = true;
+        } else {
+          throw new Error("Failed");
+        }
+      }
+
+      const joinedSet = readLocalJoinedSlugs();
+      if (isJoined) joinedSet.delete(inst.slug);
+      else joinedSet.add(inst.slug);
+      writeLocalJoinedSlugs(joinedSet);
+
       inst.joined = !isJoined;
-      inst.memberCount = json.memberCount != null ? json.memberCount : inst.memberCount;
+      if (!updatedFromServer) {
+        inst.memberCount = Math.max(0, Number(inst.memberCount || 0) + (isJoined ? -1 : 1));
+      }
       if (global.SC && SC.user && SC.sb && inst.supabaseId) {
         await SC.sb.rpc(isJoined ? "leave_institution" : "join_institution", { iid: inst.supabaseId }).catch(() => {});
       }
@@ -434,9 +672,16 @@
     const counts = US.counts || {};
     const byType = counts.byType || {};
     const byRegion = counts.byRegion || {};
-    const wilayas = (US.facets && US.facets.wilayas) || [];
+    const wilayas = (US.facets && US.facets.wilayas && US.facets.wilayas.length)
+      ? US.facets.wilayas
+      : ((US.geo && US.geo.wilayas) || []);
+    const allCommunes = (US.geo && US.geo.communes) || [];
+    const geoMeta = (US.geo && US.geo.metadata) || (US.facets && US.facets.geoMetadata) || {};
+    const totalWilayasCount = geoMeta.totalWilayas || wilayas.length || 69;
+    const totalCommunesCount = geoMeta.totalCommunes || allCommunes.length || 1541;
+    const geoLastUpdated = geoMeta.lastUpdated || "2026-08-21";
 
-    // Verified national summary strip (strictly real DB numbers, tabular-nums)
+    // Verified national summary strip (strictly real DB & 2026 geo dataset numbers, tabular-nums)
     const statsStrip = h("div", { class: "univ-stats-strip" },
       [
         [all.length, tr3("إجمالي المؤسسات", "Total Institutions", "Total établissements")],
@@ -444,13 +689,21 @@
         [byType.university_center || 0, tr3("مركز جامعي", "Univ. Centers", "Centres univ.")],
         [byType.national_higher_school || 0, tr3("مدرسة وطنية عليا", "Higher Schools", "Écoles supérieures")],
         [byType.higher_normal_school || 0, tr3("مدرسة عليا للأساتذة", "Normal Schools (ENS)", "ENS")],
-        [byType.continuing_education || 0, tr3("التكوين المتواصل", "Continuing Ed.", "Formation continue")]
+        [totalWilayasCount + " / " + totalCommunesCount, tr3("ولاية / بلدية (2026)", "Wilayas / Communes", "Wilayas / Communes")]
       ].map(([num, lbl]) => h("div", { class: "univ-stat-cell" },
         h("b", { class: "tabular-nums" }, String(num)),
         h("small", {}, lbl)
       ))
     );
     body.append(statsStrip);
+
+    body.append(h("div", { class: "meta", style: "margin:6px 2px 10px;font-size:.82rem;opacity:.88" },
+      tr3(
+        "التقسيم الإداري الرسمي لسنة 2026: " + totalWilayasCount + " ولاية و" + totalCommunesCount + " بلدية وفق القانون 26-06 والمرسوم الرئاسي 26-206 · آخر تحديث: " + geoLastUpdated,
+        "Official 2026 Administrative Division: " + totalWilayasCount + " Wilayas & " + totalCommunesCount + " Communes (Law 26-06 & Presidential Decree 26-206) · Updated: " + geoLastUpdated,
+        "Découpage administratif officiel 2026 : " + totalWilayasCount + " wilayas et " + totalCommunesCount + " communes (Loi 26-06 & Décret 26-206) · Mis à jour : " + geoLastUpdated
+      )
+    ));
 
     // Selected university quick banner (if user set one)
     if (S.prof && (S.prof.institutionSlug || S.prof.university)) {
@@ -467,12 +720,12 @@
       }
     }
 
-    // Search + Region + Wilaya Filter Bar
+    // Search + Region + 69 Wilayas + 1,541 Communes Filter Bar
     const searchInput = h("input", {
       class: "cin univ-search-in",
       type: "search",
       value: US.q,
-      placeholder: tr3("ابحث بالعربية أو الفرنسية أو بالولاية (مثال: جامعة الجزائر، USTHB، وهران، قسنطينة، بجاية…)", "Search in Arabic, French, short name, wilaya, or faculty…", "Rechercher en arabe, français, sigle ou wilaya…")
+      placeholder: tr3("ابحث بالعربية أو الفرنسية أو بالولاية أو البلدية (مثال: آفلو، بريكة، بوسعادة، سيدي عبد الله…)", "Search in Arabic, French, short name, wilaya, commune, or faculty…", "Rechercher par établissement, wilaya ou commune…")
     });
     const regionSel = h("select", { class: "cin univ-sel" },
       h("option", { value: "" }, tr3("كل الجهات (" + all.length + ")", "All Regions (" + all.length + ")", "Toutes régions (" + all.length + ")")),
@@ -483,21 +736,62 @@
     const wilayaSel = h("select", { class: "cin univ-sel" },
       h("option", { value: "" }, tr3("كل الولايات (" + wilayas.length + ")", "All Wilayas (" + wilayas.length + ")", "Toutes wilayas (" + wilayas.length + ")")),
       wilayas.map((w) =>
-        h("option", { value: w.code, selected: US.wilaya === w.code ? "selected" : null }, w.code + " — " + (S.lang === "ar" ? w.ar : w.fr) + " (" + w.count + ")")
+        h("option", { value: w.code, selected: US.wilaya === w.code ? "selected" : null },
+          w.code + " — " + (S.lang === "ar" ? w.ar : w.fr) + " (" + (w.count != null ? w.count : 0) + ")"
+        )
       )
     );
 
-    const hasFilters = Boolean(US.q || US.type || US.region || US.wilaya || US.featuredOnly);
-    const resetBtn = hasFilters
-      ? h("button", {
-          class: "btn",
-          type: "button",
-          onclick: () => { US.q = ""; US.type = ""; US.region = ""; US.wilaya = ""; US.featuredOnly = false; paintGrid(); }
-        }, tr3("إعادة ضبط", "Reset", "Réinitialiser"))
-      : null;
+    const communeSel = h("select", { class: "cin univ-sel" });
+    function populateCommuneSelect() {
+      const visibleCommunes = US.wilaya
+        ? allCommunes.filter((c) => c.wilayaCode === US.wilaya)
+        : allCommunes;
+      const frag = document.createDocumentFragment();
+      frag.appendChild(h("option", { value: "" },
+        US.wilaya
+          ? tr3("كل بلديات الولاية (" + visibleCommunes.length + ")", "All Wilaya Communes (" + visibleCommunes.length + ")", "Toutes communes (" + visibleCommunes.length + ")")
+          : tr3("كل البلديات (" + visibleCommunes.length + ")", "All Communes (" + visibleCommunes.length + ")", "Toutes communes (" + visibleCommunes.length + ")")
+      ));
+      const instCommuneCounts = new Map();
+      for (const inst of all) {
+        if (inst.communeCode) instCommuneCounts.set(inst.communeCode, (instCommuneCounts.get(inst.communeCode) || 0) + 1);
+      }
+      visibleCommunes.forEach((c) => {
+        const cnt = instCommuneCounts.get(c.code) || 0;
+        const label = US.wilaya
+          ? (S.lang === "ar" ? c.ar : c.fr) + (cnt ? " (" + cnt + ")" : "")
+          : c.wilayaCode + " — " + (S.lang === "ar" ? c.ar : c.fr) + (cnt ? " (" + cnt + ")" : "");
+        frag.appendChild(h("option", {
+          value: c.code,
+          selected: US.commune === c.code ? "selected" : null
+        }, label));
+      });
+      communeSel.replaceChildren(frag);
+    }
+    populateCommuneSelect();
+
+    const resetBtn = h("button", {
+      class: "btn",
+      type: "button",
+      style: (US.q || US.type || US.region || US.wilaya || US.commune || US.featuredOnly) ? "" : "display:none",
+      onclick: () => {
+        US.q = ""; US.type = ""; US.region = ""; US.wilaya = ""; US.commune = ""; US.featuredOnly = false;
+        searchInput.value = "";
+        regionSel.value = "";
+        wilayaSel.value = "";
+        populateCommuneSelect();
+        communeSel.value = "";
+        render();
+      }
+    }, tr3("إعادة ضبط", "Reset", "Réinitialiser"));
+
+    function syncResetBtn() {
+      resetBtn.style.display = (US.q || US.type || US.region || US.wilaya || US.commune || US.featuredOnly) ? "" : "none";
+    }
 
     const filterPanel = h("div", { class: "card univ-filters" },
-      h("div", { class: "univ-filter-row" }, searchInput, regionSel, wilayaSel, resetBtn),
+      h("div", { class: "univ-filter-row" }, searchInput, regionSel, wilayaSel, communeSel, resetBtn),
       h("div", { class: "univ-type-tabs", role: "tablist" },
         [
           ["", tr3("الكل", "All", "Tous"), all.length],
@@ -524,9 +818,10 @@
     body.append(dynamicZone);
 
     function paintGrid() {
+      syncResetBtn();
       dynamicZone.replaceChildren();
       const filtered = filterLocal(all);
-      const isDefaultUnfiltered = !US.q && !US.type && !US.region && !US.wilaya && !US.featuredOnly;
+      const isDefaultUnfiltered = !US.q && !US.type && !US.region && !US.wilaya && !US.commune && !US.featuredOnly;
 
       // 1) Featured Major Universities Section (strictly supplementary — NEVER hides the full directory!)
       if (isDefaultUnfiltered) {
@@ -546,6 +841,9 @@
         }
       }
 
+      const selectedWilayaObj = US.wilaya ? wilayas.find((w) => w.code === US.wilaya) : null;
+      const selectedCommuneObj = US.commune ? allCommunes.find((c) => c.code === US.commune) : null;
+
       // 2) Complete National Directory (every single matching Algerian institution)
       dynamicZone.append(
         h("section", { class: "univ-section" },
@@ -556,14 +854,24 @@
                 " ",
                 h("span", { class: "tabular-nums univ-count-inline" }, "(" + filtered.length + " / " + all.length + ")")
               ),
-              h("p", { class: "meta" }, tr3("يعرض جميع المؤسسات الجامعية الجزائرية المعتمدة في كل الولايات.", "Displays every officially recognized institution across all wilayas.", "Affiche chaque établissement officiel dans toutes les wilayas."))
+              h("p", { class: "meta" }, tr3("يعرض جميع المؤسسات الجامعية الجزائرية المعتمدة في كل الولايات الـ " + totalWilayasCount + ".", "Displays every officially recognized institution across all " + totalWilayasCount + " wilayas.", "Affiche chaque établissement officiel dans les " + totalWilayasCount + " wilayas."))
             )
           ),
           filtered.length
             ? h("div", { class: "univ-grid" }, filtered.map((x) => institutionCard(x, false)))
             : h("div", { class: "card univ-empty" },
-                h("b", {}, tr3("لا توجد مؤسسات مطابقة للبحث", "No matching institutions found", "Aucun établissement trouvé")),
-                h("p", { class: "meta" }, tr3("جرّب تغيير كلمات البحث أو إعادة ضبط الفلاتر لعرض جميع المؤسسات الـ " + all.length + ".", "Adjust your search terms or reset filters to view all " + all.length + " institutions.", "Modifiez les filtres pour afficher les " + all.length + " établissements."))
+                h("b", {}, selectedCommuneObj
+                  ? tr3("لا توجد مؤسسة تعليم عالٍ مستقلة مسجّلة في بلدية «" + (S.lang === "ar" ? selectedCommuneObj.ar : selectedCommuneObj.fr) + "»", "No independent higher education institution registered in commune \"" + selectedCommuneObj.fr + "\"", "Aucun établissement indépendant dans la commune \"" + selectedCommuneObj.fr + "\"")
+                  : selectedWilayaObj
+                  ? tr3("لا توجد مؤسسة تعليم عالٍ مستقلة مسجّلة في ولاية «" + (S.lang === "ar" ? selectedWilayaObj.ar : selectedWilayaObj.fr) + "» (" + selectedWilayaObj.code + ") بعد", "No independent higher education institution registered in Wilaya \"" + selectedWilayaObj.fr + "\" (" + selectedWilayaObj.code + ") yet", "Aucun établissement indépendant enregistré dans la wilaya « " + selectedWilayaObj.fr + " » (" + selectedWilayaObj.code + ")")
+                  : tr3("لا توجد مؤسسات مطابقة للبحث", "No matching institutions found", "Aucun établissement trouvé")),
+                h("p", { class: "meta" }, selectedWilayaObj && Number(selectedWilayaObj.code) >= 49
+                  ? tr3(
+                      "هذه الولاية مستحدثة إدارياً وتضم " + (selectedWilayaObj.communesCount || "") + " بلدية معتمدة. قد تتبع طلبتها مؤسسات جامعية في الولاية الأم أو في ولايات مجاورة، أو يمكنك البحث في جميع المؤسسات الـ " + all.length + ".",
+                      "This wilaya comprises " + (selectedWilayaObj.communesCount || "") + " official communes under the 2026 administrative division. Students may attend institutions in nearby or former mother wilayas, or reset filters to browse all " + all.length + " institutions.",
+                      "Cette wilaya compte " + (selectedWilayaObj.communesCount || "") + " communes officielles selon le découpage 2026."
+                    )
+                  : tr3("جرّب تغيير كلمات البحث أو إعادة ضبط الفلاتر لعرض جميع المؤسسات الـ " + all.length + ".", "Adjust your search terms or reset filters to view all " + all.length + " institutions.", "Modifiez les filtres pour afficher les " + all.length + " établissements."))
               )
         )
       );
@@ -571,7 +879,29 @@
 
     searchInput.addEventListener("input", (e) => { US.q = e.target.value; paintGrid(); });
     regionSel.addEventListener("change", (e) => { US.region = e.target.value; paintGrid(); });
-    wilayaSel.addEventListener("change", (e) => { US.wilaya = e.target.value; paintGrid(); });
+    wilayaSel.addEventListener("change", (e) => {
+      US.wilaya = e.target.value;
+      if (US.commune && US.wilaya) {
+        const cObj = allCommunes.find((c) => c.code === US.commune);
+        if (!cObj || cObj.wilayaCode !== US.wilaya) US.commune = "";
+      }
+      populateCommuneSelect();
+      communeSel.value = US.commune || "";
+      paintGrid();
+    });
+    communeSel.addEventListener("change", (e) => {
+      US.commune = e.target.value;
+      if (US.commune && !US.wilaya) {
+        const cObj = allCommunes.find((c) => c.code === US.commune);
+        if (cObj) {
+          US.wilaya = cObj.wilayaCode;
+          wilayaSel.value = cObj.wilayaCode;
+          populateCommuneSelect();
+          communeSel.value = US.commune;
+        }
+      }
+      paintGrid();
+    });
 
     paintGrid();
   }
@@ -611,9 +941,33 @@
       host.append(h("div", { class: "card univ-loading" }, tr3("جارٍ تحميل ملف المؤسسة…", "Loading institution profile…", "Chargement du profil…")));
       try {
         const peerId = (global.Net && Net.ensurePeerId()) || "";
-        const res = await fetch("/api/institutions/" + encodeURIComponent(slug) + "?memberKey=" + encodeURIComponent(peerId), { cache: "no-store" });
-        if (!res.ok) throw new Error("Not found");
-        US.profileData = await res.json();
+        let loaded = null;
+        if (canUseApi()) {
+          try {
+            const res = await fetch(resolveApiUrl("/api/institutions/" + encodeURIComponent(slug) + "?memberKey=" + encodeURIComponent(peerId)), { cache: "no-store" });
+            const ct = (res.headers.get("content-type") || "").toLowerCase();
+            if (res.ok && ct.includes("json")) {
+              loaded = await res.json();
+            } else if (res.status === 404 || !ct.includes("json")) {
+              US._staticMode = true;
+            }
+          } catch (_) {}
+        }
+        if (!loaded) {
+          const dir = await fetchDirectory(false);
+          const found = (dir.institutions || []).find(
+            (x) => x.slug === slug || String(x.id) === slug || x.supabaseId === slug
+          );
+          if (!found) throw new Error("Not found");
+          loaded = {
+            institution: found,
+            members: [],
+            scholars: { networkProfiles: [] },
+            groups: [],
+            rooms: []
+          };
+        }
+        US.profileData = loaded;
       } catch (_) {
         host.replaceChildren(h("div", { class: "card" },
           h("b", {}, tr3("لم يتم العثور على المؤسسة", "Institution not found", "Établissement introuvable")),
@@ -722,7 +1076,15 @@
   }
 
   function renderOverviewTab(out, inst) {
-    // 1. Academic Metadata definition list
+    // 1. Academic Metadata definition list (with official 2026 69-wilaya & commune data)
+    const communeDisplay = inst.communeAr || inst.cityAr
+      ? ((S.lang === "ar" ? (inst.communeAr || inst.cityAr) : (inst.communeFr || inst.cityFr)) + (inst.communeCode ? " (" + inst.communeCode + ")" : ""))
+      : (S.lang === "ar" ? inst.cityAr : inst.cityFr);
+    const allGeoWilayas = (US.geo && US.geo.wilayas) || [];
+    const wMeta = allGeoWilayas.find((w) => w.code === inst.wilayaCode);
+    const motherMeta = wMeta && wMeta.motherWilayaCode ? allGeoWilayas.find((w) => w.code === wMeta.motherWilayaCode) : null;
+    const wilayaDisplay = wilayaLabel(inst) + " (" + inst.wilayaCode + ")" + (motherMeta ? " · " + tr3("سابقاً تابعة لولاية " + motherMeta.ar, "Formerly Wilaya of " + motherMeta.fr, "Anciennement Wilaya de " + motherMeta.fr) : "");
+
     out.append(h("div", { class: "card univ-dl-card" },
       h("h3", {}, tr3("البطاقة التعريفية الرسمية", "Official Institutional Record", "Fiche officielle")),
       h("dl", { class: "univ-dl" },
@@ -730,9 +1092,10 @@
           [tr3("الاسم بالعربية", "Arabic Name", "Nom en arabe"), inst.nameAr],
           [tr3("الاسم بالفرنسية", "French Name", "Nom en français"), inst.nameFr],
           [tr3("التصنيف", "Classification", "Type"), typeLabel(inst.institutionType)],
-          [tr3("الولاية / المدينة", "Wilaya / City", "Wilaya / Ville"), wilayaLabel(inst) + " (" + inst.wilayaCode + ")" + (inst.cityAr && inst.cityAr !== inst.wilayaAr ? " · " + (S.lang === "ar" ? inst.cityAr : inst.cityFr) : "")],
+          [tr3("الولاية (التقسيم الإداري 2026)", "Wilaya (2026 Division)", "Wilaya (Découpage 2026)"), wilayaDisplay],
+          [tr3("البلدية الرسمية", "Official Commune", "Commune officielle"), communeDisplay || wilayaLabel(inst)],
           [tr3("الجهة", "Region", "Région"), regionLabel(inst.region) + (inst.isSouth ? " · " + tr3("الجنوب الكبير", "South", "Sud") : "")],
-          [tr3("المصدر الرسمي", "Verification Source", "Source"), inst.officialSource || "MESRS Official National Network"]
+          [tr3("المصدر الرسمي", "Verification Source", "Source"), (inst.officialSource || "MESRS Official National Network") + " · " + tr3("القانون 26-06 والمرسوم الرئاسي 26-206 (2026)", "Law 26-06 & Decree 26-206 (2026)", "Loi 26-06 & Décret 26-206 (2026)")]
         ].map(([k, val]) => h("div", { class: "univ-dl-row" }, h("dt", {}, k), h("dd", { dir: "auto" }, val)))
       )
     ));
@@ -1147,7 +1510,7 @@
     const headers = await apiHeaders(true);
     let status = { isAdmin: false, canClaimInitialAdmin: false };
     try {
-      const stRes = await fetch("/api/admin/institutions/status", { headers, cache: "no-store" });
+      const stRes = await fetch(resolveApiUrl("/api/admin/institutions/status"), { headers, cache: "no-store" });
       if (stRes.ok) status = await stRes.json();
     } catch (_) {}
 
@@ -1167,7 +1530,7 @@
             type: "button",
             onclick: async () => {
               const hdrs = await apiHeaders(true);
-              const r = await fetch("/api/admin/institutions/claim", {
+              const r = await fetch(resolveApiUrl("/api/admin/institutions/claim"), {
                 method: "POST",
                 headers: hdrs,
                 body: JSON.stringify({ passcode: passIn.value })
@@ -1232,6 +1595,9 @@
         wilayaFr: "Alger",
         region: "center",
         isSouth: false,
+        cityAr: "الجزائر الوسطى",
+        cityFr: "Alger Centre",
+        communeCode: "1601",
         officialWebsite: "",
         establishedYear: "",
         descriptionAr: "",
@@ -1242,6 +1608,9 @@
         isVerified: true
       };
 
+      const geoWilayas = (US.geo && US.geo.wilayas) || ((US.facets && US.facets.wilayas) || []);
+      const geoCommunes = (US.geo && US.geo.communes) || [];
+
       const slugIn = h("input", { class: "cin", dir: "ltr", value: e.slug || "", disabled: !isNew, placeholder: "univ-example" });
       const arIn = h("input", { class: "cin", value: e.nameAr || "", placeholder: tr3("الاسم الرسمي بالعربية", "Official Arabic Name", "Nom arabe") });
       const frIn = h("input", { class: "cin", dir: "ltr", value: e.nameFr || "", placeholder: "Nom officiel en français" });
@@ -1249,13 +1618,71 @@
       const typeSel = h("select", { class: "cin" },
         Object.keys(TYPE_META).map((k) => h("option", { value: k, selected: e.institutionType === k ? "selected" : null }, typeLabel(k)))
       );
-      const wCodeIn = h("input", { class: "cin", dir: "ltr", value: e.wilayaCode || "16", placeholder: "16" });
-      const wArIn = h("input", { class: "cin", value: e.wilayaAr || "", placeholder: "الولاية بالعربية" });
-      const wFrIn = h("input", { class: "cin", dir: "ltr", value: e.wilayaFr || "", placeholder: "Wilaya (FR)" });
+
+      const initialWilayaCode = String(e.wilayaCode || "16").padStart(2, "0");
+      const wSel = geoWilayas.length
+        ? h("select", { class: "cin" },
+            geoWilayas.map((w) =>
+              h("option", { value: w.code, selected: initialWilayaCode === w.code ? "selected" : null },
+                w.code + " — " + w.ar + " / " + w.fr
+              )
+            )
+          )
+        : h("input", { class: "cin", dir: "ltr", value: initialWilayaCode, placeholder: "16" });
+
+      const cSel = h("select", { class: "cin" });
+      const wArIn = h("input", { class: "cin", value: e.wilayaAr || "", placeholder: "الولاية بالعربية", readonly: geoWilayas.length ? true : null });
+      const wFrIn = h("input", { class: "cin", dir: "ltr", value: e.wilayaFr || "", placeholder: "Wilaya (FR)", readonly: geoWilayas.length ? true : null });
       const regSel = h("select", { class: "cin" },
         ["center", "east", "west"].map((r) => h("option", { value: r, selected: e.region === r ? "selected" : null }, regionLabel(r)))
       );
       const southChk = h("input", { type: "checkbox", checked: Boolean(e.isSouth) });
+
+      function populateAdminCommunes(wCode, preferredCommuneCode) {
+        const listForW = geoCommunes.filter((c) => c.wilayaCode === wCode);
+        const frag = document.createDocumentFragment();
+        if (!listForW.length) {
+          frag.appendChild(h("option", { value: "" }, tr3("البلدية الافتراضية", "Default Commune", "Commune par défaut")));
+          cSel.replaceChildren(frag);
+          return;
+        }
+        let chosenCode = preferredCommuneCode && listForW.some((c) => c.code === preferredCommuneCode) ? preferredCommuneCode : "";
+        if (!chosenCode) {
+          const curAr = normClient(String(e.communeAr || e.cityAr || "").split("،")[0].split(",")[0]);
+          const curFr = normClient(String(e.communeFr || e.cityFr || "").split(",")[0]);
+          const matched = listForW.find((c) => normClient(c.ar) === curAr || normClient(c.fr) === curFr) || listForW[0];
+          chosenCode = matched ? matched.code : "";
+        }
+        listForW.forEach((c) => {
+          frag.appendChild(h("option", {
+            value: c.code,
+            selected: c.code === chosenCode ? "selected" : null
+          }, c.code + " — " + c.ar + " / " + c.fr));
+        });
+        cSel.replaceChildren(frag);
+        cSel.value = chosenCode;
+      }
+
+      if (geoWilayas.length) {
+        const wObj = geoWilayas.find((w) => w.code === initialWilayaCode);
+        if (wObj) {
+          wArIn.value = wObj.ar;
+          wFrIn.value = wObj.fr;
+        }
+        populateAdminCommunes(initialWilayaCode, e.communeCode || "");
+        wSel.addEventListener("change", () => {
+          const code = String(wSel.value || "").padStart(2, "0");
+          const wObj2 = geoWilayas.find((w) => w.code === code);
+          if (wObj2) {
+            wArIn.value = wObj2.ar;
+            wFrIn.value = wObj2.fr;
+            if (wObj2.region) regSel.value = wObj2.region;
+            southChk.checked = Boolean(wObj2.isSouth);
+          }
+          populateAdminCommunes(code, "");
+        });
+      }
+
       const featChk = h("input", { type: "checkbox", checked: Boolean(e.isFeatured) });
       const verChk = h("input", { type: "checkbox", checked: e.isVerified !== false });
       const webIn = h("input", { class: "cin", dir: "ltr", type: "url", value: e.officialWebsite || "", placeholder: "https://www.univ-..." });
@@ -1274,7 +1701,7 @@
         reader.onload = async () => {
           try {
             const hdrs = await apiHeaders(true);
-            const r = await fetch("/api/admin/institutions/" + encodeURIComponent(e.slug) + "/media", {
+            const r = await fetch(resolveApiUrl("/api/admin/institutions/" + encodeURIComponent(e.slug) + "/media"), {
               method: "POST",
               headers: hdrs,
               body: JSON.stringify({ kind, mimeType: file.type, dataBase64: reader.result })
@@ -1297,7 +1724,7 @@
       async function removeMedia(kind, path) {
         if (isNew) return;
         const hdrs = await apiHeaders(true);
-        const r = await fetch("/api/admin/institutions/" + encodeURIComponent(e.slug) + "/media?kind=" + encodeURIComponent(kind) + (path ? "&path=" + encodeURIComponent(path) : ""), {
+        const r = await fetch(resolveApiUrl("/api/admin/institutions/" + encodeURIComponent(e.slug) + "/media?kind=" + encodeURIComponent(kind) + (path ? "&path=" + encodeURIComponent(path) : "")), {
           method: "DELETE",
           headers: hdrs
         });
@@ -1327,7 +1754,7 @@
       wrap.replaceChildren(
         h("div", { style: "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px" },
           h("b", {}, isNew ? tr3("إضافة مؤسسة جامعية جديدة", "Add Institution", "Ajouter un établissement") : instName(e)),
-          h("button", { class: "btn", type: "button", onclick: () => openListPane() }, tr3("← القائمة", "← Back to List", "← Liste"))
+          h("button", { class: "btn", type: "button", onclick: () => openListPane() }, ic("arrow-right", { s: 14, cls: "flip" }), " ", tr3("القائمة", "Back to List", "Liste"))
         ),
         isNew ? h("label", { class: "lbl" }, "Slug") : null,
         isNew ? slugIn : null,
@@ -1336,7 +1763,8 @@
         h("label", { class: "lbl" }, tr3("الاختصار", "Short Name", "Sigle")), shortIn,
         h("label", { class: "lbl" }, tr3("النوع", "Institution Type", "Type")), typeSel,
         h("div", { class: "univ-admin-2col" },
-          h("div", {}, h("label", { class: "lbl" }, tr3("رمز الولاية", "Wilaya Code", "Code")), wCodeIn),
+          h("div", {}, h("label", { class: "lbl" }, tr3("الولاية الرسمية (01–69)", "Official Wilaya (01–69)", "Wilaya officielle (01–69)")), wSel),
+          h("div", {}, h("label", { class: "lbl" }, tr3("البلدية الرسمية (2026)", "Official Commune (2026)", "Commune officielle (2026)")), geoCommunes.length ? cSel : wArIn),
           h("div", {}, h("label", { class: "lbl" }, tr3("الولاية (AR)", "Wilaya (AR)", "Wilaya (AR)")), wArIn),
           h("div", {}, h("label", { class: "lbl" }, tr3("الولاية (FR)", "Wilaya (FR)", "Wilaya (FR)")), wFrIn),
           h("div", {}, h("label", { class: "lbl" }, tr3("الجهة", "Region", "Région")), regSel)
@@ -1363,15 +1791,20 @@
                 const [a, f] = line.split("|").map((s) => s.trim());
                 return a || f ? { nameAr: a || f, nameFr: f || a } : null;
               }).filter(Boolean);
+              const selectedWilayaCode = String(wSel.value || "").trim().padStart(2, "0");
+              const selectedCommuneObj = geoCommunes.find((c) => c.code === cSel.value);
               const payload = {
                 slug: slugIn.value.trim(),
                 nameAr: arIn.value.trim(),
                 nameFr: frIn.value.trim(),
                 shortName: shortIn.value.trim(),
                 institutionType: typeSel.value,
-                wilayaCode: wCodeIn.value.trim(),
+                wilayaCode: selectedWilayaCode,
                 wilayaAr: wArIn.value.trim(),
                 wilayaFr: wFrIn.value.trim(),
+                communeCode: selectedCommuneObj ? selectedCommuneObj.code : undefined,
+                cityAr: selectedCommuneObj ? selectedCommuneObj.ar : (e.cityAr || wArIn.value.trim()),
+                cityFr: selectedCommuneObj ? selectedCommuneObj.fr : (e.cityFr || wFrIn.value.trim()),
                 region: regSel.value,
                 isSouth: southChk.checked,
                 isFeatured: featChk.checked,
@@ -1383,7 +1816,7 @@
                 faculties
               };
               const hdrs = await apiHeaders(true);
-              const url = isNew ? "/api/admin/institutions" : "/api/admin/institutions/" + encodeURIComponent(e.slug);
+              const url = resolveApiUrl(isNew ? "/api/admin/institutions" : "/api/admin/institutions/" + encodeURIComponent(e.slug));
               const r = await fetch(url, { method: isNew ? "POST" : "PUT", headers: hdrs, body: JSON.stringify(payload) });
               const j = await r.json().catch(() => ({}));
               if (!r.ok) return toast(j.error || tr3("تعذر الحفظ.", "Save failed.", "Erreur."));
@@ -1408,7 +1841,7 @@
       wrap.replaceChildren(
         h("div", { style: "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px" },
           h("b", {}, tr3("تحديث جماعي للدليل الرسمي (JSON)", "Bulk Directory JSON Import", "Import JSON officiel")),
-          h("button", { class: "btn", type: "button", onclick: () => openListPane() }, tr3("← رجوع", "← Back", "← Retour"))
+          h("button", { class: "btn", type: "button", onclick: () => openListPane() }, ic("arrow-right", { s: 14, cls: "flip" }), " ", tr3("رجوع", "Back", "Retour"))
         ),
         h("p", { class: "meta" }, tr3("استورد مصفوفة JSON لتحديث أو إضافة مؤسسات عند صدور قرارات جديدة من وزارة التعليم العالي.", "Paste a JSON array of institutions to update or add new MESRS establishments.", "Collez un tableau JSON.")),
         txt,
@@ -1420,7 +1853,7 @@
               let arr;
               try { arr = JSON.parse(txt.value); } catch (_) { return toast(tr3("صيغة JSON غير صالحة.", "Invalid JSON syntax.", "JSON invalide.")); }
               const hdrs = await apiHeaders(true);
-              const r = await fetch("/api/admin/institutions/import", {
+              const r = await fetch(resolveApiUrl("/api/admin/institutions/import"), {
                 method: "POST",
                 headers: hdrs,
                 body: JSON.stringify({ institutions: arr })
@@ -1474,6 +1907,7 @@
   global.openInst = openInstitutionProfile;
   global.createInstitutionPicker = createInstitutionPicker;
   global.openUniversitiesAdminModal = openUniversitiesAdminModal;
+  global.joinInstitutionSilently = joinInstitutionSilently;
 
   // Hook Home overview to surface Algerian Universities Directory card cleanly
   if (typeof global.renderAcademicOverview === "function") {
@@ -1486,7 +1920,8 @@
         if (actions) {
           actions.prepend(
             h("button", { class: "dash-link", type: "button", onclick: () => go("univ") },
-              S.lang === "ar" ? "الجامعات الجزائرية ←" : S.lang === "fr" ? "Universités →" : "Universities →"
+              S.lang === "ar" ? "الجامعات الجزائرية" : S.lang === "fr" ? "Universités" : "Universities",
+              ic("chevron-left", { s: 13, cls: "flip" })
             )
           );
         }

@@ -23,6 +23,93 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
 const PUBLIC_DIR = path.join(ROOT_DIR, "public");
 const MEDIA_ROOT = path.resolve(PUBLIC_DIR, "institution-media");
+const GEO_FILE = path.join(ROOT_DIR, "data", "algerian-geo-2026.json");
+const COMPILED_DATA_FILE = path.join(ROOT_DIR, "data", "algerian-institutions.json");
+
+interface OfficialWilaya {
+  code: string;
+  codeNum: number;
+  ar: string;
+  fr: string;
+  region: string;
+  isSouth: boolean;
+  created: number;
+  law: string;
+  motherWilayaCode: string | null;
+  capitalCommuneCode: string | null;
+  communesCount: number;
+}
+
+interface OfficialCommune {
+  code: string;
+  wilayaCode: string;
+  wilayaCode48: string;
+  wilayaCode58: string;
+  ar: string;
+  fr: string;
+  daira: string;
+  postalCode: string;
+}
+
+interface OfficialGeoDataset {
+  metadata: {
+    country: string;
+    countryAr: string;
+    standard: string;
+    totalWilayas: number;
+    totalCommunes: number;
+    lastUpdated: string;
+    sources: Array<{ titleAr: string; titleFr: string; ref: string }>;
+  };
+  wilayas: OfficialWilaya[];
+  communes: OfficialCommune[];
+}
+
+const GEO_DATA: OfficialGeoDataset = fs.existsSync(GEO_FILE)
+  ? JSON.parse(fs.readFileSync(GEO_FILE, "utf8"))
+  : {
+      metadata: {
+        country: "Algeria",
+        countryAr: "الجزائر",
+        standard: "2026-69-wilayas-1541-communes",
+        totalWilayas: 0,
+        totalCommunes: 0,
+        lastUpdated: "2026-08-21",
+        sources: []
+      },
+      wilayas: [],
+      communes: []
+    };
+
+const WILAYAS_BY_CODE = new Map<string, OfficialWilaya>();
+for (const w of GEO_DATA.wilayas) WILAYAS_BY_CODE.set(w.code, w);
+
+const COMMUNES_BY_CODE = new Map<string, OfficialCommune>();
+const COMMUNES_BY_WILAYA = new Map<string, OfficialCommune[]>();
+for (const c of GEO_DATA.communes) {
+  COMMUNES_BY_CODE.set(c.code, c);
+  const arr = COMMUNES_BY_WILAYA.get(c.wilayaCode) || [];
+  arr.push(c);
+  COMMUNES_BY_WILAYA.set(c.wilayaCode, arr);
+}
+
+const COMPILED_COMMUNE_BY_SLUG = new Map<string, { communeCode: string; communeAr: string; communeFr: string }>();
+if (fs.existsSync(COMPILED_DATA_FILE)) {
+  try {
+    const compiledList = JSON.parse(fs.readFileSync(COMPILED_DATA_FILE, "utf8"));
+    if (Array.isArray(compiledList)) {
+      for (const item of compiledList) {
+        if (item?.slug && item?.communeCode) {
+          COMPILED_COMMUNE_BY_SLUG.set(item.slug, {
+            communeCode: String(item.communeCode),
+            communeAr: String(item.communeAr || ""),
+            communeFr: String(item.communeFr || "")
+          });
+        }
+      }
+    }
+  } catch {}
+}
 
 const VALID_TYPES = new Set([
   "university",
@@ -195,14 +282,73 @@ export interface NetworkContextBridge {
   getPosts: () => Array<Record<string, any>>;
 }
 
+function enrichInstitutionGeo<
+  T extends {
+    slug: string;
+    wilayaCode: string;
+    wilayaAr: string;
+    wilayaFr: string;
+    cityAr?: string | null;
+    cityFr?: string | null;
+  }
+>(
+  row: T
+): T & {
+  communeCode: string;
+  communeAr: string;
+  communeFr: string;
+  motherWilayaCode: string | null;
+  geoStandard: string;
+  geoUpdatedAt: string;
+} {
+  const wilayaMeta = WILAYAS_BY_CODE.get(row.wilayaCode);
+  const compiled = COMPILED_COMMUNE_BY_SLUG.get(row.slug);
+  let commune: OfficialCommune | null = null;
+  if (compiled && COMMUNES_BY_CODE.has(compiled.communeCode)) {
+    commune = COMMUNES_BY_CODE.get(compiled.communeCode) || null;
+  }
+  if (!commune) {
+    const candidates = COMMUNES_BY_WILAYA.get(row.wilayaCode) || [];
+    const cAr = normalizeSearchText(String(row.cityAr || "").split("،")[0].split(",")[0].split("/")[0]);
+    const cFr = normalizeSearchText(String(row.cityFr || "").split(",")[0].split("/")[0]);
+    commune =
+      candidates.find((c) => normalizeSearchText(c.fr) === cFr || normalizeSearchText(c.ar) === cAr) ||
+      candidates.find((c) => normalizeSearchText(c.ar) === normalizeSearchText(row.wilayaAr) || normalizeSearchText(c.fr) === normalizeSearchText(row.wilayaFr)) ||
+      candidates[0] ||
+      null;
+  }
+  return {
+    ...row,
+    communeCode: commune?.code || compiled?.communeCode || "",
+    communeAr: commune?.ar || compiled?.communeAr || row.cityAr || row.wilayaAr,
+    communeFr: commune?.fr || compiled?.communeFr || row.cityFr || row.wilayaFr,
+    motherWilayaCode: wilayaMeta?.motherWilayaCode || null,
+    geoStandard: GEO_DATA.metadata.standard,
+    geoUpdatedAt: GEO_DATA.metadata.lastUpdated
+  };
+}
+
 export function registerInstitutionsRoutes(app: Express, networkBridge?: NetworkContextBridge) {
-  // Ensure dataset is present on cold boot if table is empty
+  // Ensure dataset is present and 2026-relocated institutions match algerian-geo-2026 on cold boot
   (async () => {
     try {
       const [{ total }] = await db.select({ total: count() }).from(institutions);
-      if (Number(total) === 0) {
+      let needsSync = Number(total) === 0;
+      if (!needsSync) {
+        const relocated = await db
+          .select({ slug: institutions.slug, wilayaCode: institutions.wilayaCode })
+          .from(institutions)
+          .where(sql`${institutions.slug} IN ('cu-aflou', 'cu-barika', 'ens-bou-saada')`);
+        const expected: Record<string, string> = {
+          "cu-aflou": "59",
+          "cu-barika": "60",
+          "ens-bou-saada": "68"
+        };
+        needsSync = relocated.some((r) => expected[r.slug] && r.wilayaCode !== expected[r.slug]);
+      }
+      if (needsSync) {
         const res = await seedInstitutions();
-        console.log(`[institutions] Cold-boot seeded ${res.totalInDb} official institutions.`);
+        console.log(`[institutions] Cold-boot synced ${res.totalInDb} official institutions (2026 69-wilaya standard).`);
       }
     } catch (err) {
       console.warn("[institutions] Cold-boot check skipped:", (err as Error).message);
@@ -216,14 +362,19 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const qNorm = normalizeSearchText(q);
       const typeFilter = cleanText(req.query.type, 40);
       const regionFilter = cleanText(req.query.region, 20).toLowerCase();
-      const wilayaFilter = cleanText(req.query.wilaya, 10);
+      const southParam = cleanText(req.query.south, 10).toLowerCase();
+      const wilayaFilter = cleanText(req.query.wilaya, 10).padStart(req.query.wilaya ? 2 : 0, "0");
+      const communeFilter = cleanText(req.query.commune, 80);
+      const communeNorm = normalizeSearchText(communeFilter);
       const featuredParam = cleanText(req.query.featured, 10);
       const memberKey = cleanText(req.query.memberKey, 120);
 
-      const allRows = await db
+      const allRowsRaw = await db
         .select()
         .from(institutions)
         .orderBy(desc(institutions.isFeatured), asc(institutions.wilayaCode), asc(institutions.nameAr));
+
+      const allRows = allRowsRaw.map((row) => enrichInstitutionGeo(row));
 
       let joinedIds = new Set<number>();
       if (memberKey) {
@@ -263,6 +414,18 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const filtered = allRows.filter((row) => {
         if (typeFilter && row.institutionType !== typeFilter) return false;
         if (wilayaFilter && row.wilayaCode !== wilayaFilter) return false;
+        if (communeFilter) {
+          const matchesCode = row.communeCode && row.communeCode === communeFilter;
+          const matchesName =
+            normalizeSearchText(row.communeAr) === communeNorm ||
+            normalizeSearchText(row.communeFr) === communeNorm ||
+            normalizeSearchText(row.cityAr).includes(communeNorm) ||
+            normalizeSearchText(row.cityFr).includes(communeNorm);
+          if (!matchesCode && !matchesName) return false;
+        }
+        if (southParam === "true" || southParam === "1") {
+          if (!row.isSouth) return false;
+        }
         if (regionFilter) {
           if (regionFilter === "south") {
             if (!row.isSouth) return false;
@@ -274,6 +437,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
           if (!row.isFeatured) return false;
         }
         if (qNorm) {
+          const motherMeta = row.motherWilayaCode ? WILAYAS_BY_CODE.get(row.motherWilayaCode) : null;
           const haystack = normalizeSearchText(
             [
               row.nameAr,
@@ -285,6 +449,10 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
               row.wilayaCode,
               row.cityAr,
               row.cityFr,
+              row.communeAr,
+              row.communeFr,
+              row.communeCode,
+              motherMeta ? `${motherMeta.ar} ${motherMeta.fr}` : "",
               ...(row.faculties || []).map((f) => `${f.nameAr} ${f.nameFr}`)
             ].join(" ")
           );
@@ -302,6 +470,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         institutions: items,
         total: items.length,
         nationalTotal: allRows.length,
+        geoMetadata: GEO_DATA.metadata,
         counts: {
           byType: countsByType,
           byRegion: countsByRegion,
@@ -315,7 +484,23 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
     }
   });
 
-  // GET /api/institutions/facets — Wilayas, regions, and institution types with live counts
+  // GET /api/institutions/geo — Official 2026 Algerian Administrative Division (69 Wilayas & 1,541 Communes)
+  app.get("/api/institutions/geo", (req, res) => {
+    const wilayaParam = cleanText(req.query.wilaya, 10);
+    const wilayaFilter = wilayaParam ? wilayaParam.padStart(2, "0") : "";
+    const communes = wilayaFilter
+      ? (COMMUNES_BY_WILAYA.get(wilayaFilter) || [])
+      : GEO_DATA.communes;
+    res.json({
+      metadata: GEO_DATA.metadata,
+      totalWilayas: GEO_DATA.wilayas.length,
+      totalCommunes: GEO_DATA.communes.length,
+      wilayas: GEO_DATA.wilayas,
+      communes
+    });
+  });
+
+  // GET /api/institutions/facets — All 69 official wilayas, regions, and institution types with live counts
   app.get("/api/institutions/facets", async (_req, res) => {
     try {
       const allRows = await db
@@ -330,7 +515,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         .from(institutions)
         .orderBy(asc(institutions.wilayaCode));
 
-      const wilayaMap = new Map<string, { code: string; ar: string; fr: string; region: string; count: number }>();
+      const wilayaCounts = new Map<string, number>();
       const typeMap: Record<string, number> = {};
       const regionMap: Record<string, number> = { center: 0, east: 0, west: 0, south: 0 };
 
@@ -338,22 +523,29 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         typeMap[r.institutionType] = (typeMap[r.institutionType] || 0) + 1;
         regionMap[r.region] = (regionMap[r.region] || 0) + 1;
         if (r.isSouth) regionMap.south += 1;
-        const prev = wilayaMap.get(r.wilayaCode);
-        if (prev) prev.count += 1;
-        else {
-          wilayaMap.set(r.wilayaCode, {
-            code: r.wilayaCode,
-            ar: r.wilayaAr,
-            fr: r.wilayaFr,
-            region: r.region,
-            count: 1
-          });
-        }
+        wilayaCounts.set(r.wilayaCode, (wilayaCounts.get(r.wilayaCode) || 0) + 1);
       }
+
+      const wilayas = GEO_DATA.wilayas.map((w) => ({
+        code: w.code,
+        codeNum: w.codeNum,
+        ar: w.ar,
+        fr: w.fr,
+        region: w.region,
+        isSouth: w.isSouth,
+        created: w.created,
+        law: w.law,
+        motherWilayaCode: w.motherWilayaCode,
+        communesCount: w.communesCount,
+        count: wilayaCounts.get(w.code) || 0
+      }));
 
       res.json({
         total: allRows.length,
-        wilayas: Array.from(wilayaMap.values()).sort((a, b) => a.code.localeCompare(b.code)),
+        totalWilayas: GEO_DATA.wilayas.length,
+        totalCommunes: GEO_DATA.communes.length,
+        geoMetadata: GEO_DATA.metadata,
+        wilayas,
         types: typeMap,
         regions: regionMap
       });
@@ -419,7 +611,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const joined = Boolean(memberKey && sqlMembers.some((m) => m.memberKey === memberKey));
 
       res.json({
-        institution: { ...inst, joined },
+        institution: { ...enrichInstitutionGeo(inst), joined },
         members: sqlMembers,
         scholars: {
           sqlProfiles,
@@ -643,10 +835,18 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const nameFr = cleanText(req.body?.nameFr, 180);
       const slug = cleanSlug(req.body?.slug || nameFr || nameAr);
       const institutionType = cleanText(req.body?.institutionType, 40);
-      const region = cleanText(req.body?.region, 20).toLowerCase();
-      const wilayaCode = cleanText(req.body?.wilayaCode, 10);
-      const wilayaAr = cleanText(req.body?.wilayaAr, 80);
-      const wilayaFr = cleanText(req.body?.wilayaFr, 80);
+      const rawWilayaCode = cleanText(req.body?.wilayaCode, 10);
+      const wilayaCode = rawWilayaCode ? rawWilayaCode.padStart(2, "0") : "";
+      const officialWilaya = wilayaCode ? WILAYAS_BY_CODE.get(wilayaCode) : undefined;
+      if (GEO_DATA.wilayas.length && !officialWilaya) {
+        res.status(400).json({ error: "Invalid official Algerian wilayaCode (expected 01-69)." });
+        return;
+      }
+      const region = cleanText(req.body?.region || officialWilaya?.region, 20).toLowerCase();
+      const wilayaAr = cleanText(officialWilaya?.ar || req.body?.wilayaAr, 80);
+      const wilayaFr = cleanText(officialWilaya?.fr || req.body?.wilayaFr, 80);
+      const communeInput = cleanText(req.body?.communeCode, 10);
+      const officialCommune = communeInput ? COMMUNES_BY_CODE.get(communeInput) : undefined;
 
       if (!slug || !nameAr || !nameFr || !VALID_TYPES.has(institutionType) || !VALID_REGIONS.has(region) || !wilayaCode || !wilayaAr || !wilayaFr) {
         res.status(400).json({ error: "Missing or invalid required institutional fields." });
@@ -685,9 +885,9 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
           wilayaAr,
           wilayaFr,
           region,
-          isSouth: Boolean(req.body?.isSouth),
-          cityAr: cleanText(req.body?.cityAr || wilayaAr, 100),
-          cityFr: cleanText(req.body?.cityFr || wilayaFr, 100),
+          isSouth: req.body?.isSouth !== undefined ? Boolean(req.body.isSouth) : Boolean(officialWilaya?.isSouth),
+          cityAr: cleanText(req.body?.cityAr || officialCommune?.ar || wilayaAr, 100),
+          cityFr: cleanText(req.body?.cityFr || officialCommune?.fr || wilayaFr, 100),
           officialWebsite,
           descriptionAr: cleanText(req.body?.descriptionAr, 1500),
           descriptionFr: cleanText(req.body?.descriptionFr, 1500),
@@ -701,7 +901,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         })
         .returning();
 
-      res.status(201).json({ institution: created });
+      res.status(201).json({ institution: enrichInstitutionGeo(created) });
     } catch (err) {
       console.error("[admin:institutions:create]", err);
       res.status(500).json({ error: "Unable to create institution." });
@@ -717,12 +917,19 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       }
 
       const b = req.body || {};
+      const nextWilayaCode = b.wilayaCode ? cleanText(b.wilayaCode, 10).padStart(2, "0") : existing.wilayaCode;
+      const officialWilaya = nextWilayaCode ? WILAYAS_BY_CODE.get(nextWilayaCode) : undefined;
+      if (b.wilayaCode && GEO_DATA.wilayas.length && !officialWilaya) {
+        res.status(400).json({ error: "Invalid official Algerian wilayaCode (expected 01-69)." });
+        return;
+      }
       const institutionType = b.institutionType ? cleanText(b.institutionType, 40) : existing.institutionType;
-      const region = b.region ? cleanText(b.region, 20).toLowerCase() : existing.region;
+      const region = b.region ? cleanText(b.region, 20).toLowerCase() : (officialWilaya?.region || existing.region);
       if (!VALID_TYPES.has(institutionType) || !VALID_REGIONS.has(region)) {
         res.status(400).json({ error: "Invalid institution type or region." });
         return;
       }
+      const officialCommune = b.communeCode ? COMMUNES_BY_CODE.get(cleanText(b.communeCode, 10)) : undefined;
 
       let officialWebsite = existing.officialWebsite;
       if (b.officialWebsite !== undefined) {
@@ -755,13 +962,13 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
           shortName: b.shortName !== undefined ? cleanText(b.shortName, 80) : existing.shortName,
           institutionType,
           historicalType: b.historicalType !== undefined ? cleanText(b.historicalType, 60) : existing.historicalType,
-          wilayaCode: b.wilayaCode ? cleanText(b.wilayaCode, 10) : existing.wilayaCode,
-          wilayaAr: b.wilayaAr ? cleanText(b.wilayaAr, 80) : existing.wilayaAr,
-          wilayaFr: b.wilayaFr ? cleanText(b.wilayaFr, 80) : existing.wilayaFr,
+          wilayaCode: nextWilayaCode,
+          wilayaAr: officialWilaya?.ar || (b.wilayaAr ? cleanText(b.wilayaAr, 80) : existing.wilayaAr),
+          wilayaFr: officialWilaya?.fr || (b.wilayaFr ? cleanText(b.wilayaFr, 80) : existing.wilayaFr),
           region,
-          isSouth: b.isSouth !== undefined ? Boolean(b.isSouth) : existing.isSouth,
-          cityAr: b.cityAr !== undefined ? cleanText(b.cityAr, 100) : existing.cityAr,
-          cityFr: b.cityFr !== undefined ? cleanText(b.cityFr, 100) : existing.cityFr,
+          isSouth: b.isSouth !== undefined ? Boolean(b.isSouth) : (officialWilaya ? officialWilaya.isSouth : existing.isSouth),
+          cityAr: b.cityAr !== undefined ? cleanText(b.cityAr, 100) : (officialCommune?.ar || existing.cityAr),
+          cityFr: b.cityFr !== undefined ? cleanText(b.cityFr, 100) : (officialCommune?.fr || existing.cityFr),
           officialWebsite,
           descriptionAr: b.descriptionAr !== undefined ? cleanText(b.descriptionAr, 1500) : existing.descriptionAr,
           descriptionFr: b.descriptionFr !== undefined ? cleanText(b.descriptionFr, 1500) : existing.descriptionFr,
@@ -776,7 +983,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         .where(eq(institutions.id, existing.id))
         .returning();
 
-      res.json({ institution: updated });
+      res.json({ institution: enrichInstitutionGeo(updated) });
     } catch (err) {
       console.error("[admin:institutions:update]", err);
       res.status(500).json({ error: "Unable to update institution." });

@@ -64,12 +64,60 @@
       "username": "scholar_e314",
       "name": "باحث أكاديمي",
       "field": "",
+      "university": "جامعة بجاية - عبد الرحمان ميرة",
+      "level": "l1",
+      "bio": "",
+      "avatar": "📚",
+      "verified": false,
+      "updatedAt": 1796337212522
+    },
+    "scholar_b34cd935-07e": {
+      "id": "scholar_b34cd935-07e",
+      "username": "scholar_507e",
+      "name": "باحث أكاديمي",
+      "field": "",
       "university": "",
       "level": "l1",
       "bio": "",
       "avatar": "📚",
       "verified": false,
-      "updatedAt": 1795012297893
+      "updatedAt": 1796220056064
+    },
+    "scholar_36074dd2-c7b": {
+      "id": "scholar_36074dd2-c7b",
+      "username": "scholar_2c7b",
+      "name": "باحث أكاديمي",
+      "field": "",
+      "university": "",
+      "level": "l1",
+      "bio": "",
+      "avatar": "📚",
+      "verified": false,
+      "updatedAt": 1796220075043
+    },
+    "scholar_563db0e2-78c": {
+      "id": "scholar_563db0e2-78c",
+      "username": "scholar_278c",
+      "name": "باحث أكاديمي",
+      "field": "",
+      "university": "",
+      "level": "l1",
+      "bio": "",
+      "avatar": "📚",
+      "verified": false,
+      "updatedAt": 1796220122184
+    },
+    "scholar_9df9ac65-9ad": {
+      "id": "scholar_9df9ac65-9ad",
+      "username": "scholar_59ad",
+      "name": "باحث أكاديمي",
+      "field": "",
+      "university": "",
+      "level": "l1",
+      "bio": "",
+      "avatar": "📚",
+      "verified": false,
+      "updatedAt": 1796220147140
     }
   },
   "connections": [],

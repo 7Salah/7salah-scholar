@@ -62,7 +62,7 @@
   function sheet(title, body) {
     var old = document.querySelector(".pf-ov"); if (old) old.remove();
     var ov = el("div", "pf-ov"), s = el("div", "pf-sheet");
-    if (title) { var h = el("div", "pf-h"); h.appendChild(el("b", "", title)); var x = el("button", "pf-x", "✕"); x.onclick = function () { ov.remove(); }; h.appendChild(x); s.appendChild(h); }
+    if (title) { var h = el("div", "pf-h"); h.appendChild(el("b", "", title)); var x = el("button", "pf-x"); if (typeof window.ic === "function") x.appendChild(window.ic("x", { s: 16 })); else x.textContent = "×"; x.setAttribute("aria-label", T("cancel")); x.onclick = function () { ov.remove(); }; h.appendChild(x); s.appendChild(h); }
     s.appendChild(body); ov.appendChild(s);
     ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
     document.body.appendChild(ov);
@@ -105,7 +105,7 @@
       if (!r.data.length) { body.appendChild(el("div", "pf-empty", T("empty"))); return; }
       r.data.forEach(function (u) {
         var row = el("div", "pf-row"), nm = el("div", "pf-nm");
-        var line = el("b", "", u.name || u.username || ""); if (u.verified) line.appendChild(el("i", "pf-v", " ✓"));
+        var line = el("b", "", u.name || u.username || ""); if (u.verified) { var vi = el("i", "pf-v"); if (typeof window.ic === "function") vi.appendChild(window.ic("check", { s: 13 })); else vi.textContent = "✓"; line.appendChild(vi); }
         nm.appendChild(line); nm.appendChild(el("small", "", "@" + (u.username || "") + (u.follows_me ? " · " + T("followsYou") : "")));
         row.appendChild(avatar(u, 44)); row.appendChild(nm); if (u.id !== me) row.appendChild(followBtn(u));
         row.onclick = function () { sh.close(); openProfile(u); };
@@ -158,7 +158,7 @@
   function addBell() {
     var h = document.querySelector("header"); if (!h || bell || !me || window.PLATFORM_NO_BELL) return;
     bell = el("button", "lang hbtn pf-bell"); bell.type = "button"; bell.setAttribute("aria-label", T("notifs"));
-    bell.innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+    bell.innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
     badge = el("b", "pf-badge"); badge.hidden = true; bell.appendChild(badge);
     var anchor = h.querySelector(".gchip");
     if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(bell, anchor);
