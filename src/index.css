@@ -1,0 +1,104 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --navy-deep: #050A2E;
+  --navy-mid: #0E1546;
+  --navy-accent: #14226B;
+  --gold: #D4AE74;
+  --gold-dark: #C99A5B;
+  --gold-text: #8B642B;
+  --tag-bg: #F7EEDD;
+  --tag-border: #D4AE74;
+  --tag-text: #5E421A;
+  --bg-page: #F5F6FB;
+  --bg-card: #FFFFFF;
+  --bg-surface: #EFF2FA;
+  --border-card: #E4E7F1;
+  --text-primary: #050A2E;
+  --text-secondary: #4D5B7C;
+  --status-ok: #15803D;
+  --status-err: #B91C1C;
+  --card-radius: 18px;
+  --card-shadow: 0 10px 30px -12px rgba(5, 10, 46, 0.10);
+  --avatar-ring-inner: #FFFFFF;
+  --avatar-ring-outer: #D4AE74;
+}
+
+.dark {
+  --gold-text: #E7C893;
+  --tag-bg: rgba(212, 174, 116, 0.14);
+  --tag-border: rgba(212, 174, 116, 0.48);
+  --tag-text: #F4E2C1;
+  --bg-page: #050A2E;
+  --bg-card: #0E1546;
+  --bg-surface: #14226B;
+  --border-card: rgba(212, 174, 116, 0.22);
+  --text-primary: #FFFFFF;
+  --text-secondary: #BAC5E3;
+  --status-ok: #4ADE80;
+  --status-err: #F87171;
+  --card-shadow: 0 14px 36px -14px rgba(2, 4, 18, 0.65);
+  --avatar-ring-inner: #FFFFFF;
+  --avatar-ring-outer: #D4AE74;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  overflow-x: clip;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@layer base {
+  button,
+  [role="button"],
+  a,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+}
+
+.profile-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+}
+
+.btn-gold-gradient {
+  background: linear-gradient(135deg, #E5C793 0%, #D4AE74 48%, #C99A5B 100%);
+  color: #050A2E;
+}
+
+.btn-gold-gradient:hover {
+  filter: brightness(1.03);
+}
+
+.btn-gold-gradient:active {
+  transform: scale(0.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
