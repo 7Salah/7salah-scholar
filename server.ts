@@ -1478,26 +1478,34 @@ async function startServer() {
     reqPath.startsWith("/node_modules/") ||
     /\.[a-z0-9]{1,8}$/i.test(reqPath);
 
+  let viteDevServer: any = null;
   if (!IS_PROD) {
-    const { createServer: createViteServer } = await import("vite");
-    const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
-      appType: "mpa"
-    });
+    try {
+      const { createServer: createViteServer } = await import("vite");
+      viteDevServer = await createViteServer({
+        server: { middlewareMode: true, hmr: false },
+        appType: "mpa"
+      });
+    } catch {
+      viteDevServer = null;
+    }
+  }
+
+  if (viteDevServer) {
     app.use(async (req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
       if (isViteOrAssetPath(req.path)) return next();
       try {
         const htmlPath = path.join(__dirname, "index.html");
         const rawHtml = fs.readFileSync(htmlPath, "utf8");
-        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const transformed = await viteDevServer.transformIndexHtml(req.originalUrl, rawHtml);
         res.status(200).setHeader("Content-Type", "text/html; charset=utf-8").end(transformed);
       } catch (err) {
         next(err);
       }
     });
-    app.use(vite.middlewares);
     app.use(express.static(path.join(__dirname, "public")));
+    app.use(viteDevServer.middlewares);
   } else {
     const distDir = path.join(__dirname, "dist");
     const distIndex = path.join(distDir, "index.html");
