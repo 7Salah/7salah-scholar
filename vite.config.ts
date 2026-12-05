@@ -7,8 +7,8 @@ const platformRoot = fileURLToPath(new URL(".", import.meta.url));
 export default defineConfig({
   root: platformRoot,
   plugins: [tailwindcss()],
-  // Relative URLs work both at a subpath and on a custom domain.
-  base: "./",
+  // Serve assets from root so /admin, /admin/, and any client route resolve /assets/* cleanly.
+  base: "/",
   server: {
     host: "0.0.0.0",
     port: 3000,
