@@ -18,7 +18,12 @@
   --text-primary: #050A2E;
   --text-secondary: #4D5B7C;
   --status-ok: #15803D;
+  --status-ok-bg: rgba(21, 128, 61, 0.1);
+  --status-warn: #A16207;
+  --status-warn-bg: rgba(202, 138, 4, 0.12);
   --status-err: #B91C1C;
+  --status-err-bg: rgba(185, 28, 28, 0.1);
+  --status-neutral-bg: #EEF2F8;
   --card-radius: 18px;
   --card-shadow: 0 10px 30px -12px rgba(5, 10, 46, 0.10);
   --avatar-ring-inner: #FFFFFF;
@@ -37,7 +42,12 @@
   --text-primary: #FFFFFF;
   --text-secondary: #BAC5E3;
   --status-ok: #4ADE80;
+  --status-ok-bg: rgba(74, 222, 128, 0.14);
+  --status-warn: #FACC15;
+  --status-warn-bg: rgba(250, 204, 21, 0.14);
   --status-err: #F87171;
+  --status-err-bg: rgba(248, 113, 113, 0.14);
+  --status-neutral-bg: rgba(255, 255, 255, 0.08);
   --card-shadow: 0 14px 36px -14px rgba(2, 4, 18, 0.65);
   --avatar-ring-inner: #FFFFFF;
   --avatar-ring-outer: #D4AE74;
@@ -72,11 +82,16 @@ body {
   }
 }
 
-.profile-card {
+.profile-card,
+.research-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-card);
   border-radius: var(--card-radius);
   box-shadow: var(--card-shadow);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .btn-gold-gradient {

@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { WebSocketServer, WebSocket } from "ws";
 import { registerAiResearchRoutes, generateCompanionReply, mapAiError } from "./ai-research.js";
+import { registerResearchRoutes } from "./src/research-api.ts";
+import { registerAccountRoutes } from "./src/account-routes.ts";
 import { createLiveVoiceWss } from "./live-voice.js";
 import { registerInstitutionsRoutes } from "./src/institutions-api.ts";
 import { requireAuth, type AuthRequest } from "./src/middleware/auth.ts";
@@ -356,10 +358,10 @@ async function startServer() {
   app.use(express.json({ limit: "30mb" }));
   app.use("/institution-media", express.static(path.join(__dirname, "public", "institution-media"), { maxAge: "1d" }));
   app.use("/api", (req, res, next) => {
-    if (!req.path.startsWith("/admin/")) {
+    if (!req.path.startsWith("/admin/") && !req.path.startsWith("/account/")) {
       res.setHeader("Access-Control-Allow-Origin", "*");
     }
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization");
     res.setHeader("Access-Control-Max-Age", "86400");
     if (req.method === "OPTIONS") {
@@ -396,6 +398,8 @@ async function startServer() {
   });
 
   registerAiResearchRoutes(app);
+  registerResearchRoutes(app);
+  registerAccountRoutes(app);
   registerInstitutionsRoutes(app, {
     getProfiles: () => Object.values(store.profiles),
     getGroups: () => store.groups,
@@ -1470,12 +1474,25 @@ async function startServer() {
       server: { middlewareMode: true, hmr: false },
       appType: "mpa"
     });
+    app.get(["/admin", "/premium", "/terms", "/privacy"], async (req, res, next) => {
+      try {
+        const htmlPath = path.join(__dirname, "index.html");
+        const rawHtml = fs.readFileSync(htmlPath, "utf8");
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        res.status(200).setHeader("Content-Type", "text/html").end(transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
     app.use(vite.middlewares);
     app.use(express.static(path.join(__dirname, "public")));
     app.use(express.static(__dirname, { index: "index.html" }));
   } else {
     app.use(express.static(path.join(__dirname, "public")));
     app.use(express.static(__dirname, { index: "index.html" }));
+    app.get(["/admin", "/premium", "/terms", "/privacy"], (_req, res) => {
+      res.sendFile(path.join(__dirname, "index.html"));
+    });
   }
 
   server.listen(PORT, "0.0.0.0", () => {

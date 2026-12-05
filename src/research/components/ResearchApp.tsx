@@ -1,0 +1,795 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import type { User } from "firebase/auth";
+import {
+  AlertCircle,
+  Columns2,
+  GraduationCap,
+  History,
+  Languages,
+  Loader2,
+  LogIn,
+  Moon,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Sun,
+  UserCircle2
+} from "lucide-react";
+import {
+  completeEmailLinkSignIn,
+  getPendingEmailForLink,
+  isEmailLinkCallbackInUrl,
+  ScholarAuth
+} from "../../lib/firebase";
+import {
+  askFollowUpQuestion,
+  fetchQuotaStatus,
+  fetchResearchBrief,
+  generateStudyPlan,
+  rewriteBriefLevel,
+  syncAccountSession
+} from "../api";
+import {
+  clearAllUserBriefsFromFirestore,
+  deleteUserBriefFromFirestore,
+  ensureUserAccount,
+  loadUserBriefsFromFirestore,
+  saveUserBriefToFirestore
+} from "../firestoreService";
+import { getStrings } from "../i18n";
+import {
+  clearAllHistory,
+  deleteHistoryEntry,
+  loadHistory,
+  saveEntryToHistory
+} from "../quality";
+import {
+  ALL_PLATFORMS,
+  BriefLanguage,
+  ExplanationLevel,
+  FollowUpMessage,
+  HistoryEntry,
+  LevelVariant,
+  QuotaStatus,
+  ResearchBrief,
+  StudyPlan,
+  TimeWindow
+} from "../types";
+import { AcademicBriefView } from "./AcademicBriefView";
+import { AdminDashboard } from "./AdminDashboard";
+import { AuthModal } from "./AuthModal";
+import { BriefFeedbackBar } from "./BriefFeedbackBar";
+import { CommunitySection, YouTubeCardsSkeleton } from "./CommunitySection";
+import { CompareView } from "./CompareView";
+import { FollowUpChat } from "./FollowUpChat";
+import { HistoryView } from "./HistoryView";
+import { LegalPage } from "./LegalPage";
+import { PremiumWaitlistPage } from "./PremiumWaitlistPage";
+import { SearchForm } from "./SearchForm";
+import { SettingsModal } from "./SettingsModal";
+import { StudyPlanPanel } from "./StudyPlanPanel";
+
+type ActiveTab = "research" | "compare" | "history" | "premium" | "terms" | "privacy" | "admin";
+
+function tabFromPathname(pathname: string): ActiveTab {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  if (clean === "/admin") return "admin";
+  if (clean === "/premium") return "premium";
+  if (clean === "/terms") return "terms";
+  if (clean === "/privacy") return "privacy";
+  return "research";
+}
+
+function pathForTab(tab: ActiveTab): string {
+  switch (tab) {
+    case "admin":
+      return "/admin";
+    case "premium":
+      return "/premium";
+    case "terms":
+      return "/terms";
+    case "privacy":
+      return "/privacy";
+    default:
+      return "/";
+  }
+}
+
+export const ResearchApp: React.FC = () => {
+  const [uiLang, setUiLang] = useState<BriefLanguage>("ar");
+  const [darkMode, setDarkMode] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
+    typeof window !== "undefined" ? tabFromPathname(window.location.pathname) : "research"
+  );
+
+  // Firebase Auth & Account state
+  const [user, setUser] = useState<User | null>(() => ScholarAuth.getUser());
+  const [authReady, setAuthReady] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [pendingEmailLinkPrompt, setPendingEmailLinkPrompt] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quota, setQuota] = useState<QuotaStatus | null>(null);
+
+  // Search form state
+  const [topic, setTopic] = useState("");
+  const [timeWindow, setTimeWindow] = useState<TimeWindow>("any");
+  const [level, setLevel] = useState<ExplanationLevel>("student");
+  const [includeCommunity, setIncludeCommunity] = useState<boolean>(true);
+  const [platforms] = useState<string[]>([...ALL_PLATFORMS]);
+
+  // Active brief & tools state
+  const [loadingBrief, setLoadingBrief] = useState(false);
+  const [loadingStepIdx, setLoadingStepIdx] = useState(0);
+  const [briefError, setBriefError] = useState("");
+  const [briefRateLimited, setBriefRateLimited] = useState(false);
+  const [briefDailyLimitHit, setBriefDailyLimitHit] = useState(false);
+
+  const [currentBrief, setCurrentBrief] = useState<ResearchBrief | null>(null);
+  const [activeLevel, setActiveLevel] = useState<ExplanationLevel>("student");
+  const [levelCache, setLevelCache] = useState<Partial<Record<ExplanationLevel, LevelVariant>>>(
+    {}
+  );
+  const [switchingLevel, setSwitchingLevel] = useState(false);
+
+  const [followUps, setFollowUps] = useState<FollowUpMessage[]>([]);
+  const [askingFollowUp, setAskingFollowUp] = useState(false);
+
+  const [studyPlan, setStudyPlan] = useState<StudyPlan | null>(null);
+  const [generatingStudyPlan, setGeneratingStudyPlan] = useState(false);
+
+  const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
+  const resultsAnchorRef = useRef<HTMLDivElement | null>(null);
+
+  const t = getStrings(uiLang);
+
+  const navigateTab = useCallback((nextTab: ActiveTab) => {
+    setActiveTab(nextTab);
+    if (typeof window !== "undefined") {
+      const targetPath = pathForTab(nextTab);
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, "", targetPath);
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => {
+      setActiveTab(tabFromPathname(window.location.pathname));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = uiLang;
+    document.documentElement.dir = uiLang === "ar" ? "rtl" : "ltr";
+  }, [uiLang]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", darkMode);
+  }, [darkMode]);
+
+  // Handle Firebase Email Link callback on mount
+  useEffect(() => {
+    if (!isEmailLinkCallbackInUrl()) return;
+    const savedEmail = getPendingEmailForLink();
+    if (savedEmail) {
+      void completeEmailLinkSignIn(savedEmail).catch(() => {
+        setPendingEmailLinkPrompt(true);
+        setAuthModalOpen(true);
+      });
+    } else {
+      setPendingEmailLinkPrompt(true);
+      setAuthModalOpen(true);
+    }
+  }, []);
+
+  const refreshQuota = useCallback(
+    async (signedInUser: User | null) => {
+      try {
+        if (signedInUser) {
+          const res = await syncAccountSession(uiLang);
+          setQuota(res.quota);
+        } else {
+          const res = await fetchQuotaStatus(uiLang);
+          setQuota(res.quota);
+        }
+      } catch {
+        // fallback leave current quota unchanged
+      }
+    },
+    [uiLang]
+  );
+
+  // Subscribe to Firebase auth changes + sync Firestore profile & history
+  useEffect(() => {
+    const unsub = ScholarAuth.onChange(async (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+
+      if (nextUser) {
+        try {
+          await ensureUserAccount(nextUser, uiLang);
+          const cloudEntries = await loadUserBriefsFromFirestore(nextUser.uid);
+          if (cloudEntries.length > 0) {
+            setHistory(cloudEntries);
+          }
+        } catch {
+          // keep local history if offline or error
+        }
+      } else {
+        setHistory(loadHistory());
+      }
+      void refreshQuota(nextUser);
+    });
+
+    // Ensure initial guest quota fetch runs promptly
+    const initTimer = window.setTimeout(() => {
+      setAuthReady(true);
+      void refreshQuota(ScholarAuth.getUser());
+    }, 350);
+
+    return () => {
+      unsub();
+      window.clearTimeout(initTimer);
+    };
+  }, [refreshQuota, uiLang]);
+
+  useEffect(() => {
+    if (!loadingBrief) {
+      setLoadingStepIdx(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setLoadingStepIdx((prev) => (prev + 1) % 3);
+    }, 2600);
+    return () => window.clearInterval(timer);
+  }, [loadingBrief]);
+
+  const syncEntryToHistory = (
+    brief: ResearchBrief,
+    nextCache: Partial<Record<ExplanationLevel, LevelVariant>>,
+    nextFollowUps: FollowUpMessage[],
+    nextPlan: StudyPlan | null
+  ) => {
+    const entry: HistoryEntry = {
+      brief,
+      levelCache: nextCache,
+      followUps: nextFollowUps,
+      studyPlan: nextPlan
+    };
+    const updated = saveEntryToHistory(entry);
+    setHistory(updated);
+
+    if (user?.uid) {
+      void saveUserBriefToFirestore(user.uid, entry).catch(() => {});
+    }
+  };
+
+  const runSearch = async (overrideTopic?: string) => {
+    const queryTopic = (overrideTopic ?? topic).trim();
+    if (queryTopic.length < 2 || loadingBrief) return;
+
+    if (overrideTopic !== undefined) {
+      setTopic(queryTopic);
+    }
+    navigateTab("research");
+    setLoadingBrief(true);
+    setBriefError("");
+    setBriefRateLimited(false);
+    setBriefDailyLimitHit(false);
+
+    try {
+      const { brief, quota: nextQuota } = await fetchResearchBrief(
+        {
+          topic: queryTopic,
+          timeWindow,
+          level,
+          includeCommunity,
+          platforms,
+          lang: "auto"
+        },
+        uiLang
+      );
+
+      if (nextQuota) setQuota(nextQuota);
+
+      const initialCache: Partial<Record<ExplanationLevel, LevelVariant>> = {
+        [brief.level]: {
+          level: brief.level,
+          summary: brief.summary,
+          themes: brief.themes,
+          contradictions: brief.contradictions,
+          notFoundAndLimits: brief.notFoundAndLimits,
+          researchGaps: brief.researchGaps
+        }
+      };
+
+      setCurrentBrief(brief);
+      setActiveLevel(brief.level);
+      setLevelCache(initialCache);
+      setFollowUps([]);
+      setStudyPlan(null);
+      syncEntryToHistory(brief, initialCache, [], null);
+
+      setTimeout(() => {
+        resultsAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 120);
+    } catch (err: any) {
+      if (err?.quota) setQuota(err.quota);
+      const isDailyLimit = err?.code === "DAILY_LIMIT_REACHED";
+      setBriefDailyLimitHit(isDailyLimit);
+      setBriefError(isDailyLimit ? t.dailyLimitReachedMsg : err?.message || t.genericError);
+      setBriefRateLimited(err?.status === 429 || err?.code === "RATE_LIMIT");
+    } finally {
+      setLoadingBrief(false);
+    }
+  };
+
+  const handleSwitchLevel = async (targetLevel: ExplanationLevel) => {
+    if (!currentBrief || switchingLevel || targetLevel === activeLevel) return;
+
+    if (levelCache[targetLevel]) {
+      setActiveLevel(targetLevel);
+      return;
+    }
+
+    setSwitchingLevel(true);
+    setBriefError("");
+    try {
+      const variant = await rewriteBriefLevel(currentBrief, targetLevel, uiLang);
+      const nextCache = { ...levelCache, [targetLevel]: variant };
+      setLevelCache(nextCache);
+      setActiveLevel(targetLevel);
+      syncEntryToHistory(currentBrief, nextCache, followUps, studyPlan);
+    } catch (err: any) {
+      setBriefError(err?.message || t.genericError);
+    } finally {
+      setSwitchingLevel(false);
+    }
+  };
+
+  const handleAskFollowUp = async (question: string) => {
+    if (!currentBrief || askingFollowUp) return;
+
+    const userMsg: FollowUpMessage = {
+      id: `q_${Date.now()}`,
+      role: "user",
+      text: question
+    };
+    const optimistic = [...followUps, userMsg];
+    setFollowUps(optimistic);
+    setAskingFollowUp(true);
+
+    try {
+      const res = await askFollowUpQuestion(currentBrief, question, optimistic, uiLang);
+      const assistantMsg: FollowUpMessage = {
+        id: `a_${Date.now()}`,
+        role: "assistant",
+        text: res.answer,
+        foundInBrief: res.foundInBrief,
+        suggestedNewSearchQuery: res.suggestedNewSearchQuery,
+        citedSourceIds: res.citedSourceIds
+      };
+      const updatedMsgs = [...optimistic, assistantMsg];
+      setFollowUps(updatedMsgs);
+      syncEntryToHistory(currentBrief, levelCache, updatedMsgs, studyPlan);
+    } catch (err: any) {
+      const errMsg: FollowUpMessage = {
+        id: `e_${Date.now()}`,
+        role: "assistant",
+        text: err?.message || t.genericError
+      };
+      setFollowUps([...optimistic, errMsg]);
+    } finally {
+      setAskingFollowUp(false);
+    }
+  };
+
+  const handleGenerateStudyPlan = async () => {
+    if (!currentBrief || generatingStudyPlan) return;
+    if (studyPlan) return;
+
+    setGeneratingStudyPlan(true);
+    setBriefError("");
+    try {
+      const plan = await generateStudyPlan(currentBrief, uiLang);
+      setStudyPlan(plan);
+      syncEntryToHistory(currentBrief, levelCache, followUps, plan);
+    } catch (err: any) {
+      setBriefError(err?.message || t.genericError);
+    } finally {
+      setGeneratingStudyPlan(false);
+    }
+  };
+
+  const handleOpenHistoryEntry = (entry: HistoryEntry) => {
+    setCurrentBrief(entry.brief);
+    setTopic(entry.brief.topic);
+    setTimeWindow(entry.brief.timeWindow);
+    setLevel(entry.brief.level);
+    setActiveLevel(entry.brief.level);
+    setLevelCache(entry.levelCache || {});
+    setFollowUps(entry.followUps || []);
+    setStudyPlan(entry.studyPlan || null);
+    setBriefError("");
+    navigateTab("research");
+  };
+
+  const handleDeleteHistoryEntry = (briefId: string) => {
+    setHistory(deleteHistoryEntry(briefId));
+    if (user?.uid) {
+      void deleteUserBriefFromFirestore(user.uid, briefId).catch(() => {});
+    }
+  };
+
+  const handleClearAllHistory = () => {
+    setHistory(clearAllHistory());
+    if (user?.uid) {
+      void clearAllUserBriefsFromFirestore(user.uid).catch(() => {});
+    }
+  };
+
+  return (
+    <div className="min-h-dvh flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
+      {/* Top App Bar — 3 clean zones */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+          {/* Zone 1: Brand */}
+          <button
+            type="button"
+            onClick={() => navigateTab("research")}
+            className="flex items-center gap-2 text-start shrink-0 whitespace-nowrap"
+          >
+            <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--navy-deep)] text-[var(--gold)] flex items-center justify-center border border-[var(--gold)]/45 shadow-xs">
+              <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5" />
+            </span>
+            <span className="text-base font-extrabold tracking-tight text-[var(--text-primary)]">
+              {t.brandName}
+            </span>
+          </button>
+
+          {/* Zone 2: Primary Nav Links */}
+          <nav
+            aria-label="Primary navigation"
+            className="flex items-center gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--border-card)] overflow-x-auto max-w-full"
+          >
+            <button
+              type="button"
+              onClick={() => navigateTab("research")}
+              className={`min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                activeTab === "research"
+                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>{t.navResearch}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTab("compare")}
+              className={`min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                activeTab === "compare"
+                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Columns2 className="w-3.5 h-3.5" />
+              <span className="hidden xs:inline sm:inline">{t.navCompare}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTab("history")}
+              className={`min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                activeTab === "history"
+                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>{t.navHistory}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTab("premium")}
+              className={`min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                activeTab === "premium"
+                  ? "bg-[var(--bg-card)] text-[var(--gold-text)] shadow-xs border border-[var(--gold)]/60"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+              <span>{t.navPremium}</span>
+            </button>
+          </nav>
+
+          {/* Zone 3: Language, Theme & Account Action */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setUiLang((prev) => (prev === "ar" ? "en" : "ar"))}
+              className="min-h-[36px] px-2 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              title="Switch UI language"
+            >
+              <Languages className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+              <span>{t.langSwitchLabel}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDarkMode((prev) => !prev)}
+              aria-label={darkMode ? t.lightModeLabel : t.darkModeLabel}
+              className="min-h-[36px] w-[36px] rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center justify-center shrink-0"
+            >
+              {darkMode ? (
+                <Sun className="w-4 h-4 text-[var(--gold)]" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </button>
+
+            {user ? (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[var(--gold)]/55 bg-[var(--tag-bg)] text-xs font-bold text-[var(--tag-text)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <UserCircle2 className="w-4 h-4" />
+                <span className="hidden sm:inline">{t.accountBtn}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingEmailLinkPrompt(false);
+                  setAuthModalOpen(true);
+                }}
+                className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg btn-gold-gradient text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t.signInBtn}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 py-5 sm:py-7 space-y-5">
+        {activeTab === "research" && (
+          <>
+            <SearchForm
+              uiLang={uiLang}
+              topic={topic}
+              onTopicChange={setTopic}
+              timeWindow={timeWindow}
+              onTimeWindowChange={setTimeWindow}
+              level={level}
+              onLevelChange={setLevel}
+              includeCommunity={includeCommunity}
+              onIncludeCommunityChange={setIncludeCommunity}
+              loading={loadingBrief}
+              quota={quota}
+              onOpenAuth={() => {
+                setPendingEmailLinkPrompt(false);
+                setAuthModalOpen(true);
+              }}
+              onSubmit={() => runSearch()}
+            />
+
+            {/* Calm Loading State */}
+            {loadingBrief && (
+              <div className="space-y-4">
+                <section
+                  aria-live="polite"
+                  className="research-card p-5 sm:p-6 space-y-3 border-[var(--gold)]/45"
+                >
+                  <div className="flex items-center gap-3">
+                    <Loader2 className="w-5 h-5 text-[var(--gold-dark)] animate-spin shrink-0" />
+                    <p className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
+                      {t.loadingSteps[loadingStepIdx]}
+                    </p>
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)]">{t.loadingCalmNote}</p>
+                </section>
+                {includeCommunity && <YouTubeCardsSkeleton uiLang={uiLang} />}
+              </div>
+            )}
+
+            {/* Friendly Error State */}
+            {briefError && !loadingBrief && (
+              <section
+                role="alert"
+                className="research-card p-4 sm:p-5 border-[var(--status-err)]/40 bg-[var(--status-err-bg)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+              >
+                <div className="flex items-start gap-2.5 text-sm font-medium text-[var(--status-err)]">
+                  <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                  <span>{briefError}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+                  {briefDailyLimitHit && !user && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingEmailLinkPrompt(false);
+                        setAuthModalOpen(true);
+                      }}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-lg btn-gold-gradient text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      <span>{t.signInForFiveBtn}</span>
+                    </button>
+                  )}
+                  {!briefDailyLimitHit && topic.trim().length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => runSearch()}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--status-err)]/35 text-xs font-bold text-[var(--status-err)] inline-flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{briefRateLimited ? t.tryAgainLaterBtn : t.retryBtn}</span>
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {/* Active Brief Output */}
+            {currentBrief && !loadingBrief && (
+              <div
+                ref={resultsAnchorRef}
+                dir={currentBrief.language === "ar" ? "rtl" : "ltr"}
+                className="space-y-5"
+              >
+                <AcademicBriefView
+                  uiLang={uiLang}
+                  brief={currentBrief}
+                  user={user}
+                  activeLevel={activeLevel}
+                  levelCache={levelCache}
+                  switchingLevel={switchingLevel}
+                  onSwitchLevel={handleSwitchLevel}
+                  onKeywordSearch={(kw) => runSearch(kw)}
+                  onGenerateStudyPlan={handleGenerateStudyPlan}
+                  generatingStudyPlan={generatingStudyPlan}
+                  hasStudyPlan={Boolean(studyPlan)}
+                />
+
+                <BriefFeedbackBar
+                  uiLang={uiLang}
+                  briefId={currentBrief.id}
+                  topic={currentBrief.topic}
+                  briefLang={currentBrief.language}
+                  user={user}
+                />
+
+                {studyPlan && (
+                  <StudyPlanPanel
+                    uiLang={uiLang}
+                    plan={studyPlan}
+                    sources={currentBrief.sources}
+                  />
+                )}
+
+                <CommunitySection uiLang={uiLang} community={currentBrief.community} />
+
+                <FollowUpChat
+                  uiLang={uiLang}
+                  brief={currentBrief}
+                  messages={followUps}
+                  loading={askingFollowUp}
+                  onAsk={handleAskFollowUp}
+                  onTriggerNewSearch={(q) => runSearch(q)}
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {activeTab === "compare" && (
+          <CompareView
+            uiLang={uiLang}
+            history={history}
+            onSaveToHistory={(brief) =>
+              syncEntryToHistory(brief, {}, [], null)
+            }
+            onQuotaUpdate={(q) => setQuota(q)}
+          />
+        )}
+
+        {activeTab === "history" && (
+          <HistoryView
+            uiLang={uiLang}
+            history={history}
+            onOpenEntry={handleOpenHistoryEntry}
+            onDeleteEntry={handleDeleteHistoryEntry}
+            onClearAll={handleClearAllHistory}
+          />
+        )}
+
+        {activeTab === "premium" && <PremiumWaitlistPage uiLang={uiLang} user={user} />}
+
+        {(activeTab === "terms" || activeTab === "privacy") && (
+          <LegalPage
+            uiLang={uiLang}
+            kind={activeTab}
+            onBack={() => navigateTab("research")}
+          />
+        )}
+
+        {activeTab === "admin" && (
+          <AdminDashboard
+            uiLang={uiLang}
+            user={user}
+            authReady={authReady}
+            onOpenAuth={() => {
+              setPendingEmailLinkPrompt(false);
+              setAuthModalOpen(true);
+            }}
+          />
+        )}
+      </main>
+
+      {/* Footer with AI Verification Disclaimer & Privacy/Terms/Premium Links */}
+      <footer className="border-t border-[var(--border-card)] bg-[var(--bg-card)]/70 py-5 px-4 text-center space-y-2">
+        <p className="max-w-3xl mx-auto text-xs font-medium text-[var(--text-secondary)]">
+          {t.footerDisclaimer}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-[var(--text-secondary)]">
+          <button
+            type="button"
+            onClick={() => navigateTab("terms")}
+            className="hover:text-[var(--text-primary)] hover:underline"
+          >
+            {t.footerTermsLink}
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => navigateTab("privacy")}
+            className="hover:text-[var(--text-primary)] hover:underline"
+          >
+            {t.footerPrivacyLink}
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => navigateTab("premium")}
+            className="hover:text-[var(--gold-text)] hover:underline"
+          >
+            {t.footerPremiumLink}
+          </button>
+        </div>
+      </footer>
+
+      <AuthModal
+        open={authModalOpen}
+        uiLang={uiLang}
+        pendingEmailLinkCallback={pendingEmailLinkPrompt}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setPendingEmailLinkPrompt(false);
+        }}
+        onSuccess={() => {
+          void refreshQuota(ScholarAuth.getUser());
+        }}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        uiLang={uiLang}
+        user={user}
+        quota={quota}
+        onClose={() => setSettingsOpen(false)}
+        onOpenPremium={() => navigateTab("premium")}
+        onAccountDeleted={() => {
+          setHistory([]);
+          setCurrentBrief(null);
+          void refreshQuota(null);
+        }}
+      />
+    </div>
+  );
+};

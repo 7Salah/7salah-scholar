@@ -1,0 +1,247 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account metadata stored strictly under the authenticated user's UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified user email address",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional display name",
+          "maxLength": 120
+        },
+        "uiLang": {
+          "type": "string",
+          "description": "Preferred UI language",
+          "enum": ["ar", "en"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": ["uid", "email", "uiLang", "createdAt", "updatedAt"]
+    },
+    "SavedBrief": {
+      "title": "SavedBrief",
+      "description": "A user's saved research brief stored strictly under users/{userId}/briefs/{briefId}.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Brief document ID",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topic": {
+          "type": "string",
+          "description": "Research topic string",
+          "maxLength": 400
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ar", "en"]
+        },
+        "timeWindow": {
+          "type": "string",
+          "enum": ["7d", "30d", "90d", "any"]
+        },
+        "level": {
+          "type": "string",
+          "enum": ["simple", "student", "researcher"]
+        },
+        "briefCreatedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "brief": {
+          "type": "object",
+          "description": "Native map representation of the research brief"
+        },
+        "levelCache": {
+          "type": "object",
+          "description": "Cached explanation level variants"
+        },
+        "followUps": {
+          "type": "array",
+          "description": "Saved follow-up Q&A messages (max 50)"
+        },
+        "studyPlan": {
+          "type": "object",
+          "description": "Optional generated reading and study plan"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "topic", "language", "timeWindow", "level", "brief", "createdAt", "updatedAt"]
+    },
+    "BriefFeedback": {
+      "title": "BriefFeedback",
+      "description": "User helpfulness feedback on a research brief stored under users/{userId}/feedback/{feedbackId}.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ar", "en"]
+        },
+        "rating": {
+          "type": "string",
+          "enum": ["helpful", "not_helpful"]
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "topic", "language", "rating", "createdAt"]
+    },
+    "BrokenLinkReport": {
+      "title": "BrokenLinkReport",
+      "description": "User report for a broken or incorrect source URL stored under users/{userId}/linkReports/{reportId}.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "sourceTitle": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["broken", "wrong_source", "other"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ar", "en"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "topic", "sourceUrl", "reason", "language", "createdAt"]
+    },
+    "WaitlistEntry": {
+      "title": "WaitlistEntry",
+      "description": "Single waitlist entry per signed-in user keyed by userId.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ar", "en"]
+        },
+        "priceChoice": {
+          "type": "string",
+          "enum": ["unanswered", "nothing", "under_2", "2_to_5", "5_to_10"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "email", "language", "priceChoice", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account profile isolated per user ID."
+    },
+    "/users/{userId}/briefs/{briefId}": {
+      "schema": { "$ref": "#/entities/SavedBrief" },
+      "description": "Private saved research briefs owned exclusively by userId."
+    },
+    "/users/{userId}/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/BriefFeedback" },
+      "description": "Brief feedback submitted by userId."
+    },
+    "/users/{userId}/linkReports/{reportId}": {
+      "schema": { "$ref": "#/entities/BrokenLinkReport" },
+      "description": "Broken or wrong source link reports submitted by userId."
+    },
+    "/waitlist/{userId}": {
+      "schema": { "$ref": "#/entities/WaitlistEntry" },
+      "description": "Premium waitlist registration (strictly one document per userId)."
+    }
+  }
+}

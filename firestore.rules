@@ -1,0 +1,213 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidLang(lang) {
+      return lang is string && (lang == 'ar' || lang == 'en');
+    }
+
+    function hasOwnerAccount(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'uiLang', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'uiLang', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        isValidLang(data.uiLang) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedBrief(data, userId, briefId) {
+      return data.keys().hasAll(['id', 'userId', 'topic', 'language', 'timeWindow', 'level', 'brief', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'topic', 'language', 'timeWindow', 'level', 'briefCreatedAt', 'brief', 'levelCache', 'followUps', 'studyPlan', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.id == briefId &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 400 &&
+        isValidLang(data.language) &&
+        data.timeWindow is string && (data.timeWindow == '7d' || data.timeWindow == '30d' || data.timeWindow == '90d' || data.timeWindow == 'any') &&
+        data.level is string && (data.level == 'simple' || data.level == 'student' || data.level == 'researcher') &&
+        (!('briefCreatedAt' in data) || (data.briefCreatedAt is string && data.briefCreatedAt.size() <= 64)) &&
+        data.brief is map &&
+        (!('levelCache' in data) || data.levelCache is map) &&
+        (!('followUps' in data) || (data.followUps is list && data.followUps.size() <= 50 && (data.followUps.size() == 0 || data.followUps[0] is map))) &&
+        (!('studyPlan' in data) || data.studyPlan is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFeedback(data, userId, feedbackId) {
+      return data.keys().hasAll(['id', 'userId', 'topic', 'language', 'rating', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'topic', 'language', 'rating', 'comment', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.id == feedbackId &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 400 &&
+        isValidLang(data.language) &&
+        data.rating is string && (data.rating == 'helpful' || data.rating == 'not_helpful') &&
+        (!('comment' in data) || (data.comment is string && data.comment.size() <= 280)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLinkReport(data, userId, reportId) {
+      return data.keys().hasAll(['id', 'userId', 'topic', 'sourceUrl', 'reason', 'language', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'topic', 'sourceTitle', 'sourceUrl', 'reason', 'note', 'language', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.id == reportId &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 400 &&
+        (!('sourceTitle' in data) || (data.sourceTitle is string && data.sourceTitle.size() <= 300)) &&
+        data.sourceUrl is string && data.sourceUrl.size() >= 8 && data.sourceUrl.size() <= 1000 &&
+        data.reason is string && (data.reason == 'broken' || data.reason == 'wrong_source' || data.reason == 'other') &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 280)) &&
+        isValidLang(data.language) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWaitlistEntry(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'language', 'priceChoice', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'email', 'language', 'priceChoice', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        isValidLang(data.language) &&
+        data.priceChoice is string && (
+          data.priceChoice == 'unanswered' ||
+          data.priceChoice == 'nothing' ||
+          data.priceChoice == 'under_2' ||
+          data.priceChoice == '2_to_5' ||
+          data.priceChoice == '5_to_10'
+        ) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---- /users/{userId} (Strict Owner-Only PII Isolation, No List) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'uiLang', 'email', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // ---- /users/{userId}/briefs/{briefId} ----
+      match /briefs/{briefId} {
+        allow get: if isValidId(userId) && isValidId(briefId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(briefId) &&
+          isOwner(userId) &&
+          isValidSavedBrief(incoming(), userId, briefId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasOwnerAccount(userId);
+        allow update: if isValidId(userId) && isValidId(briefId) &&
+          isOwner(userId) &&
+          isValidSavedBrief(incoming(), userId, briefId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['levelCache', 'followUps', 'studyPlan', 'brief', 'level', 'updatedAt']) &&
+          hasOwnerAccount(userId);
+        allow delete: if isValidId(userId) && isValidId(briefId) && isOwner(userId);
+      }
+
+      // ---- /users/{userId}/feedback/{feedbackId} ----
+      match /feedback/{feedbackId} {
+        allow get: if isValidId(userId) && isValidId(feedbackId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(feedbackId) &&
+          isOwner(userId) &&
+          isValidFeedback(incoming(), userId, feedbackId) &&
+          incoming().createdAt == request.time &&
+          hasOwnerAccount(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(feedbackId) && isOwner(userId);
+      }
+
+      // ---- /users/{userId}/linkReports/{reportId} ----
+      match /linkReports/{reportId} {
+        allow get: if isValidId(userId) && isValidId(reportId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(reportId) &&
+          isOwner(userId) &&
+          isValidLinkReport(incoming(), userId, reportId) &&
+          incoming().createdAt == request.time &&
+          hasOwnerAccount(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(reportId) && isOwner(userId);
+      }
+    }
+
+    // ---- /waitlist/{userId} (Strictly 1 Entry per Authenticated User, No List) ----
+    match /waitlist/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidWaitlistEntry(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidWaitlistEntry(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['priceChoice', 'language', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+  }
+}
