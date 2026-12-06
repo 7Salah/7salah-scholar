@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   AlertCircle,
@@ -18,6 +18,7 @@ import {
 import {
   completeEmailLinkSignIn,
   getPendingEmailForLink,
+  initFirebaseAuthBackground,
   isEmailLinkCallbackInUrl,
   ScholarAuth
 } from "../../lib/firebase";
@@ -29,13 +30,6 @@ import {
   rewriteBriefLevel,
   syncAccountSession
 } from "../api";
-import {
-  clearAllUserBriefsFromFirestore,
-  deleteUserBriefFromFirestore,
-  ensureUserAccount,
-  loadUserBriefsFromFirestore,
-  saveUserBriefToFirestore
-} from "../firestoreService";
 import { getStrings } from "../i18n";
 import {
   clearAllHistory,
@@ -55,21 +49,54 @@ import {
   StudyPlan,
   TimeWindow
 } from "../types";
-import { AcademicBriefView } from "./AcademicBriefView";
-import { AdminDashboard } from "./AdminDashboard";
-import { AuthModal } from "./AuthModal";
-import { BriefFeedbackBar } from "./BriefFeedbackBar";
-import { CommunitySection, YouTubeCardsSkeleton } from "./CommunitySection";
-import { CompareView } from "./CompareView";
-import { FollowUpChat } from "./FollowUpChat";
-import { HistoryView } from "./HistoryView";
-import { LegalPage } from "./LegalPage";
-import { PremiumWaitlistPage } from "./PremiumWaitlistPage";
 import { SearchForm } from "./SearchForm";
-import { SettingsModal } from "./SettingsModal";
-import { StudyPlanPanel } from "./StudyPlanPanel";
+
+const AcademicBriefView = lazy(() =>
+  import("./AcademicBriefView").then((m) => ({ default: m.AcademicBriefView }))
+);
+const AdminDashboard = lazy(() =>
+  import("./AdminDashboard").then((m) => ({ default: m.AdminDashboard }))
+);
+const AuthModal = lazy(() =>
+  import("./AuthModal").then((m) => ({ default: m.AuthModal }))
+);
+const BriefFeedbackBar = lazy(() =>
+  import("./BriefFeedbackBar").then((m) => ({ default: m.BriefFeedbackBar }))
+);
+const CommunitySection = lazy(() =>
+  import("./CommunitySection").then((m) => ({ default: m.CommunitySection }))
+);
+const CompareView = lazy(() =>
+  import("./CompareView").then((m) => ({ default: m.CompareView }))
+);
+const FollowUpChat = lazy(() =>
+  import("./FollowUpChat").then((m) => ({ default: m.FollowUpChat }))
+);
+const HistoryView = lazy(() =>
+  import("./HistoryView").then((m) => ({ default: m.HistoryView }))
+);
+const LegalPage = lazy(() =>
+  import("./LegalPage").then((m) => ({ default: m.LegalPage }))
+);
+const PremiumWaitlistPage = lazy(() =>
+  import("./PremiumWaitlistPage").then((m) => ({ default: m.PremiumWaitlistPage }))
+);
+const SettingsModal = lazy(() =>
+  import("./SettingsModal").then((m) => ({ default: m.SettingsModal }))
+);
+const StudyPlanPanel = lazy(() =>
+  import("./StudyPlanPanel").then((m) => ({ default: m.StudyPlanPanel }))
+);
 
 type ActiveTab = "research" | "compare" | "history" | "premium" | "terms" | "privacy" | "admin";
+
+const DEFAULT_GUEST_QUOTA: QuotaStatus = {
+  isGuest: true,
+  dailyLimit: 2,
+  usedToday: 0,
+  remainingToday: 2,
+  resetAtUtc: ""
+};
 
 function tabFromPathname(pathname: string): ActiveTab {
   const clean = pathname.replace(/\/+$/, "") || "/";
@@ -95,6 +122,12 @@ function pathForTab(tab: ActiveTab): string {
   }
 }
 
+const LazySectionFallback: React.FC = () => (
+  <div className="research-card p-6 flex items-center justify-center gap-2 text-sm text-[var(--text-secondary)]">
+    <Loader2 className="w-4 h-4 animate-spin text-[var(--gold-dark)]" />
+  </div>
+);
+
 export const ResearchApp: React.FC = () => {
   const [uiLang, setUiLang] = useState<BriefLanguage>("ar");
   const [darkMode, setDarkMode] = useState<boolean>(false);
@@ -102,13 +135,13 @@ export const ResearchApp: React.FC = () => {
     typeof window !== "undefined" ? tabFromPathname(window.location.pathname) : "research"
   );
 
-  // Firebase Auth & Account state
-  const [user, setUser] = useState<User | null>(() => ScholarAuth.getUser());
+  // Immediate guest-first state; background auth updates UI silently when ready
+  const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [pendingEmailLinkPrompt, setPendingEmailLinkPrompt] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [quota, setQuota] = useState<QuotaStatus | null>(null);
+  const [quota, setQuota] = useState<QuotaStatus | null>(DEFAULT_GUEST_QUOTA);
 
   // Search form state
   const [topic, setTopic] = useState("");
@@ -139,6 +172,7 @@ export const ResearchApp: React.FC = () => {
 
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
   const resultsAnchorRef = useRef<HTMLDivElement | null>(null);
+  const startupLoggedRef = useRef(false);
 
   const t = getStrings(uiLang);
 
@@ -150,6 +184,13 @@ export const ResearchApp: React.FC = () => {
         window.history.pushState({}, "", targetPath);
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!startupLoggedRef.current) {
+      startupLoggedRef.current = true;
+      console.info("[7Salah Startup] 3/6 Main UI rendered immediately in guest mode.");
     }
   }, []);
 
@@ -170,21 +211,6 @@ export const ResearchApp: React.FC = () => {
     document.documentElement.classList.toggle("dark", darkMode);
   }, [darkMode]);
 
-  // Handle Firebase Email Link callback on mount
-  useEffect(() => {
-    if (!isEmailLinkCallbackInUrl()) return;
-    const savedEmail = getPendingEmailForLink();
-    if (savedEmail) {
-      void completeEmailLinkSignIn(savedEmail).catch(() => {
-        setPendingEmailLinkPrompt(true);
-        setAuthModalOpen(true);
-      });
-    } else {
-      setPendingEmailLinkPrompt(true);
-      setAuthModalOpen(true);
-    }
-  }, []);
-
   const refreshQuota = useCallback(
     async (signedInUser: User | null) => {
       try {
@@ -195,28 +221,43 @@ export const ResearchApp: React.FC = () => {
           const res = await fetchQuotaStatus(uiLang);
           setQuota(res.quota);
         }
-      } catch {
-        // fallback leave current quota unchanged
+        console.info("[7Salah Startup] 6/6 Quota sync complete.");
+      } catch (err) {
+        console.warn("[7Salah Startup] 6/6 Quota sync fell back to guest defaults:", err);
       }
     },
     [uiLang]
   );
 
-  // Subscribe to Firebase auth changes + sync Firestore profile & history
+  // Load Firebase Auth and quota completely in the background after initial guest render
   useEffect(() => {
+    let active = true;
+    const authSafetyTimer = window.setTimeout(() => {
+      if (!active) return;
+      setAuthReady((prev) => {
+        if (!prev) {
+          console.warn("[7Salah Startup] Auth check timed out after 8s; continuing in guest mode.");
+        }
+        return true;
+      });
+    }, 8000);
+
     const unsub = ScholarAuth.onChange(async (nextUser) => {
+      if (!active) return;
+      window.clearTimeout(authSafetyTimer);
       setUser(nextUser);
       setAuthReady(true);
 
       if (nextUser) {
         try {
-          await ensureUserAccount(nextUser, uiLang);
-          const cloudEntries = await loadUserBriefsFromFirestore(nextUser.uid);
-          if (cloudEntries.length > 0) {
+          const fsService = await import("../firestoreService");
+          await fsService.ensureUserAccount(nextUser, uiLang);
+          const cloudEntries = await fsService.loadUserBriefsFromFirestore(nextUser.uid);
+          if (active && cloudEntries.length > 0) {
             setHistory(cloudEntries);
           }
-        } catch {
-          // keep local history if offline or error
+        } catch (err) {
+          console.warn("[7Salah Startup] Background Firestore sync skipped:", err);
         }
       } else {
         setHistory(loadHistory());
@@ -224,15 +265,30 @@ export const ResearchApp: React.FC = () => {
       void refreshQuota(nextUser);
     });
 
-    // Ensure initial guest quota fetch runs promptly
-    const initTimer = window.setTimeout(() => {
-      setAuthReady(true);
-      void refreshQuota(ScholarAuth.getUser());
-    }, 350);
+    // Trigger non-blocking background initialization
+    initFirebaseAuthBackground();
+
+    if (isEmailLinkCallbackInUrl()) {
+      const savedEmail = getPendingEmailForLink();
+      if (savedEmail) {
+        void completeEmailLinkSignIn(savedEmail).catch(() => {
+          if (!active) return;
+          setPendingEmailLinkPrompt(true);
+          setAuthModalOpen(true);
+        });
+      } else {
+        setPendingEmailLinkPrompt(true);
+        setAuthModalOpen(true);
+      }
+    }
+
+    // Immediate non-blocking guest quota fetch
+    void refreshQuota(ScholarAuth.getUser());
 
     return () => {
+      active = false;
       unsub();
-      window.clearTimeout(initTimer);
+      window.clearTimeout(authSafetyTimer);
     };
   }, [refreshQuota, uiLang]);
 
@@ -263,7 +319,9 @@ export const ResearchApp: React.FC = () => {
     setHistory(updated);
 
     if (user?.uid) {
-      void saveUserBriefToFirestore(user.uid, entry).catch(() => {});
+      void import("../firestoreService")
+        .then((fsService) => fsService.saveUserBriefToFirestore(user.uid, entry))
+        .catch(() => {});
     }
   };
 
@@ -420,14 +478,18 @@ export const ResearchApp: React.FC = () => {
   const handleDeleteHistoryEntry = (briefId: string) => {
     setHistory(deleteHistoryEntry(briefId));
     if (user?.uid) {
-      void deleteUserBriefFromFirestore(user.uid, briefId).catch(() => {});
+      void import("../firestoreService")
+        .then((fsService) => fsService.deleteUserBriefFromFirestore(user.uid, briefId))
+        .catch(() => {});
     }
   };
 
   const handleClearAllHistory = () => {
     setHistory(clearAllHistory());
     if (user?.uid) {
-      void clearAllUserBriefsFromFirestore(user.uid).catch(() => {});
+      void import("../firestoreService")
+        .then((fsService) => fsService.clearAllUserBriefsFromFirestore(user.uid))
+        .catch(() => {});
     }
   };
 
@@ -594,7 +656,6 @@ export const ResearchApp: React.FC = () => {
                   </div>
                   <p className="text-xs text-[var(--text-secondary)]">{t.loadingCalmNote}</p>
                 </section>
-                {includeCommunity && <YouTubeCardsSkeleton uiLang={uiLang} />}
               </div>
             )}
 
@@ -638,97 +699,109 @@ export const ResearchApp: React.FC = () => {
 
             {/* Active Brief Output */}
             {currentBrief && !loadingBrief && (
-              <div
-                ref={resultsAnchorRef}
-                dir={currentBrief.language === "ar" ? "rtl" : "ltr"}
-                className="space-y-5"
-              >
-                <AcademicBriefView
-                  uiLang={uiLang}
-                  brief={currentBrief}
-                  user={user}
-                  activeLevel={activeLevel}
-                  levelCache={levelCache}
-                  switchingLevel={switchingLevel}
-                  onSwitchLevel={handleSwitchLevel}
-                  onKeywordSearch={(kw) => runSearch(kw)}
-                  onGenerateStudyPlan={handleGenerateStudyPlan}
-                  generatingStudyPlan={generatingStudyPlan}
-                  hasStudyPlan={Boolean(studyPlan)}
-                />
-
-                <BriefFeedbackBar
-                  uiLang={uiLang}
-                  briefId={currentBrief.id}
-                  topic={currentBrief.topic}
-                  briefLang={currentBrief.language}
-                  user={user}
-                />
-
-                {studyPlan && (
-                  <StudyPlanPanel
+              <Suspense fallback={<LazySectionFallback />}>
+                <div
+                  ref={resultsAnchorRef}
+                  dir={currentBrief.language === "ar" ? "rtl" : "ltr"}
+                  className="space-y-5"
+                >
+                  <AcademicBriefView
                     uiLang={uiLang}
-                    plan={studyPlan}
-                    sources={currentBrief.sources}
+                    brief={currentBrief}
+                    user={user}
+                    activeLevel={activeLevel}
+                    levelCache={levelCache}
+                    switchingLevel={switchingLevel}
+                    onSwitchLevel={handleSwitchLevel}
+                    onKeywordSearch={(kw) => runSearch(kw)}
+                    onGenerateStudyPlan={handleGenerateStudyPlan}
+                    generatingStudyPlan={generatingStudyPlan}
+                    hasStudyPlan={Boolean(studyPlan)}
                   />
-                )}
 
-                <CommunitySection uiLang={uiLang} community={currentBrief.community} />
+                  <BriefFeedbackBar
+                    uiLang={uiLang}
+                    briefId={currentBrief.id}
+                    topic={currentBrief.topic}
+                    briefLang={currentBrief.language}
+                    user={user}
+                  />
 
-                <FollowUpChat
-                  uiLang={uiLang}
-                  brief={currentBrief}
-                  messages={followUps}
-                  loading={askingFollowUp}
-                  onAsk={handleAskFollowUp}
-                  onTriggerNewSearch={(q) => runSearch(q)}
-                />
-              </div>
+                  {studyPlan && (
+                    <StudyPlanPanel
+                      uiLang={uiLang}
+                      plan={studyPlan}
+                      sources={currentBrief.sources}
+                    />
+                  )}
+
+                  <CommunitySection uiLang={uiLang} community={currentBrief.community} />
+
+                  <FollowUpChat
+                    uiLang={uiLang}
+                    brief={currentBrief}
+                    messages={followUps}
+                    loading={askingFollowUp}
+                    onAsk={handleAskFollowUp}
+                    onTriggerNewSearch={(q) => runSearch(q)}
+                  />
+                </div>
+              </Suspense>
             )}
           </>
         )}
 
         {activeTab === "compare" && (
-          <CompareView
-            uiLang={uiLang}
-            history={history}
-            onSaveToHistory={(brief) =>
-              syncEntryToHistory(brief, {}, [], null)
-            }
-            onQuotaUpdate={(q) => setQuota(q)}
-          />
+          <Suspense fallback={<LazySectionFallback />}>
+            <CompareView
+              uiLang={uiLang}
+              history={history}
+              onSaveToHistory={(brief) => syncEntryToHistory(brief, {}, [], null)}
+              onQuotaUpdate={(q) => setQuota(q)}
+            />
+          </Suspense>
         )}
 
         {activeTab === "history" && (
-          <HistoryView
-            uiLang={uiLang}
-            history={history}
-            onOpenEntry={handleOpenHistoryEntry}
-            onDeleteEntry={handleDeleteHistoryEntry}
-            onClearAll={handleClearAllHistory}
-          />
+          <Suspense fallback={<LazySectionFallback />}>
+            <HistoryView
+              uiLang={uiLang}
+              history={history}
+              onOpenEntry={handleOpenHistoryEntry}
+              onDeleteEntry={handleDeleteHistoryEntry}
+              onClearAll={handleClearAllHistory}
+            />
+          </Suspense>
         )}
 
-        {activeTab === "premium" && <PremiumWaitlistPage uiLang={uiLang} user={user} />}
+        {activeTab === "premium" && (
+          <Suspense fallback={<LazySectionFallback />}>
+            <PremiumWaitlistPage uiLang={uiLang} user={user} />
+          </Suspense>
+        )}
 
         {(activeTab === "terms" || activeTab === "privacy") && (
-          <LegalPage
-            uiLang={uiLang}
-            kind={activeTab}
-            onBack={() => navigateTab("research")}
-          />
+          <Suspense fallback={<LazySectionFallback />}>
+            <LegalPage
+              uiLang={uiLang}
+              kind={activeTab}
+              onBack={() => navigateTab("research")}
+            />
+          </Suspense>
         )}
 
         {activeTab === "admin" && (
-          <AdminDashboard
-            uiLang={uiLang}
-            user={user}
-            authReady={authReady}
-            onOpenAuth={() => {
-              setPendingEmailLinkPrompt(false);
-              setAuthModalOpen(true);
-            }}
-          />
+          <Suspense fallback={<LazySectionFallback />}>
+            <AdminDashboard
+              uiLang={uiLang}
+              user={user}
+              authReady={authReady}
+              onOpenAuth={() => {
+                setPendingEmailLinkPrompt(false);
+                setAuthModalOpen(true);
+              }}
+            />
+          </Suspense>
         )}
       </main>
 
@@ -764,32 +837,40 @@ export const ResearchApp: React.FC = () => {
         </div>
       </footer>
 
-      <AuthModal
-        open={authModalOpen}
-        uiLang={uiLang}
-        pendingEmailLinkCallback={pendingEmailLinkPrompt}
-        onClose={() => {
-          setAuthModalOpen(false);
-          setPendingEmailLinkPrompt(false);
-        }}
-        onSuccess={() => {
-          void refreshQuota(ScholarAuth.getUser());
-        }}
-      />
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <AuthModal
+            open={authModalOpen}
+            uiLang={uiLang}
+            pendingEmailLinkCallback={pendingEmailLinkPrompt}
+            onClose={() => {
+              setAuthModalOpen(false);
+              setPendingEmailLinkPrompt(false);
+            }}
+            onSuccess={() => {
+              void refreshQuota(ScholarAuth.getUser());
+            }}
+          />
+        </Suspense>
+      )}
 
-      <SettingsModal
-        open={settingsOpen}
-        uiLang={uiLang}
-        user={user}
-        quota={quota}
-        onClose={() => setSettingsOpen(false)}
-        onOpenPremium={() => navigateTab("premium")}
-        onAccountDeleted={() => {
-          setHistory([]);
-          setCurrentBrief(null);
-          void refreshQuota(null);
-        }}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            open={settingsOpen}
+            uiLang={uiLang}
+            user={user}
+            quota={quota}
+            onClose={() => setSettingsOpen(false)}
+            onOpenPremium={() => navigateTab("premium")}
+            onAccountDeleted={() => {
+              setHistory([]);
+              setCurrentBrief(null);
+              void refreshQuota(null);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

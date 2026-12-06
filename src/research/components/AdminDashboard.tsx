@@ -98,28 +98,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     void loadMetrics();
   }, [loadMetrics]);
 
-  if (!authReady) {
-    return (
-      <div className="research-card p-6 flex items-center justify-center gap-2 text-sm text-[var(--text-secondary)]">
-        <Loader2 className="w-4 h-4 animate-spin" />
-        <span>...</span>
-      </div>
-    );
-  }
-
   if (!user) {
     return (
       <section className="research-card max-w-lg mx-auto p-6 space-y-4 text-center">
         <Lock className="w-8 h-8 mx-auto text-[var(--gold-dark)]" />
         <h1 className="text-lg font-extrabold text-[var(--text-primary)]">{t.adminTitle}</h1>
         <p className="text-xs sm:text-sm text-[var(--text-secondary)]">{t.adminSignInRequired}</p>
-        <button
-          type="button"
-          onClick={onOpenAuth}
-          className="min-h-[44px] px-5 py-2.5 rounded-xl btn-gold-gradient text-sm font-bold"
-        >
-          {t.signInBtn}
-        </button>
+        {!authReady && (
+          <p className="text-[11px] text-[var(--text-secondary)] inline-flex items-center justify-center gap-1.5">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <span>{uiLang === "ar" ? "جاري التحقق من الجلسة في الخلفية..." : "Checking session in background..."}</span>
+          </p>
+        )}
+        <div>
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="min-h-[44px] px-5 py-2.5 rounded-xl btn-gold-gradient text-sm font-bold"
+          >
+            {t.signInBtn}
+          </button>
+        </div>
       </section>
     );
   }

@@ -16,6 +16,9 @@ import {
   StudyPlan
 } from "./types";
 
+const STARTUP_API_TIMEOUT_MS = 8000;
+const RESEARCH_API_TIMEOUT_MS = 45000;
+
 export class FriendlyResearchError extends Error {
   code?: string;
   status?: number;
@@ -42,7 +45,8 @@ async function requestJson<T>(
   url: string,
   method: "GET" | "POST" | "PATCH" | "DELETE",
   body: unknown,
-  lang: BriefLanguage
+  lang: BriefLanguage,
+  timeoutMs = STARTUP_API_TIMEOUT_MS
 ): Promise<T> {
   const t = getStrings(lang);
 
@@ -51,17 +55,33 @@ async function requestJson<T>(
   }
 
   const headers = await buildHeaders(method !== "GET" && method !== "DELETE");
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  if (controller) {
+    timer = setTimeout(() => controller.abort(), timeoutMs);
+  }
+
   let response: Response;
   try {
     response = await fetch(url, {
       method,
       headers,
+      signal: controller?.signal,
       ...(method !== "GET" && method !== "DELETE" && body !== undefined
         ? { body: JSON.stringify(body) }
         : {})
     });
-  } catch {
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw new FriendlyResearchError(
+        lang === "ar" ? "انتهت مهلة الاتصال بالخادم." : "Request timed out.",
+        408,
+        "TIMEOUT"
+      );
+    }
     throw new FriendlyResearchError(t.offlineError, 0, "NETWORK_ERROR");
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 
   let data: any = null;
@@ -88,7 +108,8 @@ export async function fetchResearchBrief(
     "/api/research/brief",
     "POST",
     payload,
-    uiLang
+    uiLang,
+    RESEARCH_API_TIMEOUT_MS
   );
   return {
     brief: validateBriefQuality(res.brief),
@@ -104,8 +125,13 @@ export async function rewriteBriefLevel(
   return requestJson<LevelVariant>(
     "/api/research/rewrite-level",
     "POST",
-    { brief, targetLevel },
-    uiLang
+    {
+      brief,
+      targetLevel,
+      uiLang
+    },
+    uiLang,
+    RESEARCH_API_TIMEOUT_MS
   );
 }
 
@@ -120,15 +146,17 @@ export async function askFollowUpQuestion(
   suggestedNewSearchQuery: string;
   citedSourceIds: string[];
 }> {
-  const compactHistory = history.slice(-6).map((m) => ({
-    role: m.role,
-    text: m.text
-  }));
   return requestJson(
     "/api/research/followup",
     "POST",
-    { brief, question, history: compactHistory },
-    uiLang
+    {
+      brief,
+      question,
+      history: history.map((m) => ({ role: m.role, text: m.text })),
+      uiLang
+    },
+    uiLang,
+    RESEARCH_API_TIMEOUT_MS
   );
 }
 
@@ -136,36 +164,36 @@ export async function generateStudyPlan(
   brief: ResearchBrief,
   uiLang: BriefLanguage
 ): Promise<StudyPlan> {
-  const res = await requestJson<{ plan: StudyPlan }>(
+  return requestJson<StudyPlan>(
     "/api/research/study-plan",
     "POST",
-    { brief },
-    uiLang
+    { brief, uiLang },
+    uiLang,
+    RESEARCH_API_TIMEOUT_MS
   );
-  return res.plan;
 }
 
 export async function fetchQuotaStatus(
   uiLang: BriefLanguage
 ): Promise<{ quota: QuotaStatus; isAdmin: boolean }> {
-  return requestJson("/api/account/quota", "GET", undefined, uiLang);
+  return requestJson("/api/account/quota", "GET", undefined, uiLang, STARTUP_API_TIMEOUT_MS);
 }
 
 export async function syncAccountSession(
   uiLang: BriefLanguage
 ): Promise<{ ok: boolean; quota: QuotaStatus; isAdmin: boolean }> {
-  return requestJson("/api/account/sync", "POST", {}, uiLang);
+  return requestJson("/api/account/sync", "POST", {}, uiLang, STARTUP_API_TIMEOUT_MS);
 }
 
 export async function checkEmailBeforeLink(
   email: string,
   uiLang: BriefLanguage
 ): Promise<{ allowed: boolean }> {
-  return requestJson("/api/auth/check-email", "POST", { email, lang: uiLang }, uiLang);
+  return requestJson("/api/auth/check-email", "POST", { email, lang: uiLang }, uiLang, STARTUP_API_TIMEOUT_MS);
 }
 
 export async function deleteServerAccountData(uiLang: BriefLanguage): Promise<void> {
-  await requestJson("/api/account/me", "DELETE", undefined, uiLang);
+  await requestJson("/api/account/me", "DELETE", undefined, uiLang, STARTUP_API_TIMEOUT_MS);
 }
 
 export async function fetchWaitlistStatusApi(
@@ -173,7 +201,7 @@ export async function fetchWaitlistStatusApi(
   email?: string
 ): Promise<{ joined: boolean; priceChoice?: PriceChoice; createdAt?: string }> {
   const qs = email ? `?email=${encodeURIComponent(email)}` : "";
-  return requestJson(`/api/waitlist/status${qs}`, "GET", undefined, uiLang);
+  return requestJson(`/api/waitlist/status${qs}`, "GET", undefined, uiLang, STARTUP_API_TIMEOUT_MS);
 }
 
 export async function joinWaitlistApi(
@@ -184,7 +212,7 @@ export async function joinWaitlistApi(
   alreadyJoined: boolean;
   entry: { priceChoice: PriceChoice; createdAt: string };
 }> {
-  return requestJson("/api/waitlist", "POST", { email, lang: uiLang }, uiLang);
+  return requestJson("/api/waitlist", "POST", { email, lang: uiLang }, uiLang, STARTUP_API_TIMEOUT_MS);
 }
 
 export async function updateWaitlistPriceApi(
@@ -192,14 +220,14 @@ export async function updateWaitlistPriceApi(
   uiLang: BriefLanguage,
   email?: string
 ): Promise<{ ok: boolean; priceChoice: PriceChoice }> {
-  return requestJson("/api/waitlist/price", "PATCH", { priceChoice, email }, uiLang);
+  return requestJson("/api/waitlist/price", "PATCH", { priceChoice, email }, uiLang, STARTUP_API_TIMEOUT_MS);
 }
 
 export async function submitBriefFeedbackApi(
   payload: { topic: string; language: BriefLanguage; rating: FeedbackRating; comment: string },
   uiLang: BriefLanguage
 ): Promise<{ ok: boolean; id: string }> {
-  return requestJson("/api/feedback", "POST", payload, uiLang);
+  return requestJson("/api/feedback", "POST", payload, uiLang, STARTUP_API_TIMEOUT_MS);
 }
 
 export async function submitLinkReportApi(
@@ -213,7 +241,7 @@ export async function submitLinkReportApi(
   },
   uiLang: BriefLanguage
 ): Promise<{ ok: boolean; id: string }> {
-  return requestJson("/api/report-link", "POST", payload, uiLang);
+  return requestJson("/api/report-link", "POST", payload, uiLang, STARTUP_API_TIMEOUT_MS);
 }
 
 export async function fetchAdminMetricsApi(
@@ -224,7 +252,8 @@ export async function fetchAdminMetricsApi(
     `/api/admin/metrics?days=${days}`,
     "GET",
     undefined,
-    uiLang
+    uiLang,
+    STARTUP_API_TIMEOUT_MS
   );
   return res.metrics;
 }

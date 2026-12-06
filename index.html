@@ -23,6 +23,7 @@
 <div id="root"><div id="boot-splash" style="min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;"><div style="font-size:15px;font-weight:700;color:#050A2E;">7Salah · جاري التحميل...</div></div></div>
 <script>
 (function () {
+  console.info("[7Salah Startup] 1/6 HTML parsed, loading entry module...");
   var bootErrors = [];
   function showBootError(msg) {
     var root = document.getElementById("root");
@@ -63,14 +64,22 @@
   }
 
   window.addEventListener("error", function (e) {
-    var msg = (e && (e.message || (e.error && e.error.message))) || "Script load error";
+    var target = e && e.target;
+    var resourceUrl = target && (target.src || target.href);
+    if (resourceUrl && /fonts\.googleapis\.com/i.test(resourceUrl)) return;
+    var msg = resourceUrl
+      ? "Failed to load asset: " + resourceUrl
+      : ((e && (e.message || (e.error && e.error.message))) || "Script load error");
+    console.error("[7Salah Startup] Error captured:", msg);
     bootErrors.push(msg);
     showBootError(msg);
-  });
+  }, true);
+
   window.addEventListener("unhandledrejection", function (e) {
     var r = e && e.reason;
     var msg = (r && r.message) ? r.message : String(r || "");
     if (msg) {
+      console.error("[7Salah Startup] Unhandled rejection:", msg);
       bootErrors.push(msg);
       showBootError(msg);
     }
@@ -85,9 +94,10 @@
   window.setTimeout(function () {
     var root = document.getElementById("root");
     if (root && root.firstElementChild && root.firstElementChild.id === "boot-splash") {
+      console.error("[7Salah Startup] Watchdog triggered after 15s; errors:", bootErrors);
       showBootError(bootErrors[0] || "استغرق التحميل وقتاً أطول من المعتاد. · Loading timed out.");
     }
-  }, 7000);
+  }, 15000);
 })();
 </script>
 <script type="module" src="/src/main.tsx"></script>

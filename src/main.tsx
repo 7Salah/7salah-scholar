@@ -38,6 +38,7 @@ function renderBootFallback(message: string) {
 }
 
 try {
+  console.info("[7Salah Startup] 2/6 Entry module executing, mounting React root in guest mode...");
   const rootEl = document.getElementById("root");
   if (!rootEl) {
     throw new Error("Root mount element #root was not found.");

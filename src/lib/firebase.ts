@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   deleteUser,
   getAuth,
@@ -9,19 +9,15 @@ import {
   signInWithEmailLink,
   signInWithPopup,
   signOut,
+  type Auth,
   type User
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import type { Firestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
 import { isDisposableEmail, isValidEmailFormat, normalizeEmail } from './disposable-emails';
 
-const app = initializeApp(firebaseConfig);
-const databaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
-export const db = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
-export const auth = getAuth(app);
-export const googleAuthProvider = new GoogleAuthProvider();
-
 const PENDING_EMAIL_KEY = '7salah_pending_email_signin';
+const STARTUP_TIMEOUT_MS = 8000;
 
 export enum OperationType {
   CREATE = 'create',
@@ -49,21 +45,73 @@ export interface FirestoreErrorInfo {
   };
 }
 
+let appInstance: FirebaseApp | null = null;
+let authInstance: Auth | null = null;
+let googleProviderInstance: GoogleAuthProvider | null = null;
+let dbInstance: Firestore | null = null;
+let dbPromise: Promise<Firestore> | null = null;
+let authListenerInitialized = false;
+let firestoreConnectionTested = false;
+
+let inMemoryIdToken: string | null = null;
+let currentUser: User | null = null;
+const listeners = new Set<(user: User | null) => void>();
+
+export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return new Promise<T>((resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${ms}ms`));
+    }, ms);
+    promise.then(
+      (val) => {
+        if (timer) clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        if (timer) clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function ensureApp(): FirebaseApp {
+  if (!appInstance) {
+    appInstance = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+  }
+  return appInstance;
+}
+
+function ensureAuth(): Auth {
+  if (!authInstance) {
+    const app = ensureApp();
+    authInstance = getAuth(app);
+    googleProviderInstance = new GoogleAuthProvider();
+  }
+  return authInstance;
+}
+
+export function getCurrentFirebaseUser(): User | null {
+  return authInstance?.currentUser || currentUser;
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
 ): never {
+  const activeUser = getCurrentFirebaseUser();
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: activeUser?.uid,
+      email: activeUser?.email,
+      emailVerified: activeUser?.emailVerified,
+      isAnonymous: activeUser?.isAnonymous,
+      tenantId: activeUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        activeUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email
         })) || []
@@ -75,44 +123,106 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection() {
-  if (typeof window === 'undefined') return;
+export async function getDb(): Promise<Firestore> {
+  if (dbInstance) return dbInstance;
+  if (!dbPromise) {
+    dbPromise = (async () => {
+      const { doc, getDocFromServer, getFirestore } = await import('firebase/firestore');
+      const app = ensureApp();
+      const databaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
+      const firestore = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+      dbInstance = firestore;
+
+      if (!firestoreConnectionTested && typeof window !== 'undefined') {
+        firestoreConnectionTested = true;
+        void withTimeout(
+          getDocFromServer(doc(firestore, 'test', 'connection')),
+          STARTUP_TIMEOUT_MS,
+          'Firestore testConnection'
+        ).catch((error) => {
+          if (error instanceof Error && error.message.includes('the client is offline')) {
+            console.error('Please check your Firebase configuration.');
+          }
+        });
+      }
+      return firestore;
+    })();
+  }
+  return dbPromise;
+}
+
+function attachAuthListener(): void {
+  if (authListenerInitialized || typeof window === 'undefined') return;
+  authListenerInitialized = true;
+
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
+    console.info('[7Salah Startup] 4/6 Initializing Firebase Auth in background...');
+    const auth = ensureAuth();
+    let firstEventLogged = false;
+
+    onAuthStateChanged(
+      auth,
+      async (user) => {
+        currentUser = user;
+        if (user) {
+          try {
+            inMemoryIdToken = await withTimeout(
+              user.getIdToken(),
+              STARTUP_TIMEOUT_MS,
+              'Firebase getIdToken'
+            );
+          } catch {
+            inMemoryIdToken = null;
+          }
+        } else {
+          inMemoryIdToken = null;
+        }
+        if (!firstEventLogged) {
+          firstEventLogged = true;
+          console.info(
+            `[7Salah Startup] 5/6 Auth state resolved in background: ${user ? 'signed-in' : 'guest'}`
+          );
+        }
+        listeners.forEach((cb) => {
+          try {
+            cb(user);
+          } catch {}
+        });
+      },
+      (err) => {
+        console.warn('[7Salah Startup] Firebase auth listener error, staying in guest mode:', err);
+        listeners.forEach((cb) => {
+          try {
+            cb(null);
+          } catch {}
+        });
+      }
+    );
+  } catch (err) {
+    console.warn('[7Salah Startup] Firebase Auth init failed, staying in guest mode:', err);
+    listeners.forEach((cb) => {
+      try {
+        cb(null);
+      } catch {}
+    });
   }
 }
-void testConnection();
 
-let inMemoryIdToken: string | null = null;
-let currentUser: User | null = null;
-const listeners = new Set<(user: User | null) => void>();
-
-onAuthStateChanged(auth, async (user) => {
-  currentUser = user;
-  if (user) {
-    try {
-      inMemoryIdToken = await user.getIdToken();
-    } catch {
-      inMemoryIdToken = null;
-    }
-  } else {
-    inMemoryIdToken = null;
-  }
-  listeners.forEach((cb) => {
-    try {
-      cb(user);
-    } catch {}
-  });
-});
+export function initFirebaseAuthBackground(): void {
+  attachAuthListener();
+}
 
 export async function signInWithGoogle(): Promise<User | null> {
-  const result = await signInWithPopup(auth, googleAuthProvider);
+  attachAuthListener();
+  const auth = ensureAuth();
+  const provider = googleProviderInstance || new GoogleAuthProvider();
+  const result = await signInWithPopup(auth, provider);
   currentUser = result.user;
-  inMemoryIdToken = await result.user.getIdToken();
+  inMemoryIdToken = await withTimeout(
+    result.user.getIdToken(),
+    STARTUP_TIMEOUT_MS,
+    'Firebase getIdToken'
+  );
   return result.user;
 }
 
@@ -125,15 +235,21 @@ export async function sendEmailSignInLink(rawEmail: string): Promise<void> {
     throw new Error('DISPOSABLE_EMAIL');
   }
 
+  attachAuthListener();
+  const auth = ensureAuth();
   const redirectUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}${window.location.pathname}`
       : 'https://localhost:3000/';
 
-  await sendSignInLinkToEmail(auth, email, {
-    url: redirectUrl,
-    handleCodeInApp: true
-  });
+  await withTimeout(
+    sendSignInLinkToEmail(auth, email, {
+      url: redirectUrl,
+      handleCodeInApp: true
+    }),
+    STARTUP_TIMEOUT_MS,
+    'sendSignInLinkToEmail'
+  );
 
   if (typeof window !== 'undefined') {
     try {
@@ -145,7 +261,12 @@ export async function sendEmailSignInLink(rawEmail: string): Promise<void> {
 export function isEmailLinkCallbackInUrl(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    return isSignInWithEmailLink(auth, window.location.href);
+    const href = window.location.href;
+    if (!href.includes('oobCode=') && !href.includes('mode=signIn')) {
+      return false;
+    }
+    const auth = ensureAuth();
+    return isSignInWithEmailLink(auth, href);
   } catch {
     return false;
   }
@@ -168,9 +289,19 @@ export async function completeEmailLinkSignIn(rawEmail: string): Promise<User> {
   if (isDisposableEmail(email)) {
     throw new Error('DISPOSABLE_EMAIL');
   }
-  const result = await signInWithEmailLink(auth, email, window.location.href);
+  attachAuthListener();
+  const auth = ensureAuth();
+  const result = await withTimeout(
+    signInWithEmailLink(auth, email, window.location.href),
+    STARTUP_TIMEOUT_MS,
+    'signInWithEmailLink'
+  );
   currentUser = result.user;
-  inMemoryIdToken = await result.user.getIdToken();
+  inMemoryIdToken = await withTimeout(
+    result.user.getIdToken(),
+    STARTUP_TIMEOUT_MS,
+    'Firebase getIdToken'
+  );
   try {
     window.localStorage.removeItem(PENDING_EMAIL_KEY);
     const cleanUrl = `${window.location.origin}${window.location.pathname}`;
@@ -180,7 +311,7 @@ export async function completeEmailLinkSignIn(rawEmail: string): Promise<User> {
 }
 
 export async function deleteCurrentAuthUser(): Promise<void> {
-  const user = auth.currentUser || currentUser;
+  const user = getCurrentFirebaseUser();
   if (!user) return;
   await deleteUser(user);
   inMemoryIdToken = null;
@@ -190,17 +321,22 @@ export async function deleteCurrentAuthUser(): Promise<void> {
 export async function signOutScholar(): Promise<void> {
   inMemoryIdToken = null;
   currentUser = null;
-  await signOut(auth);
+  if (!authInstance) return;
+  await signOut(authInstance);
 }
 
 export async function getFreshIdToken(forceRefresh = false): Promise<string | null> {
-  const user = auth.currentUser || currentUser;
+  const user = getCurrentFirebaseUser();
   if (!user) {
     inMemoryIdToken = null;
     return null;
   }
   try {
-    inMemoryIdToken = await user.getIdToken(forceRefresh);
+    inMemoryIdToken = await withTimeout(
+      user.getIdToken(forceRefresh),
+      STARTUP_TIMEOUT_MS,
+      'getFreshIdToken'
+    );
     return inMemoryIdToken;
   } catch {
     return inMemoryIdToken;
@@ -208,7 +344,8 @@ export async function getFreshIdToken(forceRefresh = false): Promise<string | nu
 }
 
 export const ScholarAuth = {
-  getUser: () => auth.currentUser || currentUser,
+  initBackground: initFirebaseAuthBackground,
+  getUser: getCurrentFirebaseUser,
   getToken: () => inMemoryIdToken,
   getFreshIdToken,
   signInWithGoogle,

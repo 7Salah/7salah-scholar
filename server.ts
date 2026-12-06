@@ -2,6 +2,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { WebSocketServer, WebSocket } from "ws";
@@ -1508,9 +1509,66 @@ async function startServer() {
     app.use(viteDevServer.middlewares);
   } else {
     const distDir = path.join(__dirname, "dist");
+    const distAssetsDir = path.resolve(distDir, "assets");
     const distIndex = path.join(distDir, "index.html");
-    app.use(express.static(distDir, { index: "index.html" }));
-    app.use(express.static(path.join(__dirname, "public")));
+    const gzipCache = new Map<string, Buffer>();
+
+    app.get("/assets/{*assetPath}", (req, res, next) => {
+      const rel = String(req.path || "").replace(/^\/assets\//, "");
+      if (!rel || rel.includes("..")) return next();
+      const target = path.resolve(distAssetsDir, rel);
+      if (!target.startsWith(distAssetsDir + path.sep)) return next();
+      const ext = path.extname(target).toLowerCase();
+      if (ext !== ".js" && ext !== ".css" && ext !== ".svg" && ext !== ".json") {
+        return next();
+      }
+      const acceptEnc = String(req.headers["accept-encoding"] || "");
+      if (!acceptEnc.includes("gzip") || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
+        return next();
+      }
+      try {
+        let gz = gzipCache.get(target);
+        if (!gz) {
+          gz = zlib.gzipSync(fs.readFileSync(target), { level: 6 });
+          gzipCache.set(target, gz);
+        }
+        const mime =
+          ext === ".js"
+            ? "application/javascript; charset=utf-8"
+            : ext === ".css"
+              ? "text/css; charset=utf-8"
+              : ext === ".svg"
+                ? "image/svg+xml; charset=utf-8"
+                : "application/json; charset=utf-8";
+        res.setHeader("Content-Type", mime);
+        res.setHeader("Content-Encoding", "gzip");
+        res.setHeader("Vary", "Accept-Encoding");
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        res.status(200).send(gz);
+      } catch {
+        next();
+      }
+    });
+
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          }
+        }
+      })
+    );
+    app.use(
+      express.static(path.join(__dirname, "public"), {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith(`${path.sep}sw.js`)) {
+            res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+          }
+        }
+      })
+    );
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
       if (isViteOrAssetPath(req.path)) return next();
@@ -1519,6 +1577,7 @@ async function startServer() {
         res.status(500).send("Production build missing. Please run npm run build.");
         return;
       }
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
       res.sendFile(distIndex);
     });
   }

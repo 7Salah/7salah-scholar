@@ -14,7 +14,7 @@ import {
   writeBatch
 } from "firebase/firestore";
 import type { User } from "firebase/auth";
-import { db, handleFirestoreError, OperationType } from "../lib/firebase";
+import { getDb, handleFirestoreError, OperationType, withTimeout } from "../lib/firebase";
 import {
   BriefLanguage,
   FeedbackRating,
@@ -23,6 +23,8 @@ import {
   PriceChoice,
   ResearchBrief
 } from "./types";
+
+const FIRESTORE_TIMEOUT_MS = 8000;
 
 function stripUndefined<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -48,28 +50,37 @@ function sanitizeId(raw: string, fallbackPrefix = "doc"): string {
 export async function ensureUserAccount(user: User, uiLang: BriefLanguage): Promise<void> {
   if (!user.uid || !user.email) return;
   const userPath = `users/${user.uid}`;
-  const ref = doc(db, "users", user.uid);
   try {
-    const snap = await getDoc(ref);
+    const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
+    const ref = doc(db, "users", user.uid);
+    const snap = await withTimeout(getDoc(ref), FIRESTORE_TIMEOUT_MS, "Firestore ensureUserAccount");
     const email = user.email.trim().slice(0, 254);
     const displayName = (user.displayName || "").trim().slice(0, 120);
     if (!snap.exists()) {
-      await setDoc(ref, {
-        uid: user.uid,
-        email,
-        ...(displayName ? { displayName } : {}),
-        uiLang,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
+      await withTimeout(
+        setDoc(ref, {
+          uid: user.uid,
+          email,
+          ...(displayName ? { displayName } : {}),
+          uiLang,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        }),
+        FIRESTORE_TIMEOUT_MS,
+        "Firestore createUser"
+      );
     } else {
       const existing = snap.data();
       if (existing.uiLang !== uiLang || (displayName && existing.displayName !== displayName)) {
-        await updateDoc(ref, {
-          ...(displayName ? { displayName } : {}),
-          uiLang,
-          updatedAt: serverTimestamp()
-        });
+        await withTimeout(
+          updateDoc(ref, {
+            ...(displayName ? { displayName } : {}),
+            uiLang,
+            updatedAt: serverTimestamp()
+          }),
+          FIRESTORE_TIMEOUT_MS,
+          "Firestore updateUser"
+        );
       }
     }
   } catch (error) {
@@ -80,13 +91,14 @@ export async function ensureUserAccount(user: User, uiLang: BriefLanguage): Prom
 export async function loadUserBriefsFromFirestore(uid: string): Promise<HistoryEntry[]> {
   const path = `users/${uid}/briefs`;
   try {
+    const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
     const q = query(
       collection(db, "users", uid, "briefs"),
       where("userId", "==", uid),
       orderBy("updatedAt", "desc"),
       limit(30)
     );
-    const snap = await getDocs(q);
+    const snap = await withTimeout(getDocs(q), FIRESTORE_TIMEOUT_MS, "Firestore loadUserBriefs");
     const items: HistoryEntry[] = [];
     snap.forEach((docSnap) => {
       const d = docSnap.data();
@@ -108,10 +120,11 @@ export async function loadUserBriefsFromFirestore(uid: string): Promise<HistoryE
 export async function saveUserBriefToFirestore(uid: string, entry: HistoryEntry): Promise<void> {
   const briefId = sanitizeId(entry.brief.id, "brief");
   const docPath = `users/${uid}/briefs/${briefId}`;
-  const ref = doc(db, "users", uid, "briefs", briefId);
 
   try {
-    const snap = await getDoc(ref);
+    const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
+    const ref = doc(db, "users", uid, "briefs", briefId);
+    const snap = await withTimeout(getDoc(ref), FIRESTORE_TIMEOUT_MS, "Firestore getBrief");
     const cleanBrief = stripUndefined(entry.brief);
     const cleanLevelCache = stripUndefined(entry.levelCache || {});
     const cleanFollowUps = stripUndefined((entry.followUps || []).slice(-50));
@@ -135,7 +148,7 @@ export async function saveUserBriefToFirestore(uid: string, entry: HistoryEntry)
       if (cleanStudyPlan) {
         payload.studyPlan = cleanStudyPlan;
       }
-      await setDoc(ref, payload);
+      await withTimeout(setDoc(ref, payload), FIRESTORE_TIMEOUT_MS, "Firestore saveBrief");
     } else {
       const updatePayload: Record<string, unknown> = {
         brief: cleanBrief,
@@ -147,7 +160,7 @@ export async function saveUserBriefToFirestore(uid: string, entry: HistoryEntry)
       if (cleanStudyPlan) {
         updatePayload.studyPlan = cleanStudyPlan;
       }
-      await updateDoc(ref, updatePayload);
+      await withTimeout(updateDoc(ref, updatePayload), FIRESTORE_TIMEOUT_MS, "Firestore updateBrief");
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, docPath);
@@ -158,7 +171,8 @@ export async function deleteUserBriefFromFirestore(uid: string, briefId: string)
   const safeId = sanitizeId(briefId, "brief");
   const path = `users/${uid}/briefs/${safeId}`;
   try {
-    await deleteDoc(doc(db, "users", uid, "briefs", safeId));
+    const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
+    await withTimeout(deleteDoc(doc(db, "users", uid, "briefs", safeId)), FIRESTORE_TIMEOUT_MS, "Firestore deleteBrief");
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -167,13 +181,16 @@ export async function deleteUserBriefFromFirestore(uid: string, briefId: string)
 export async function clearAllUserBriefsFromFirestore(uid: string): Promise<void> {
   const path = `users/${uid}/briefs`;
   try {
-    const snap = await getDocs(
-      query(collection(db, "users", uid, "briefs"), where("userId", "==", uid), limit(100))
+    const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
+    const snap = await withTimeout(
+      getDocs(query(collection(db, "users", uid, "briefs"), where("userId", "==", uid), limit(100))),
+      FIRESTORE_TIMEOUT_MS,
+      "Firestore listBriefsForClear"
     );
     if (snap.empty) return;
     const batch = writeBatch(db);
     snap.docs.forEach((d) => batch.delete(d.ref));
-    await batch.commit();
+    await withTimeout(batch.commit(), FIRESTORE_TIMEOUT_MS, "Firestore clearBriefs");
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -184,7 +201,8 @@ export async function getWaitlistEntryFromFirestore(
 ): Promise<{ joined: boolean; priceChoice?: PriceChoice } | null> {
   const path = `waitlist/${uid}`;
   try {
-    const snap = await getDoc(doc(db, "waitlist", uid));
+    const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
+    const snap = await withTimeout(getDoc(doc(db, "waitlist", uid)), FIRESTORE_TIMEOUT_MS, "Firestore getWaitlist");
     if (!snap.exists()) return { joined: false };
     const data = snap.data();
     return {
@@ -202,18 +220,23 @@ export async function saveWaitlistEntryToFirestore(
   language: BriefLanguage
 ): Promise<void> {
   const path = `waitlist/${uid}`;
-  const ref = doc(db, "waitlist", uid);
   try {
-    const existing = await getDoc(ref);
+    const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
+    const ref = doc(db, "waitlist", uid);
+    const existing = await withTimeout(getDoc(ref), FIRESTORE_TIMEOUT_MS, "Firestore checkWaitlist");
     if (existing.exists()) return;
-    await setDoc(ref, {
-      userId: uid,
-      email: email.trim().toLowerCase().slice(0, 254),
-      language,
-      priceChoice: "unanswered",
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
+    await withTimeout(
+      setDoc(ref, {
+        userId: uid,
+        email: email.trim().toLowerCase().slice(0, 254),
+        language,
+        priceChoice: "unanswered",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      }),
+      FIRESTORE_TIMEOUT_MS,
+      "Firestore saveWaitlist"
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -225,13 +248,18 @@ export async function updateWaitlistPriceInFirestore(
   priceChoice: PriceChoice
 ): Promise<void> {
   const path = `waitlist/${uid}`;
-  const ref = doc(db, "waitlist", uid);
   try {
-    await updateDoc(ref, {
-      priceChoice,
-      language,
-      updatedAt: serverTimestamp()
-    });
+    const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
+    const ref = doc(db, "waitlist", uid);
+    await withTimeout(
+      updateDoc(ref, {
+        priceChoice,
+        language,
+        updatedAt: serverTimestamp()
+      }),
+      FIRESTORE_TIMEOUT_MS,
+      "Firestore updateWaitlistPrice"
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -244,16 +272,21 @@ export async function saveFeedbackToFirestore(
   const feedbackId = `fb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const path = `users/${uid}/feedback/${feedbackId}`;
   try {
+    const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
     const comment = payload.comment.trim().slice(0, 280);
-    await setDoc(doc(db, "users", uid, "feedback", feedbackId), {
-      id: feedbackId,
-      userId: uid,
-      topic: payload.topic.trim().slice(0, 400),
-      language: payload.language,
-      rating: payload.rating,
-      ...(comment ? { comment } : {}),
-      createdAt: serverTimestamp()
-    });
+    await withTimeout(
+      setDoc(doc(db, "users", uid, "feedback", feedbackId), {
+        id: feedbackId,
+        userId: uid,
+        topic: payload.topic.trim().slice(0, 400),
+        language: payload.language,
+        rating: payload.rating,
+        ...(comment ? { comment } : {}),
+        createdAt: serverTimestamp()
+      }),
+      FIRESTORE_TIMEOUT_MS,
+      "Firestore saveFeedback"
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -273,35 +306,43 @@ export async function saveLinkReportToFirestore(
   const reportId = `rpt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const path = `users/${uid}/linkReports/${reportId}`;
   try {
+    const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
     const note = payload.note.trim().slice(0, 280);
     const sourceTitle = payload.sourceTitle.trim().slice(0, 300);
-    await setDoc(doc(db, "users", uid, "linkReports", reportId), {
-      id: reportId,
-      userId: uid,
-      topic: payload.topic.trim().slice(0, 400),
-      ...(sourceTitle ? { sourceTitle } : {}),
-      sourceUrl: payload.sourceUrl.trim().slice(0, 1000),
-      reason: payload.reason,
-      ...(note ? { note } : {}),
-      language: payload.language,
-      createdAt: serverTimestamp()
-    });
+    await withTimeout(
+      setDoc(doc(db, "users", uid, "linkReports", reportId), {
+        id: reportId,
+        userId: uid,
+        topic: payload.topic.trim().slice(0, 400),
+        ...(sourceTitle ? { sourceTitle } : {}),
+        sourceUrl: payload.sourceUrl.trim().slice(0, 1000),
+        reason: payload.reason,
+        ...(note ? { note } : {}),
+        language: payload.language,
+        createdAt: serverTimestamp()
+      }),
+      FIRESTORE_TIMEOUT_MS,
+      "Firestore saveLinkReport"
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
 
 export async function deleteAllUserFirestoreData(uid: string): Promise<void> {
+  const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
   for (const sub of ["briefs", "feedback", "linkReports"] as const) {
     const subPath = `users/${uid}/${sub}`;
     try {
-      const snap = await getDocs(
-        query(collection(db, "users", uid, sub), where("userId", "==", uid), limit(200))
+      const snap = await withTimeout(
+        getDocs(query(collection(db, "users", uid, sub), where("userId", "==", uid), limit(200))),
+        FIRESTORE_TIMEOUT_MS,
+        `Firestore list ${sub}`
       );
       if (!snap.empty) {
         const batch = writeBatch(db);
         snap.docs.forEach((d) => batch.delete(d.ref));
-        await batch.commit();
+        await withTimeout(batch.commit(), FIRESTORE_TIMEOUT_MS, `Firestore delete ${sub}`);
       }
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, subPath);
@@ -309,16 +350,16 @@ export async function deleteAllUserFirestoreData(uid: string): Promise<void> {
   }
 
   try {
-    const waitSnap = await getDoc(doc(db, "waitlist", uid));
+    const waitSnap = await withTimeout(getDoc(doc(db, "waitlist", uid)), FIRESTORE_TIMEOUT_MS, "Firestore checkWaitlistDelete");
     if (waitSnap.exists()) {
-      await deleteDoc(doc(db, "waitlist", uid));
+      await withTimeout(deleteDoc(doc(db, "waitlist", uid)), FIRESTORE_TIMEOUT_MS, "Firestore deleteWaitlist");
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `waitlist/${uid}`);
   }
 
   try {
-    await deleteDoc(doc(db, "users", uid));
+    await withTimeout(deleteDoc(doc(db, "users", uid)), FIRESTORE_TIMEOUT_MS, "Firestore deleteUser");
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
   }
