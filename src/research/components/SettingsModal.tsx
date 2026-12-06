@@ -36,8 +36,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!open || !user) return null;
 
   const handleSignOut = async () => {
-    await signOutScholar();
-    onClose();
+    try {
+      await signOutScholar();
+    } catch {
+      // ignore sign-out transport errors
+    } finally {
+      onClose();
+    }
   };
 
   const handleDeleteAccount = async () => {

@@ -12,6 +12,7 @@ export interface UIStrings {
   brandName: string;
   brandTagline: string;
   navResearch: string;
+  navSearch: string;
   navCompare: string;
   navHistory: string;
   navPremium: string;
@@ -230,6 +231,7 @@ const AR: UIStrings = {
   brandName: "7Salah",
   brandTagline: "مساعد البحث العلمي",
   navResearch: "بحث",
+  navSearch: "بحث",
   navCompare: "مقارنة",
   navHistory: "السجل",
   navPremium: "Premium",
@@ -459,6 +461,7 @@ const EN: UIStrings = {
   brandName: "7Salah",
   brandTagline: "AI Research Assistant",
   navResearch: "Research",
+  navSearch: "Search",
   navCompare: "Compare",
   navHistory: "History",
   navPremium: "Premium",

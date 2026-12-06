@@ -494,8 +494,8 @@ export const ResearchApp: React.FC = () => {
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
-      {/* Top App Bar — 3 clean zones */}
+    <div className="min-h-dvh flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)] pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0">
+      {/* Top App Bar — minimal on mobile (<768px), 3 zones on wide screens */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Zone 1: Brand */}
@@ -512,10 +512,10 @@ export const ResearchApp: React.FC = () => {
             </span>
           </button>
 
-          {/* Zone 2: Primary Nav Links */}
+          {/* Zone 2: Primary Nav Links (wide screens >= 768px) */}
           <nav
             aria-label="Primary navigation"
-            className="flex items-center gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--border-card)] overflow-x-auto max-w-full"
+            className="hidden md:flex items-center gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--border-card)]"
           >
             <button
               type="button"
@@ -599,7 +599,7 @@ export const ResearchApp: React.FC = () => {
                 className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[var(--gold)]/55 bg-[var(--tag-bg)] text-xs font-bold text-[var(--tag-text)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <UserCircle2 className="w-4 h-4" />
-                <span className="hidden sm:inline">{t.accountBtn}</span>
+                <span>{t.accountBtn}</span>
               </button>
             ) : (
               <button
@@ -611,7 +611,7 @@ export const ResearchApp: React.FC = () => {
                 className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg btn-gold-gradient text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t.signInBtn}</span>
+                <span>{t.signInBtn}</span>
               </button>
             )}
           </div>
@@ -836,6 +836,75 @@ export const ResearchApp: React.FC = () => {
           </button>
         </div>
       </footer>
+
+      {/* Fixed Bottom Navigation Bar on mobile (<768px) */}
+      <nav
+        aria-label="Mobile navigation"
+        dir={uiLang === "ar" ? "rtl" : "ltr"}
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md pb-[max(0.375rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="max-w-lg mx-auto grid grid-cols-4 gap-1 px-2 pt-1.5">
+          <button
+            type="button"
+            onClick={() => navigateTab("research")}
+            aria-current={activeTab === "research" ? "page" : undefined}
+            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
+              activeTab === "research"
+                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
+            }`}
+          >
+            <Search className="w-4 h-4 shrink-0" />
+            <span className="truncate max-w-full">{t.navSearch}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTab("history")}
+            aria-current={activeTab === "history" ? "page" : undefined}
+            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
+              activeTab === "history"
+                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
+            }`}
+          >
+            <History className="w-4 h-4 shrink-0" />
+            <span className="truncate max-w-full">{t.navHistory}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTab("compare")}
+            aria-current={activeTab === "compare" ? "page" : undefined}
+            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
+              activeTab === "compare"
+                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
+            }`}
+          >
+            <Columns2 className="w-4 h-4 shrink-0" />
+            <span className="truncate max-w-full">{t.navCompare}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTab("premium")}
+            aria-current={activeTab === "premium" ? "page" : undefined}
+            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
+              activeTab === "premium"
+                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/55 shadow-xs"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
+            }`}
+          >
+            <Sparkles
+              className={`w-4 h-4 shrink-0 ${
+                activeTab === "premium" ? "text-[var(--gold-text)]" : "text-[var(--gold-dark)]"
+              }`}
+            />
+            <span className="truncate max-w-full">{t.navPremium}</span>
+          </button>
+        </div>
+      </nav>
 
       {authModalOpen && (
         <Suspense fallback={null}>

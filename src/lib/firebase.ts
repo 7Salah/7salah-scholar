@@ -146,7 +146,10 @@ export async function getDb(): Promise<Firestore> {
         });
       }
       return firestore;
-    })();
+    })().catch((err) => {
+      dbPromise = null;
+      throw err;
+    });
   }
   return dbPromise;
 }
@@ -158,6 +161,11 @@ function attachAuthListener(): void {
   try {
     console.info('[7Salah Startup] 4/6 Initializing Firebase Auth in background...');
     const auth = ensureAuth();
+    if (typeof (auth as unknown as { authStateReady?: () => Promise<void> }).authStateReady === 'function') {
+      void (auth as unknown as { authStateReady: () => Promise<void> }).authStateReady().catch((err) => {
+        console.warn('[7Salah Startup] Firebase authStateReady skipped, staying in guest mode:', err);
+      });
+    }
     let firstEventLogged = false;
 
     onAuthStateChanged(
@@ -185,7 +193,9 @@ function attachAuthListener(): void {
         }
         listeners.forEach((cb) => {
           try {
-            cb(user);
+            void Promise.resolve(cb(user)).catch((err) => {
+              console.warn('[7Salah Startup] Auth listener error ignored:', err);
+            });
           } catch {}
         });
       },
@@ -193,7 +203,7 @@ function attachAuthListener(): void {
         console.warn('[7Salah Startup] Firebase auth listener error, staying in guest mode:', err);
         listeners.forEach((cb) => {
           try {
-            cb(null);
+            void Promise.resolve(cb(null)).catch(() => {});
           } catch {}
         });
       }
@@ -202,7 +212,7 @@ function attachAuthListener(): void {
     console.warn('[7Salah Startup] Firebase Auth init failed, staying in guest mode:', err);
     listeners.forEach((cb) => {
       try {
-        cb(null);
+        void Promise.resolve(cb(null)).catch(() => {});
       } catch {}
     });
   }

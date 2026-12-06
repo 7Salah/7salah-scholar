@@ -50,8 +50,10 @@
     btn.onclick = function () {
       if ("caches" in window) {
         caches.keys().then(function (ks) {
-          return Promise.all(ks.map(function (k) { return caches.delete(k); }));
-        }).finally(function () { window.location.reload(); });
+          return Promise.all(ks.map(function (k) {
+            return caches.delete(k).catch(function () {});
+          }));
+        }).catch(function () {}).finally(function () { window.location.reload(); });
       } else {
         window.location.reload();
       }
@@ -63,38 +65,50 @@
     root.appendChild(wrap);
   }
 
+  function isBootPending() {
+    var root = document.getElementById("root");
+    return Boolean(root && root.firstElementChild && root.firstElementChild.id === "boot-splash");
+  }
+
   window.addEventListener("error", function (e) {
+    if (!isBootPending()) return;
     var target = e && e.target;
     var resourceUrl = target && (target.src || target.href);
     if (resourceUrl && /fonts\.googleapis\.com/i.test(resourceUrl)) return;
     var msg = resourceUrl
       ? "Failed to load asset: " + resourceUrl
       : ((e && (e.message || (e.error && e.error.message))) || "Script load error");
-    console.error("[7Salah Startup] Error captured:", msg);
+    console.error("[7Salah Startup] Error captured: " + msg);
     bootErrors.push(msg);
     showBootError(msg);
   }, true);
 
   window.addEventListener("unhandledrejection", function (e) {
     var r = e && e.reason;
-    var msg = (r && r.message) ? r.message : String(r || "");
-    if (msg) {
-      console.error("[7Salah Startup] Unhandled rejection:", msg);
-      bootErrors.push(msg);
-      showBootError(msg);
+    var name = r && typeof r === "object" ? String(r.name || "") : "";
+    var rawMsg = (r && typeof r === "object" && r.message) ? String(r.message) : (r != null ? String(r) : "");
+    var msg = rawMsg.trim();
+    if (!msg || name === "AbortError") return;
+    if (!isBootPending()) {
+      console.warn("[7Salah] Background rejection handled:", msg);
+      return;
     }
+    console.error("[7Salah Startup] Unhandled rejection: " + msg);
+    bootErrors.push(msg);
+    showBootError(msg);
   });
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
-      regs.forEach(function (reg) { reg.unregister(); });
+      return Promise.all((regs || []).map(function (reg) {
+        return reg.unregister().catch(function () {});
+      }));
     }).catch(function () {});
   }
 
   window.setTimeout(function () {
-    var root = document.getElementById("root");
-    if (root && root.firstElementChild && root.firstElementChild.id === "boot-splash") {
-      console.error("[7Salah Startup] Watchdog triggered after 15s; errors:", bootErrors);
+    if (isBootPending()) {
+      console.error("[7Salah Startup] Watchdog triggered after 15s; errors: " + bootErrors.join("; "));
       showBootError(bootErrors[0] || "استغرق التحميل وقتاً أطول من المعتاد. · Loading timed out.");
     }
   }, 15000);

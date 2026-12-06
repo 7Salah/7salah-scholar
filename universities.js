@@ -1692,8 +1692,13 @@
       const facText = h("textarea", {
         class: "cta",
         rows: "3",
-        placeholder: tr3("الكليات (سطر لكل كلية: الاسم بالعربية | الاسم بالفرنسية)", "Faculties (one per line: Arabic | French)", "Facultés (Arabe | Français)")
-      }, (e.faculties || []).map((f) => (f.nameAr || "") + " | " + (f.nameFr || "")).join("\n"));
+        placeholder: tr3("عربي | فرنسي | التخصصات مفصولة بـ ;", "Arabic | French | specialties separated by ;", "Arabe | Français | spécialités séparées par ;")
+      }, (e.faculties || []).map((f) => {
+        const base = (f.nameAr || "") + " | " + (f.nameFr || "");
+        return Array.isArray(f.specialties) && f.specialties.length
+          ? base + " | " + f.specialties.join("; ")
+          : base;
+      }).join("\n"));
 
       async function uploadMedia(kind, file) {
         if (!file || isNew) return;
@@ -1780,7 +1785,7 @@
         ),
         h("label", { class: "lbl" }, tr3("الوصف (عربي)", "Description (AR)", "Description (AR)")), descAr,
         h("label", { class: "lbl" }, tr3("الوصف (فرنسي)", "Description (FR)", "Description (FR)")), descFr,
-        h("label", { class: "lbl" }, tr3("الكليات (عربي | فرنسي في كل سطر)", "Faculties (Arabic | French per line)", "Facultés (AR | FR par ligne)")), facText,
+        h("label", { class: "lbl" }, tr3("الكليات (عربي | فرنسي | التخصصات مفصولة بـ ;)", "Faculties (Arabic | French | specialties separated by ;)", "Facultés (Arabe | Français | spécialités séparées par ;)")), facText,
         mediaSection,
         h("div", { class: "btns", style: "margin-top:12px" },
           h("button", {
@@ -1788,8 +1793,18 @@
             type: "button",
             onclick: async () => {
               const faculties = facText.value.split(/\r?\n/).map((line) => {
-                const [a, f] = line.split("|").map((s) => s.trim());
-                return a || f ? { nameAr: a || f, nameFr: f || a } : null;
+                const [a, f, sp] = line.split("|").map((s) => s.trim());
+                if (!a && !f) return null;
+                const specialties = (sp || "")
+                  .split(/[;\u061B]/)
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+                  .slice(0, 20);
+                return {
+                  nameAr: a || f,
+                  nameFr: f || a,
+                  ...(specialties.length ? { specialties } : {})
+                };
               }).filter(Boolean);
               const selectedWilayaCode = String(wSel.value || "").trim().padStart(2, "0");
               const selectedCommuneObj = geoCommunes.find((c) => c.code === cSel.value);
