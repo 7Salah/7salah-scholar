@@ -83,12 +83,25 @@
     showBootError(msg);
   }, true);
 
+  function isAbortLike(err, msg) {
+    var name = err && typeof err === "object" ? String(err.name || "") : "";
+    var code = err && typeof err === "object" ? String(err.code || "") : "";
+    return (
+      name === "AbortError" ||
+      code === "ABORT_ERR" ||
+      /^(AbortError|The operation was aborted|The user aborted a request|signal is aborted)/i.test(msg || "")
+    );
+  }
+
   window.addEventListener("unhandledrejection", function (e) {
     var r = e && e.reason;
-    var name = r && typeof r === "object" ? String(r.name || "") : "";
     var rawMsg = (r && typeof r === "object" && r.message) ? String(r.message) : (r != null ? String(r) : "");
     var msg = rawMsg.trim();
-    if (!msg || name === "AbortError") return;
+    if (isAbortLike(r, msg)) {
+      if (typeof e.preventDefault === "function") e.preventDefault();
+      return;
+    }
+    if (!msg) return;
     if (!isBootPending()) {
       console.warn("[7Salah] Background rejection handled:", msg);
       return;
@@ -98,12 +111,18 @@
     showBootError(msg);
   });
 
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.getRegistrations().then(function (regs) {
-      return Promise.all((regs || []).map(function (reg) {
-        return reg.unregister().catch(function () {});
-      }));
-    }).catch(function () {});
+  if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+    try {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        return Promise.all((regs || []).map(function (reg) {
+          try {
+            return Promise.resolve(reg.unregister()).catch(function () {});
+          } catch (_) {
+            return Promise.resolve();
+          }
+        }));
+      }).catch(function () {});
+    } catch (_) {}
   }
 
   window.setTimeout(function () {

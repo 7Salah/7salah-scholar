@@ -1,34 +1,44 @@
 import { useState } from "react";
-import { BadgeCheck, Check, Copy, GraduationCap } from "lucide-react";
+import { BadgeCheck, BookOpen, Check, Copy, GraduationCap, Pencil } from "lucide-react";
 import type { ProfileCopy } from "../i18n";
 
 interface ProfileHeaderProps {
   name: string;
   username: string;
   researcherUid: string;
+  university: string;
   major: string;
   level: string;
+  bioLine: string;
   isVerified: boolean;
   isProfessor: boolean;
+  isOwner: boolean;
   copy: ProfileCopy;
   onCopyUid?: (uid: string) => void;
+  onEditBio?: () => void;
 }
 
 export function ProfileHeader({
   name,
   username,
   researcherUid,
+  university,
   major,
   level,
+  bioLine,
   isVerified,
   isProfessor,
+  isOwner,
   copy,
-  onCopyUid
+  onCopyUid,
+  onEditBio
 }: ProfileHeaderProps) {
   const [copied, setCopied] = useState(false);
 
-  const identityParts = [major.trim(), level.trim()].filter(Boolean);
-  const identityLine = identityParts.join(" · ");
+  const studyParts = [level.trim(), major.trim()].filter(Boolean);
+  const studySummary = studyParts.join(" – ");
+  const hasUni = Boolean(university.trim());
+  const cleanBio = bioLine.trim();
 
   const handleCopyUid = async () => {
     try {
@@ -36,7 +46,7 @@ export function ProfileHeader({
         await navigator.clipboard.writeText(researcherUid);
       }
     } catch {
-      // Clipboard may be restricted in sandboxed iframes; still show user feedback
+      // Clipboard fallback
     }
     setCopied(true);
     onCopyUid?.(researcherUid);
@@ -44,19 +54,20 @@ export function ProfileHeader({
   };
 
   return (
-    <header className="mt-4 px-4 text-center flex flex-col items-center">
-      <div className="flex flex-wrap items-center justify-center gap-2 max-w-2xl">
-        <h1 className="text-[26px] md:text-[32px] font-extrabold leading-tight tracking-tight text-[var(--text-primary)] text-balance">
-          {name || "—"}
+    <header className="mt-3 px-3 sm:px-6 text-center flex flex-col items-center">
+      {/* Name + Blue Checkmark + Professor Pill */}
+      <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-2xl">
+        <h1 className="text-[22px] sm:text-[28px] font-extrabold leading-tight tracking-tight text-[var(--text-primary)]">
+          {name || copy.guestNameFallback}
         </h1>
 
         {isVerified && (
           <span
             title={copy.verifiedBadge}
             aria-label={copy.verifiedBadge}
-            className="inline-flex items-center justify-center text-[#C99A5B] dark:text-[#D4AE74] shrink-0"
+            className="inline-flex items-center justify-center text-[#2563EB] shrink-0"
           >
-            <BadgeCheck className="w-6 h-6 md:w-7 md:h-7 fill-[#D4AE74]/20" aria-hidden="true" />
+            <BadgeCheck className="w-5 h-5 sm:w-6 sm:h-6 fill-[#2563EB] text-white" aria-hidden="true" />
           </span>
         )}
 
@@ -64,7 +75,7 @@ export function ProfileHeader({
           <span
             title={copy.professorBadge}
             aria-label={copy.professorBadge}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--tag-text)] shrink-0 whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--tag-text)] shrink-0 whitespace-nowrap"
           >
             <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{copy.professorBadge}</span>
@@ -72,8 +83,9 @@ export function ProfileHeader({
         )}
       </div>
 
-      <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-sm text-[var(--text-secondary)]">
-        <span dir="ltr" className="font-medium tracking-tight">
+      {/* Username & Researcher UID Chip */}
+      <div className="mt-1 flex flex-wrap items-center justify-center gap-2 text-[13.5px] text-[var(--text-secondary)]">
+        <span dir="ltr" className="font-semibold tracking-tight">
           @{username}
         </span>
         <span aria-hidden="true" className="opacity-40">
@@ -84,21 +96,56 @@ export function ProfileHeader({
           onClick={handleCopyUid}
           aria-label={copy.copyUid}
           title={copy.copyUid}
-          className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#D4AE74] transition-colors cursor-pointer tabular-nums"
+          className="inline-flex items-center gap-1.5 min-h-[28px] px-2 py-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-card)] text-[11.5px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#D4AE74] transition-colors cursor-pointer tabular-nums"
         >
           <span dir="ltr">{researcherUid}</span>
           {copied ? (
-            <Check className="w-3.5 h-3.5 text-[var(--status-ok)]" aria-hidden="true" />
+            <Check className="w-3 h-3 text-[var(--status-ok)]" aria-hidden="true" />
           ) : (
-            <Copy className="w-3.5 h-3.5 opacity-75" aria-hidden="true" />
+            <Copy className="w-3 h-3 opacity-75" aria-hidden="true" />
           )}
         </button>
       </div>
 
-      {identityLine && (
-        <p className="mt-2.5 text-[15.5px] md:text-[16.5px] font-bold text-[var(--gold-text)] leading-snug">
-          {identityLine}
+      {/* University | Level – Major compact icon summary line */}
+      {(hasUni || studySummary) && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[13px] sm:text-[14px] font-semibold text-[var(--text-primary)]">
+          {hasUni && (
+            <span className="inline-flex items-center gap-1.5">
+              <BookOpen className="w-4 h-4 text-[#0E1546] dark:text-[#D4AE74] shrink-0" aria-hidden="true" />
+              <span>{university}</span>
+            </span>
+          )}
+          {hasUni && studySummary && (
+            <span aria-hidden="true" className="text-[var(--border-card)] font-normal">
+              |
+            </span>
+          )}
+          {studySummary && (
+            <span className="inline-flex items-center gap-1.5">
+              <GraduationCap className="w-4 h-4 text-[#0E1546] dark:text-[#D4AE74] shrink-0" aria-hidden="true" />
+              <span>{studySummary}</span>
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Centered Bio / Motto */}
+      {cleanBio ? (
+        <p className="mt-2 max-w-xl text-[13.5px] sm:text-[14.5px] leading-relaxed font-medium text-[var(--text-secondary)] whitespace-pre-line break-words">
+          {cleanBio}
         </p>
+      ) : (
+        isOwner && (
+          <button
+            type="button"
+            onClick={onEditBio}
+            className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[var(--gold-text)] bg-[var(--tag-bg)]/70 border border-dashed border-[#D4AE74] hover:bg-[var(--tag-bg)] transition-colors cursor-pointer"
+          >
+            <Pencil className="w-3 h-3" aria-hidden="true" />
+            <span>{copy.emptyBioCta}</span>
+          </button>
+        )
       )}
     </header>
   );

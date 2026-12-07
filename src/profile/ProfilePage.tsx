@@ -1,138 +1,282 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { User } from "firebase/auth";
 import {
+  AlertCircle,
+  ArrowLeft,
   BadgeCheck,
-  Eye,
+  BookOpen,
+  Check,
+  ExternalLink,
+  FlaskConical,
   GraduationCap,
-  Image as ImageIcon,
-  Moon,
+  LogIn,
   Sparkles,
-  Sun,
-  User
+  UserPlus
 } from "lucide-react";
+import type { HistoryEntry } from "../research/types";
 import { splitBio } from "./bioUtils";
-import {
-  DEMO_CUSTOM_COVER_SVG,
-  DEMO_FOLLOWERS,
-  DEMO_FOLLOWING,
-  DEMO_POSTS,
-  DEMO_PROFILE
-} from "./demoProfile";
 import { PROFILE_I18N } from "./i18n";
-import type { Language, ProfilePost, ThemeMode, UserProfile } from "./types";
+import {
+  buildImmediateOwnerProfile,
+  computeRealAchievements,
+  createRealPost,
+  deleteRealPost,
+  fetchOwnerRemoteUpdates,
+  fetchVisitorProfileBundle,
+  getOrCreatePeerId,
+  respondRealConnectionRequest,
+  saveRealProfile,
+  sendRealConnectionRequest,
+  toggleRealPostLike,
+  toggleSavedPostId,
+  addRealPostComment
+} from "./profileService";
+import type {
+  ConnectionsBundle,
+  FollowPerson,
+  Language,
+  PostKind,
+  ProfilePost,
+  ProfileTab,
+  UserProfile
+} from "./types";
 import { ProfileCover } from "./components/ProfileCover";
 import { ProfileAvatar } from "./components/ProfileAvatar";
 import { ProfileHeader } from "./components/ProfileHeader";
 import { ProfileStats } from "./components/ProfileStats";
 import { ProfileActions } from "./components/ProfileActions";
-import { IdentityTiles } from "./components/IdentityTiles";
-import { AboutBlock } from "./components/AboutBlock";
+import { AcademicIdentityCard } from "./components/AcademicIdentityCard";
 import { InterestTags } from "./components/InterestTags";
+import { AchievementsSection } from "./components/AchievementsSection";
+import { ProfileTabs } from "./components/ProfileTabs";
+import { ProfilePosts } from "./components/ProfilePosts";
+import { AboutBlock } from "./components/AboutBlock";
 import { EditProfileSheet } from "./components/EditProfileSheet";
 import { FollowersModal } from "./components/FollowersModal";
-import { ProfilePosts } from "./components/ProfilePosts";
 
-export function ProfilePage() {
-  const [lang, setLang] = useState<Language>("ar");
-  const [theme, setTheme] = useState<ThemeMode>("light");
-  const [viewMode, setViewMode] = useState<"owner" | "visitor">("owner");
-  const [profile, setProfile] = useState<UserProfile>(() => ({ ...DEMO_PROFILE }));
-  const [posts, setPosts] = useState<ProfilePost[]>(() => DEMO_POSTS.map((p) => ({ ...p })));
-  const [simulateEmpty, setSimulateEmpty] = useState(false);
+export interface ProfilePageProps {
+  user?: User | null;
+  lang?: Language;
+  history?: HistoryEntry[];
+  targetHandle?: string | null;
+  onChangeLang?: (next: Language) => void;
+  onOpenAuth?: () => void;
+  onOpenResearchEntry?: (entry: HistoryEntry) => void;
+  onBackToResearch?: () => void;
+  onSelectProfileHandle?: (handle: string | null) => void;
+}
 
-  // Visitor interaction states
-  const [isFollowingProfile, setIsFollowingProfile] = useState(false);
-  const [connectSent, setConnectSent] = useState(false);
-  const [isBlocked, setIsBlocked] = useState(false);
-  const [isReported, setIsReported] = useState(false);
+const EMPTY_CONNECTIONS: ConnectionsBundle = {
+  connections: [],
+  incoming: [],
+  outgoing: [],
+  accepted: []
+};
 
-  // Modals / Toasts
+export function ProfilePage({
+  user = null,
+  lang: controlledLang,
+  history = [],
+  targetHandle = null,
+  onChangeLang,
+  onOpenAuth,
+  onOpenResearchEntry,
+  onBackToResearch,
+  onSelectProfileHandle
+}: ProfilePageProps) {
+  const [internalLang, setInternalLang] = useState<Language>("ar");
+  const lang = controlledLang ?? internalLang;
+  const copy = PROFILE_I18N[lang];
+
+  const handleLanguageChange = (next: Language) => {
+    if (onChangeLang) onChangeLang(next);
+    else setInternalLang(next);
+  };
+
+  const viewerId = useMemo(() => getOrCreatePeerId(user), [user]);
+  const [ownerProfile, setOwnerProfile] = useState<UserProfile>(() =>
+    buildImmediateOwnerProfile(user, lang)
+  );
+  const [displayedProfile, setDisplayedProfile] = useState<UserProfile>(() =>
+    buildImmediateOwnerProfile(user, lang)
+  );
+  const [posts, setPosts] = useState<ProfilePost[]>([]);
+  const [connections, setConnections] = useState<ConnectionsBundle>(EMPTY_CONNECTIONS);
+  const [directoryPeers, setDirectoryPeers] = useState<FollowPerson[]>([]);
+  const [activeTab, setActiveTab] = useState<ProfileTab>("posts");
+  const [visitorNotFound, setVisitorNotFound] = useState(false);
+
   const [editOpen, setEditOpen] = useState(false);
   const [followModal, setFollowModal] = useState<"followers" | "following" | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  const copy = PROFILE_I18N[lang];
-  const isOwner = viewMode === "owner";
+  const normalizedTarget = (targetHandle || "").trim().replace(/^@+/, "");
+  const isOwner =
+    !normalizedTarget ||
+    normalizedTarget.toLowerCase() === ownerProfile.id.toLowerCase() ||
+    normalizedTarget.toLowerCase() === ownerProfile.username.toLowerCase();
 
-  useEffect(() => {
-    const root = document.documentElement;
-    root.lang = lang;
-    root.dir = copy.dir;
-  }, [lang, copy.dir]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "dark") {
-      root.classList.add("dark");
-    } else {
-      root.classList.remove("dark");
-    }
-  }, [theme]);
-
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
-  };
+  }, []);
 
   useEffect(() => {
     if (!toastMsg) return;
-    const timer = window.setTimeout(() => setToastMsg(null), 2600);
+    const timer = window.setTimeout(() => setToastMsg(null), 2800);
     return () => window.clearTimeout(timer);
   }, [toastMsg]);
 
-  const activeProfile = useMemo<UserProfile>(() => {
-    if (!simulateEmpty) return profile;
-    return {
-      ...profile,
-      major: "",
-      university: "",
-      bio: "",
-      coverUrl: undefined
-    };
-  }, [profile, simulateEmpty]);
+  // Immediately update optimistic owner identity when auth user changes
+  useEffect(() => {
+    const immediate = buildImmediateOwnerProfile(user, lang);
+    setOwnerProfile(immediate);
+    if (!normalizedTarget) {
+      setDisplayedProfile(immediate);
+    }
+  }, [user, lang, normalizedTarget]);
 
-  const { text: bioText, tags: interestTags } = useMemo(
-    () => splitBio(activeProfile.bio),
-    [activeProfile.bio]
-  );
-
-  const visitorShowAbout = Boolean(bioText.trim());
-  const visitorShowInterests = interestTags.length > 0;
-  const spanAboutFull = !isOwner && !visitorShowInterests;
-  const spanInterestsFull = !isOwner && !visitorShowAbout;
-
-  const displayedFollowersCount =
-    activeProfile.stats.followers + (isFollowingProfile ? 1 : 0);
-
-  const handleToggleCoverPreview = () => {
-    setSimulateEmpty(false);
-    setProfile((prev) => ({
-      ...prev,
-      coverUrl: prev.coverUrl ? undefined : DEMO_CUSTOM_COVER_SVG
-    }));
-  };
-
-  const handleSaveProfile = (updated: Partial<UserProfile>) => {
-    setSimulateEmpty(false);
-    setProfile((prev) => ({
-      ...prev,
-      ...updated
-    }));
-    setEditOpen(false);
-    showToast(copy.savedToast);
-  };
-
-  const handleShare = async () => {
-    const shareUrl = window.location.href;
+  // Background fetch of real profile, posts, connections, and directory peers
+  const refreshData = useCallback(async () => {
+    const immediateOwner = buildImmediateOwnerProfile(user, lang);
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareUrl);
+      if (normalizedTarget &&
+          normalizedTarget.toLowerCase() !== immediateOwner.id.toLowerCase() &&
+          normalizedTarget.toLowerCase() !== immediateOwner.username.toLowerCase()) {
+        const res = await fetchVisitorProfileBundle(normalizedTarget, viewerId, lang);
+        setVisitorNotFound(res.notFound);
+        if (res.profile) {
+          setDisplayedProfile(res.profile);
+          setPosts(res.posts);
+          setConnections(res.connections);
+          setDirectoryPeers(res.directoryPeers);
+        }
+      } else {
+        setVisitorNotFound(false);
+        const res = await fetchOwnerRemoteUpdates(user, immediateOwner, lang);
+        setOwnerProfile(res.profile);
+        setDisplayedProfile(res.profile);
+        setPosts(res.posts);
+        setConnections(res.connections);
+        setDirectoryPeers(res.directoryPeers);
       }
     } catch {
-      // Safe fallback in sandboxed previews
+      // Non-blocking: already rendered immediately with local/auth defaults
     }
+  }, [user, lang, normalizedTarget, viewerId]);
+
+  useEffect(() => {
+    void refreshData();
+  }, [refreshData]);
+
+  const { text: bioText, tags: interestTags } = useMemo(
+    () => splitBio(displayedProfile.bio),
+    [displayedProfile.bio]
+  );
+
+  const achievements = useMemo(
+    () =>
+      computeRealAchievements({
+        profile: displayedProfile,
+        postsCount: posts.length,
+        history,
+        followersCount: displayedProfile.stats.followers,
+        lang
+      }),
+    [displayedProfile, posts.length, history, lang]
+  );
+
+  const visitorConnectionStatus = useMemo<"none" | "pending" | "accepted">(() => {
+    if (isOwner) return "none";
+    const match = connections.connections.find(
+      (c) =>
+        (c.fromId === viewerId && c.toId === displayedProfile.id) ||
+        (c.toId === viewerId && c.fromId === displayedProfile.id)
+    );
+    if (!match || match.status === "declined") return "none";
+    return match.status === "accepted" ? "accepted" : "pending";
+  }, [isOwner, connections.connections, viewerId, displayedProfile.id]);
+
+  const handleSaveProfile = async (updated: Partial<UserProfile>) => {
+    const merged: UserProfile = {
+      ...ownerProfile,
+      ...updated
+    };
+    setOwnerProfile(merged);
+    if (isOwner) setDisplayedProfile(merged);
+    setEditOpen(false);
+    const { syncedToServer } = await saveRealProfile(user, merged);
+    showToast(syncedToServer ? copy.savedToast : copy.saveErrorToast);
+    void refreshData();
+  };
+
+  const handleShareProfile = async () => {
+    const targetSlug = displayedProfile.username || displayedProfile.id;
+    const shareUrl =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/profile?u=${encodeURIComponent(targetSlug)}`
+        : "";
+
+    if (isOwner) {
+      void saveRealProfile(user, ownerProfile);
+    }
+
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        await navigator.share({
+          title: `${displayedProfile.name} — 7Salah`,
+          url: shareUrl
+        });
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === "AbortError") return;
+    }
+
+    try {
+      if (navigator.clipboard?.writeText && shareUrl) {
+        await navigator.clipboard.writeText(shareUrl);
+      }
+    } catch {}
     showToast(copy.linkCopied);
   };
 
-  const handleTogglePostLike = (postId: string) => {
+  const handleCreatePost = async (payload: {
+    title: string;
+    body: string;
+    subject: string;
+    kind: PostKind;
+    doi?: string;
+  }) => {
+    // Ensure author exists in directory first so visitor links resolve smoothly
+    void saveRealProfile(user, ownerProfile);
+    const created = await createRealPost({
+      profile: ownerProfile,
+      title: payload.title,
+      body: payload.body,
+      subject: payload.subject,
+      kind: payload.kind,
+      doi: payload.doi,
+      lang
+    });
+    setPosts((prev) => [created, ...prev]);
+    setDisplayedProfile((prev) => ({
+      ...prev,
+      stats: { ...prev.stats, posts: prev.stats.posts + 1 }
+    }));
+    showToast(copy.postPublishedToast);
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    await deleteRealPost(postId, ownerProfile.id);
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
+    setDisplayedProfile((prev) => ({
+      ...prev,
+      stats: { ...prev.stats, posts: Math.max(0, prev.stats.posts - 1) }
+    }));
+    showToast(copy.postDeletedToast);
+  };
+
+  const handleTogglePostLike = async (postId: string) => {
     setPosts((prev) =>
       prev.map((post) => {
         if (post.id !== postId) return post;
@@ -140,312 +284,568 @@ export function ProfilePage() {
         return {
           ...post,
           liked: nextLiked,
-          likes: post.likes + (nextLiked ? 1 : -1)
+          likes: Math.max(0, post.likes + (nextLiked ? 1 : -1))
         };
       })
     );
+    try {
+      const nextLikes = await toggleRealPostLike(postId, viewerId);
+      setPosts((prev) =>
+        prev.map((post) =>
+          post.id === postId
+            ? {
+                ...post,
+                likeUserIds: nextLikes,
+                likes: nextLikes.length,
+                liked: nextLikes.includes(viewerId)
+              }
+            : post
+        )
+      );
+    } catch {
+      // Revert silently if offline
+      void refreshData();
+    }
   };
 
   const handleTogglePostSave = (postId: string) => {
+    const savedSet = toggleSavedPostId(viewerId, postId);
     setPosts((prev) =>
-      prev.map((post) => (post.id === postId ? { ...post, saved: !post.saved } : post))
+      prev.map((post) => (post.id === postId ? { ...post, saved: savedSet.has(postId) } : post))
     );
   };
 
+  const handleSharePost = async (post: ProfilePost) => {
+    const url =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/profile?u=${encodeURIComponent(post.authorHandle || displayedProfile.username)}`
+        : "";
+    try {
+      if (navigator.clipboard?.writeText && url) {
+        await navigator.clipboard.writeText(url);
+      }
+    } catch {}
+    showToast(copy.linkCopied);
+  };
+
+  const handleAddComment = async (postId: string, body: string) => {
+    const res = await addRealPostComment(postId, ownerProfile, body);
+    setPosts((prev) =>
+      prev.map((post) =>
+        post.id === postId
+          ? {
+              ...post,
+              commentItems: res.comments || [...post.commentItems, res.comment],
+              comments: (res.comments || [...post.commentItems, res.comment]).length
+            }
+          : post
+      )
+    );
+  };
+
+  const handleConnectPeer = async (person: FollowPerson) => {
+    await sendRealConnectionRequest(ownerProfile, {
+      id: person.id,
+      name: person.name,
+      username: person.username,
+      major: person.major
+    });
+    setDirectoryPeers((prev) =>
+      prev.map((p) => (p.id === person.id ? { ...p, isFollowing: true } : p))
+    );
+    showToast(copy.connectSent);
+    void refreshData();
+  };
+
+  const handleConnectDisplayedProfile = async () => {
+    if (isOwner || visitorConnectionStatus !== "none") return;
+    await sendRealConnectionRequest(ownerProfile, {
+      id: displayedProfile.id,
+      name: displayedProfile.name,
+      username: displayedProfile.username,
+      major: displayedProfile.major
+    });
+    showToast(copy.connectSent);
+    void refreshData();
+  };
+
+  const handleRespondConnection = async (connectionId: string, action: "accept" | "decline") => {
+    await respondRealConnectionRequest(connectionId, ownerProfile.id, action);
+    void refreshData();
+  };
+
+  if (visitorNotFound && normalizedTarget) {
+    return (
+      <div dir={copy.dir} className="max-w-xl mx-auto px-3 py-10">
+        <div className="profile-card p-6 sm:p-8 text-center space-y-3">
+          <AlertCircle className="w-10 h-10 text-[#C99A5B] mx-auto" aria-hidden="true" />
+          <h1 className="text-lg font-extrabold text-[var(--text-primary)]">
+            {copy.profileNotFoundTitle}
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)]">{copy.profileNotFoundDesc}</p>
+          <button
+            type="button"
+            onClick={() => onSelectProfileHandle?.(null)}
+            className="btn-gold-gradient min-h-[42px] px-5 rounded-xl text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
+            <span>{copy.backToMyProfile}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div
-      dir={copy.dir}
-      className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] pb-14 transition-colors duration-200"
-    >
-      {/* Preview Toolbar (Top of preview as requested) */}
-      <div className="border-b border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md">
-        <div className="max-w-[1000px] mx-auto px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Brand mark */}
-            <div className="flex items-center gap-2 pe-1">
-              <span className="w-8 h-8 rounded-lg bg-[#050A2E] border border-[#D4AE74]/70 text-[#D4AE74] font-extrabold text-sm flex items-center justify-center shrink-0">
-                7S
-              </span>
-              <span className="font-extrabold text-[15px] tracking-tight whitespace-nowrap">
-                7SALAH
-              </span>
-            </div>
-
-            {/* Owner / Visitor Segmented Switch */}
-            <div
-              role="group"
-              aria-label={copy.previewBarLabel}
-              className="inline-flex items-center p-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)]"
-            >
-              <button
-                type="button"
-                onClick={() => setViewMode("owner")}
-                aria-pressed={isOwner}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                  isOwner
-                    ? "bg-[#050A2E] text-[#F7EEDD] dark:bg-[#D4AE74] dark:text-[#050A2E]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                <User className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{copy.viewAsOwner}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setViewMode("visitor")}
-                aria-pressed={!isOwner}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                  !isOwner
-                    ? "bg-[#050A2E] text-[#F7EEDD] dark:bg-[#D4AE74] dark:text-[#050A2E]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{copy.viewAsVisitor}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* State & Theme Controls */}
-          <div className="flex flex-wrap items-center gap-1.5">
+    <div dir={copy.dir} className="w-full max-w-5xl mx-auto space-y-3.5 sm:space-y-4">
+      {/* Subtle Top Controls Bar (Back + AR/EN/FR quick pills + Guest sync nudge) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div className="flex items-center gap-2">
+          {onBackToResearch && (
             <button
               type="button"
-              onClick={() =>
-                setProfile((p) => ({ ...p, isVerified: !p.isVerified }))
-              }
-              aria-pressed={profile.isVerified}
-              className={`min-h-[36px] px-2.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                profile.isVerified
-                  ? "bg-[var(--tag-bg)] border-[var(--tag-border)] text-[var(--tag-text)]"
-                  : "bg-[var(--bg-card)] border-[var(--border-card)] text-[var(--text-secondary)]"
+              onClick={onBackToResearch}
+              className="min-h-[34px] px-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-card)] hover:border-[#D4AE74] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180 text-[#C99A5B]" aria-hidden="true" />
+              <span>{copy.backToResearch}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Dedicated AR / EN / FR Selector */}
+        <div
+          role="group"
+          aria-label="Profile language"
+          className="inline-flex rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] p-0.5"
+        >
+          {(["ar", "en", "fr"] as Language[]).map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => handleLanguageChange(code)}
+              className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-extrabold uppercase transition-colors cursor-pointer ${
+                lang === code
+                  ? "bg-[#0E1546] text-[#E5C793]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              <BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{copy.verifiedToggle}</span>
+              {code}
             </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setProfile((p) => ({ ...p, isProfessor: !p.isProfessor }))
-              }
-              aria-pressed={profile.isProfessor}
-              className={`min-h-[36px] px-2.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                profile.isProfessor
-                  ? "bg-[var(--tag-bg)] border-[var(--tag-border)] text-[var(--tag-text)]"
-                  : "bg-[var(--bg-card)] border-[var(--border-card)] text-[var(--text-secondary)]"
-              }`}
-            >
-              <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{copy.professorToggle}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleToggleCoverPreview}
-              aria-pressed={Boolean(activeProfile.coverUrl)}
-              className={`min-h-[36px] px-2.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                activeProfile.coverUrl
-                  ? "bg-[var(--tag-bg)] border-[var(--tag-border)] text-[var(--tag-text)]"
-                  : "bg-[var(--bg-card)] border-[var(--border-card)] text-[var(--text-secondary)]"
-              }`}
-            >
-              <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{copy.customCoverToggle}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSimulateEmpty((v) => !v)}
-              aria-pressed={simulateEmpty}
-              className={`min-h-[36px] px-2.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                simulateEmpty
-                  ? "bg-[var(--tag-bg)] border-[var(--tag-border)] text-[var(--tag-text)]"
-                  : "bg-[var(--bg-card)] border-[var(--border-card)] text-[var(--text-secondary)]"
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{copy.emptyStateToggle}</span>
-            </button>
-
-            {/* Theme Switch */}
-            <button
-              type="button"
-              onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-              aria-label={theme === "dark" ? copy.lightMode : copy.darkMode}
-              title={theme === "dark" ? copy.lightMode : copy.darkMode}
-              className="min-h-[36px] min-w-[36px] px-2.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap"
-            >
-              {theme === "dark" ? (
-                <Sun className="w-3.5 h-3.5 text-[#D4AE74]" aria-hidden="true" />
-              ) : (
-                <Moon className="w-3.5 h-3.5 text-[#0E1546]" aria-hidden="true" />
-              )}
-              <span className="hidden md:inline">
-                {theme === "dark" ? copy.lightMode : copy.darkMode}
-              </span>
-            </button>
-
-            {/* Language Readiness Switch */}
-            <div className="inline-flex rounded-lg border border-[var(--border-card)] overflow-hidden">
-              {(["ar", "en", "fr"] as Language[]).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setLang(code)}
-                  className={`min-h-[36px] px-2 text-xs font-bold uppercase cursor-pointer transition-colors ${
-                    lang === code
-                      ? "bg-[#050A2E] text-[#D4AE74] dark:bg-[#D4AE74] dark:text-[#050A2E]"
-                      : "bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {code}
-                </button>
-              ))}
-            </div>
-          </div>
+          ))}
         </div>
       </div>
 
-      {/* Main Centered Profile Shell (max-w 1000px on desktop, full width on mobile) */}
-      <main className="max-w-[1000px] mx-auto px-0 sm:px-4 sm:pt-5">
-        {/* Hero Profile Card */}
-        <article className="bg-[var(--bg-card)] sm:border sm:border-[var(--border-card)] sm:rounded-[18px] shadow-[var(--card-shadow)] overflow-hidden">
-          <ProfileCover
-            coverUrl={activeProfile.coverUrl}
-            userName={activeProfile.name}
-            isOwner={isOwner}
-            editLabel={copy.uploadCover}
-            onEditCover={() => setEditOpen(true)}
-          />
+      {/* Non-blocking Guest Sign-In Banner when Signed Out */}
+      {isOwner && !user && (
+        <div className="profile-card px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-[#D4AE74]/55 bg-[var(--tag-bg)]/40">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Sparkles className="w-4 h-4 text-[#C99A5B] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
+                {copy.guestNoticeTitle}
+              </p>
+              <p className="text-xs text-[var(--text-secondary)]">{copy.guestNoticeDesc}</p>
+            </div>
+          </div>
+          {onOpenAuth && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="btn-gold-gradient min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+            >
+              <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{copy.signInToSyncBtn}</span>
+            </button>
+          )}
+        </div>
+      )}
 
-          <ProfileAvatar
-            name={activeProfile.name}
-            avatarUrl={activeProfile.avatarUrl}
-            avatarEmoji={activeProfile.avatarEmoji}
-            isOwner={isOwner}
-            editAvatarLabel={copy.uploadAvatar}
-            onEditAvatar={() => setEditOpen(true)}
-          />
+      {/* Hero Profile Card */}
+      <article className="bg-[var(--bg-card)] border border-[var(--border-card)] rounded-[22px] shadow-[var(--card-shadow)] overflow-hidden">
+        <ProfileCover
+          coverUrl={displayedProfile.coverUrl}
+          userName={displayedProfile.name}
+          isOwner={isOwner}
+          editLabel={copy.uploadCover}
+          onEditCover={() => setEditOpen(true)}
+        />
 
-          <ProfileHeader
-            name={activeProfile.name}
-            username={activeProfile.username}
-            researcherUid={activeProfile.researcherUid}
-            major={activeProfile.major}
-            level={activeProfile.level}
-            isVerified={activeProfile.isVerified}
-            isProfessor={activeProfile.isProfessor}
-            copy={copy}
-            onCopyUid={() => showToast(copy.uidCopied)}
-          />
+        <ProfileAvatar
+          name={displayedProfile.name}
+          avatarUrl={displayedProfile.avatarUrl}
+          avatarEmoji={displayedProfile.avatarEmoji}
+          isVerified={displayedProfile.isVerified}
+          verifiedLabel={copy.verifiedBadge}
+          isOwner={isOwner}
+          editAvatarLabel={copy.uploadAvatar}
+          onEditAvatar={() => setEditOpen(true)}
+        />
 
-          <ProfileStats
-            posts={posts.length}
-            followers={displayedFollowersCount}
-            following={activeProfile.stats.following}
-            copy={copy}
-            onPostsClick={() => {
-              document
-                .getElementById("profile-posts-section")
-                ?.scrollIntoView({ behavior: "smooth" });
-            }}
-            onFollowersClick={() => setFollowModal("followers")}
-            onFollowingClick={() => setFollowModal("following")}
-          />
+        <ProfileHeader
+          name={displayedProfile.name}
+          username={displayedProfile.username}
+          researcherUid={displayedProfile.researcherUid}
+          university={displayedProfile.university}
+          major={displayedProfile.major}
+          level={displayedProfile.level}
+          bioLine={bioText}
+          isVerified={displayedProfile.isVerified}
+          isProfessor={displayedProfile.isProfessor}
+          isOwner={isOwner}
+          copy={copy}
+          onCopyUid={() => showToast(copy.uidCopied)}
+          onEditBio={() => setEditOpen(true)}
+        />
 
-          <ProfileActions
-            isOwner={isOwner}
-            isFollowing={isFollowingProfile}
-            connectSent={connectSent}
-            isBlocked={isBlocked}
-            isReported={isReported}
-            copy={copy}
-            onEdit={() => setEditOpen(true)}
-            onShare={handleShare}
-            onToggleFollow={() => setIsFollowingProfile((v) => !v)}
-            onMessage={() => showToast(copy.actionFeedbackMessage)}
-            onConnectRequest={() => setConnectSent((v) => !v)}
-            onVideoCall={() => showToast(copy.actionFeedbackVideo)}
-            onVoiceCall={() => showToast(copy.actionFeedbackVoice)}
-            onToggleBlock={() => {
-              setIsBlocked((prev) => {
-                const next = !prev;
-                showToast(next ? copy.actionFeedbackBlock : copy.actionFeedbackUnblock);
-                return next;
-              });
-            }}
-            onToggleReport={() => {
-              setIsReported((prev) => {
-                const next = !prev;
-                if (next) showToast(copy.actionFeedbackReport);
-                return next;
-              });
-            }}
-          />
-        </article>
+        <ProfileStats
+          posts={posts.length}
+          followers={displayedProfile.stats.followers}
+          following={displayedProfile.stats.following}
+          copy={copy}
+          onPostsClick={() => {
+            setActiveTab("posts");
+            document.getElementById("profile-posts-section")?.scrollIntoView({ behavior: "smooth" });
+          }}
+          onFollowersClick={() => setFollowModal("followers")}
+          onFollowingClick={() => setFollowModal("following")}
+        />
 
-        {/* Body Sections: Identity (full width), About & Interests (2 cols >=900px), Posts */}
-        <div className="px-3 sm:px-0 mt-4 sm:mt-5 grid grid-cols-1 min-[900px]:grid-cols-2 gap-4 sm:gap-5">
-          <IdentityTiles
-            level={activeProfile.level}
-            major={activeProfile.major}
-            university={activeProfile.university}
-            isOwner={isOwner}
-            copy={copy}
-            onEditClick={() => setEditOpen(true)}
-          />
+        <ProfileActions
+          isOwner={isOwner}
+          connectionStatus={visitorConnectionStatus}
+          copy={copy}
+          onEdit={() => setEditOpen(true)}
+          onShare={() => void handleShareProfile()}
+          onConnectRequest={() => void handleConnectDisplayedProfile()}
+          onBackToOwner={isOwner ? undefined : () => onSelectProfileHandle?.(null)}
+        />
+      </article>
 
-          <AboutBlock
-            text={bioText}
-            isOwner={isOwner}
-            spanFullWidth={spanAboutFull}
-            copy={copy}
-            onEditClick={() => setEditOpen(true)}
-          />
+      {/* Dark Navy Academic Identity Card */}
+      <AcademicIdentityCard
+        level={displayedProfile.level}
+        university={displayedProfile.university}
+        major={displayedProfile.major}
+        researchField={displayedProfile.researchField}
+        coverUrl={displayedProfile.coverUrl}
+        isOwner={isOwner}
+        copy={copy}
+        onEditClick={() => setEditOpen(true)}
+      />
 
-          <InterestTags
-            tags={interestTags}
-            isOwner={isOwner}
-            spanFullWidth={spanInterestsFull}
-            copy={copy}
-            onEditClick={() => setEditOpen(true)}
-          />
+      {/* Interests & Achievements */}
+      <InterestTags
+        tags={interestTags}
+        isOwner={isOwner}
+        copy={copy}
+        onEditClick={() => setEditOpen(true)}
+      />
 
+      <AchievementsSection achievements={achievements} copy={copy} />
+
+      {/* 4 Profile Tabs */}
+      <ProfileTabs activeTab={activeTab} copy={copy} onChange={setActiveTab} />
+
+      {/* Active Tab Content */}
+      <div className="transition-opacity duration-200">
+        {activeTab === "posts" && (
           <ProfilePosts
             posts={posts}
+            isOwner={isOwner}
+            ownerMajor={displayedProfile.major || displayedProfile.researchField}
             copy={copy}
-            onToggleLike={handleTogglePostLike}
+            onCreatePost={handleCreatePost}
+            onDeletePost={handleDeletePost}
+            onToggleLike={(id) => void handleTogglePostLike(id)}
             onToggleSave={handleTogglePostSave}
+            onSharePost={(post) => void handleSharePost(post)}
+            onAddComment={handleAddComment}
           />
-        </div>
-      </main>
+        )}
+
+        {activeTab === "research" && (
+          <section aria-labelledby="profile-research-heading" className="space-y-3">
+            <div className="flex items-center justify-between px-1">
+              <h2
+                id="profile-research-heading"
+                className="text-[16px] sm:text-[17.5px] font-extrabold text-[var(--text-primary)]"
+              >
+                {copy.researchTabTitle}
+              </h2>
+              <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-card)] tabular-nums text-[var(--text-secondary)]">
+                {history.length}
+              </span>
+            </div>
+
+            {history.length === 0 ? (
+              <div className="profile-card p-6 sm:p-8 text-center space-y-3">
+                <FlaskConical className="w-8 h-8 text-[#C99A5B] mx-auto" aria-hidden="true" />
+                <p className="text-sm text-[var(--text-secondary)]">{copy.researchTabEmpty}</p>
+                {onBackToResearch && (
+                  <button
+                    type="button"
+                    onClick={onBackToResearch}
+                    className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold cursor-pointer"
+                  >
+                    {copy.backToResearch}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {history.map((entry) => (
+                  <article
+                    key={entry.brief.id}
+                    className="profile-card p-4 sm:p-5 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--tag-text)]">
+                          {entry.brief.sources.length} {copy.sourcesCountWord}
+                        </span>
+                        {entry.studyPlan && (
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--status-ok-bg)] text-[var(--status-ok)]">
+                            {copy.studyPlanReady}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-[15.5px] font-extrabold text-[var(--text-primary)] leading-snug">
+                        {entry.brief.topic}
+                      </h3>
+                      <p className="text-xs sm:text-[13px] text-[var(--text-secondary)] line-clamp-3 leading-relaxed">
+                        {entry.brief.summary}
+                      </p>
+                    </div>
+
+                    {onOpenResearchEntry && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenResearchEntry(entry)}
+                        className="min-h-[38px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#D4AE74] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+                        <span>{copy.openResearchBtn}</span>
+                        <ExternalLink className="w-3 h-3 opacity-75" aria-hidden="true" />
+                      </button>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {activeTab === "followers" && (
+          <section aria-labelledby="profile-network-heading" className="space-y-3">
+            <h2
+              id="profile-network-heading"
+              className="text-[16px] sm:text-[17.5px] font-extrabold text-[var(--text-primary)] px-1"
+            >
+              {copy.networkTabTitle}
+            </h2>
+
+            {/* Incoming Requests (Owner Only) */}
+            {isOwner && connections.incoming.length > 0 && (
+              <div className="profile-card p-4 space-y-2.5 border-[#D4AE74]/60">
+                <h3 className="text-xs font-extrabold text-[var(--gold-text)] uppercase">
+                  {copy.incomingRequestsTitle} ({connections.incoming.length})
+                </h3>
+                <ul className="divide-y divide-[var(--border-card)] m-0 p-0 list-none">
+                  {connections.incoming.map((req) => (
+                    <li key={req.id} className="py-2.5 flex items-center justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <div className="font-bold text-sm truncate">{req.fromName}</div>
+                        <div className="text-xs text-[var(--text-secondary)] truncate">
+                          @{req.fromHandle}
+                          {req.fromField ? ` · ${req.fromField}` : ""}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void handleRespondConnection(req.id, "accept")}
+                          className="btn-gold-gradient min-h-[34px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{copy.acceptBtn}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleRespondConnection(req.id, "decline")}
+                          className="min-h-[34px] px-2.5 rounded-xl border border-[var(--border-card)] text-xs font-bold text-[var(--text-secondary)] cursor-pointer"
+                        >
+                          {copy.declineBtn}
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Accepted Connections */}
+            <div className="profile-card p-4 space-y-2.5">
+              <h3 className="text-xs font-extrabold text-[var(--text-secondary)] uppercase">
+                {copy.connectionsTitle} ({connections.accepted.length})
+              </h3>
+              {connections.accepted.length === 0 ? (
+                <p className="text-sm text-[var(--text-secondary)] py-2">
+                  {copy.noConnectionsYet}
+                </p>
+              ) : (
+                <ul className="divide-y divide-[var(--border-card)] m-0 p-0 list-none">
+                  {connections.accepted.map((c) => {
+                    const isFromSelf = c.fromId === displayedProfile.id;
+                    const peerName = isFromSelf ? c.toName : c.fromName;
+                    const peerHandle = isFromSelf ? c.toHandle : c.fromHandle;
+                    const peerField = isFromSelf ? c.toField : c.fromField;
+                    return (
+                      <li key={c.id} className="py-2.5 flex items-center justify-between gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => onSelectProfileHandle?.(peerHandle)}
+                          className="text-start min-w-0 hover:underline cursor-pointer"
+                        >
+                          <div className="font-bold text-sm text-[var(--text-primary)] truncate">
+                            {peerName}
+                          </div>
+                          <div className="text-xs text-[var(--text-secondary)] truncate">
+                            @{peerHandle}
+                            {peerField ? ` · ${peerField}` : ""}
+                          </div>
+                        </button>
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--tag-text)] shrink-0">
+                          {copy.connectAccepted}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            {/* Directory Discovery */}
+            <div className="profile-card p-4 space-y-2.5">
+              <h3 className="text-xs font-extrabold text-[var(--text-secondary)] uppercase">
+                {copy.discoverDirectoryTitle}
+              </h3>
+              {directoryPeers.length === 0 ? (
+                <p className="text-sm text-[var(--text-secondary)] py-2">
+                  {copy.noDirectoryPeers}
+                </p>
+              ) : (
+                <ul className="divide-y divide-[var(--border-card)] m-0 p-0 list-none">
+                  {directoryPeers.slice(0, 12).map((person) => {
+                    const initial = Array.from(person.name || "7")[0] || "7";
+                    return (
+                      <li key={person.id} className="py-2.5 flex items-center justify-between gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => onSelectProfileHandle?.(person.username || person.id)}
+                          className="flex items-center gap-2.5 min-w-0 text-start cursor-pointer"
+                        >
+                          <div className="w-9 h-9 rounded-full overflow-hidden border border-[#D4AE74] bg-gradient-to-br from-[#0E1546] to-[#14226B] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                            {person.avatarUrl ? (
+                              <img
+                                src={person.avatarUrl}
+                                alt={person.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span>{initial}</span>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1">
+                              <span className="font-bold text-sm truncate hover:underline">
+                                {person.name}
+                              </span>
+                              {person.isVerified && (
+                                <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
+                              )}
+                              {person.isProfessor && (
+                                <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" />
+                              )}
+                            </div>
+                            <div className="text-xs text-[var(--text-secondary)] truncate">
+                              {[person.major, person.university].filter(Boolean).join(" · ") ||
+                                `@${person.username}`}
+                            </div>
+                          </div>
+                        </button>
+
+                        {isOwner && (
+                          <button
+                            type="button"
+                            disabled={person.isFollowing}
+                            onClick={() => void handleConnectPeer(person)}
+                            className={`min-h-[34px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
+                              person.isFollowing
+                                ? "bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)]"
+                                : "btn-gold-gradient"
+                            }`}
+                          >
+                            <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>
+                              {person.isFollowing ? copy.connectSent : copy.connectRequest}
+                            </span>
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+
+        {activeTab === "about" && (
+          <AboutBlock
+            profile={displayedProfile}
+            bioText={bioText}
+            tags={interestTags}
+            isOwner={isOwner}
+            copy={copy}
+            onEditClick={() => setEditOpen(true)}
+          />
+        )}
+      </div>
 
       {/* Edit Profile Sheet */}
-      <EditProfileSheet
-        open={editOpen}
-        profile={activeProfile}
-        copy={copy}
-        onClose={() => setEditOpen(false)}
-        onSave={handleSaveProfile}
-      />
+      {isOwner && (
+        <EditProfileSheet
+          open={editOpen}
+          lang={lang}
+          profile={ownerProfile}
+          copy={copy}
+          onClose={() => setEditOpen(false)}
+          onSave={handleSaveProfile}
+        />
+      )}
 
       {/* Followers / Following Modal */}
       <FollowersModal
         open={followModal !== null}
         mode={followModal || "followers"}
-        people={followModal === "following" ? DEMO_FOLLOWING : DEMO_FOLLOWERS}
+        currentProfileId={displayedProfile.id}
+        incoming={connections.incoming}
+        accepted={connections.accepted}
+        outgoing={connections.outgoing}
+        directoryPeers={directoryPeers}
         copy={copy}
         onClose={() => setFollowModal(null)}
+        onRespond={handleRespondConnection}
+        onConnectPeer={handleConnectPeer}
       />
 
-      {/* Floating Feedback Toast */}
+      {/* Toast */}
       {toastMsg && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 inset-x-4 sm:inset-x-auto sm:start-1/2 sm:-translate-x-1/2 rtl:sm:translate-x-1/2 z-50 max-w-md mx-auto px-4 py-3 rounded-2xl bg-[#050A2E] text-[#F7EEDD] border border-[#D4AE74] shadow-xl text-sm font-bold text-center"
+          className="fixed bottom-20 md:bottom-6 inset-x-4 sm:inset-x-auto sm:start-1/2 sm:-translate-x-1/2 rtl:sm:translate-x-1/2 z-50 max-w-md mx-auto px-4 py-3 rounded-2xl bg-[#050A2E] text-[#F7EEDD] border border-[#D4AE74] shadow-xl text-xs sm:text-sm font-bold text-center"
         >
           {toastMsg}
         </div>

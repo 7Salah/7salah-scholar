@@ -1056,7 +1056,7 @@
 
     function paintTab(tabKey) {
       US.profileTab = tabKey;
-      tabsBar.replaceChildren(tabDefs.map(([k, lbl]) => h("button", {
+      tabsBar.replaceChildren(...tabDefs.map(([k, lbl]) => h("button", {
         type: "button",
         role: "tab",
         "aria-selected": tabKey === k ? "true" : "false",
@@ -1566,7 +1566,7 @@
     function paintAdminList() {
       const qn = normClient(qIn.value);
       const matches = list.filter((x) => !qn || normClient([x.nameAr, x.nameFr, x.shortName, x.wilayaAr, x.wilayaFr].join(" ")).includes(qn)).slice(0, 40);
-      rowsBox.replaceChildren(matches.map((inst) =>
+      rowsBox.replaceChildren(...matches.map((inst) =>
         h("div", { class: "univ-admin-row" },
           logoNode(inst, 36),
           h("div", { class: "univ-admin-row-info" },

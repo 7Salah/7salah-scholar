@@ -613,7 +613,7 @@ function editModal(p){
      placeholder:sTr("ابحث واختر مؤسستك الجامعية الرسمية…","Search official Algerian university…","Rechercher votre université algérienne…"),
      onSelect:inst=>{
       if(inst&&Array.isArray(inst.faculties)){
-       facDatalist.replaceChildren(inst.faculties.map(f=>h("option",{value:S.lang==="ar"?(f.nameAr||f.nameFr):(f.nameFr||f.nameAr)})));
+       facDatalist.replaceChildren(...inst.faculties.map(f=>h("option",{value:S.lang==="ar"?(f.nameAr||f.nameFr):(f.nameFr||f.nameAr)})));
       }
      }
     })

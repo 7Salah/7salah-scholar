@@ -57,6 +57,19 @@ let inMemoryIdToken: string | null = null;
 let currentUser: User | null = null;
 const listeners = new Set<(user: User | null) => void>();
 
+function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const rec = err as { name?: unknown; code?: unknown; message?: unknown };
+  const name = String(rec.name || '');
+  const code = String(rec.code || '');
+  const msg = String(rec.message || '');
+  return (
+    name === 'AbortError' ||
+    code === 'ABORT_ERR' ||
+    /abort|signal is aborted|transaction was aborted/i.test(msg)
+  );
+}
+
 export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return new Promise<T>((resolve, reject) => {
@@ -140,6 +153,7 @@ export async function getDb(): Promise<Firestore> {
           STARTUP_TIMEOUT_MS,
           'Firestore testConnection'
         ).catch((error) => {
+          if (isAbortError(error)) return;
           if (error instanceof Error && error.message.includes('the client is offline')) {
             console.error('Please check your Firebase configuration.');
           }
@@ -163,6 +177,7 @@ function attachAuthListener(): void {
     const auth = ensureAuth();
     if (typeof (auth as unknown as { authStateReady?: () => Promise<void> }).authStateReady === 'function') {
       void (auth as unknown as { authStateReady: () => Promise<void> }).authStateReady().catch((err) => {
+        if (isAbortError(err)) return;
         console.warn('[7Salah Startup] Firebase authStateReady skipped, staying in guest mode:', err);
       });
     }
@@ -194,13 +209,16 @@ function attachAuthListener(): void {
         listeners.forEach((cb) => {
           try {
             void Promise.resolve(cb(user)).catch((err) => {
+              if (isAbortError(err)) return;
               console.warn('[7Salah Startup] Auth listener error ignored:', err);
             });
           } catch {}
         });
       },
       (err) => {
-        console.warn('[7Salah Startup] Firebase auth listener error, staying in guest mode:', err);
+        if (!isAbortError(err)) {
+          console.warn('[7Salah Startup] Firebase auth listener error, staying in guest mode:', err);
+        }
         listeners.forEach((cb) => {
           try {
             void Promise.resolve(cb(null)).catch(() => {});
@@ -209,7 +227,9 @@ function attachAuthListener(): void {
       }
     );
   } catch (err) {
-    console.warn('[7Salah Startup] Firebase Auth init failed, staying in guest mode:', err);
+    if (!isAbortError(err)) {
+      console.warn('[7Salah Startup] Firebase Auth init failed, staying in guest mode:', err);
+    }
     listeners.forEach((cb) => {
       try {
         void Promise.resolve(cb(null)).catch(() => {});

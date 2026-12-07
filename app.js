@@ -1163,7 +1163,7 @@ function renderLibrary(v){
    placeholder:tr("ابحث عن الجامعة الرسمية…","Search official university…"),
    onSelect:inst=>{
     if(inst&&Array.isArray(inst.faculties)){
-     libFacList.replaceChildren(inst.faculties.map(f=>h("option",{value:S.lang==="ar"?(f.nameAr||f.nameFr):(f.nameFr||f.nameAr)})));
+     libFacList.replaceChildren(...inst.faculties.map(f=>h("option",{value:S.lang==="ar"?(f.nameAr||f.nameFr):(f.nameFr||f.nameAr)})));
     }
    }
   });
@@ -1184,7 +1184,7 @@ function renderLibrary(v){
  [["lecture",tr("محاضرة","Lecture")],["td",tr("أعمال موجهة TD","Tutorial / TD")],["summary",tr("ملخص","Summary")],["reference",tr("مرجع","Reference")],["other",tr("أخرى","Other")]].forEach(([value,label])=>kind.append(h("option",{value},label)));
  kindWrap.append(kind);
  const pick=h("input",{type:"file",accept:"application/pdf,.pdf",style:"display:none",onchange:async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;if(f.type!=="application/pdf"&&!/\.pdf$/i.test(f.name)){toast(tr("اختر ملف PDF صالحًا.","Choose a valid PDF file."));return}if(f.size>25*1024*1024){toast(tr("الحد الأقصى للملف 25 ميغابايت.","Maximum file size is 25 MB."));return}try{const id=uid(),now=Date.now(),meta={};[uni,faculty,dept,level,semester,course].forEach(x=>meta[x.el.dataset.meta]=x.el.value.trim());meta.kind=kind.value;await libraryPut({id,name:f.name,size:f.size,type:"application/pdf",created:now,updated:now,page:1,note:"",meta,blob:f});LIB_OPEN_ID=id;toast(tr("أُضيف الملف إلى مكتبتك مع تصنيفه ✓","PDF added with its classification ✓"));render()}catch(_){toast(tr("تعذر حفظ الملف. قد تكون مساحة التخزين غير كافية.","Could not save the file. Device storage may be full."))}}});
- const metaForm=h("div",{class:"lib-classifier card"},h("div",{class:"lib-classifier-title"},tr("تصنيف ملف جديد","Classify a new file")),h("div",{class:"lib-meta-grid"},uni.wrap,faculty.wrap,dept.wrap,level.wrap,semester.wrap,course.wrap,kindWrap),h("div",{class:"lib-toolbar-inner"},h("button",{class:"btn fill",onclick:()=>pick.click()},ic("plus")+" "+tr("إضافة ملف PDF","Add PDF")),h("span",{class:"lib-hint"},tr("PDF فقط · حتى 25 MB للملف","PDF only · up to 25 MB per file")),pick));
+ const metaForm=h("div",{class:"lib-classifier card"},h("div",{class:"lib-classifier-title"},tr("تصنيف ملف جديد","Classify a new file")),h("div",{class:"lib-meta-grid"},uni.wrap,faculty.wrap,dept.wrap,level.wrap,semester.wrap,course.wrap,kindWrap),h("div",{class:"lib-toolbar-inner"},h("button",{class:"btn fill",onclick:()=>pick.click()},ic("plus")," ",tr("إضافة ملف PDF","Add PDF")),h("span",{class:"lib-hint"},tr("PDF فقط · حتى 25 MB للملف","PDF only · up to 25 MB per file")),pick));
  v.append(metaForm);
  renderSharedAcademicLibrary(v);
  const layout=h("div",{class:"lib-layout"}),list=h("section",{class:"lib-list card"}),reader=h("section",{class:"lib-reader"});
@@ -1211,7 +1211,7 @@ function renderLibrary(v){
   const isPdf=!d.type||d.type==="application/pdf"||/\.pdf$/i.test(d.name||"");
   const saveNote=h("button",{class:"btn fill",onclick:async()=>{d.note=note.value;d.updated=Date.now();try{await libraryPut(d);toast(tr("حُفظت الملاحظات ✓","Notes saved ✓"))}catch(_){toast(tr("تعذر حفظ الملاحظات.","Could not save notes."))}}},tr("حفظ الملاحظات","Save notes"));
   const analyze=isPdf?h("button",{class:"btn fill",type:"button",onclick:()=>{if(window.openAiWithSource)openAiWithSource({kind:"pdf",title:d.name,blob:d.blob,autoAnalyze:true});else go("ai")}},ic("sparkles",{s:15}),tr("تحليل بالمساعد الذكي","Analyze with AI")):null;
-  const download=LIB_OBJECT_URL?h("a",{class:"btn",href:LIB_OBJECT_URL,download:d.name,target:"_blank",rel:"noopener"},ic("download")+" "+tr("فتح / تنزيل","Open / download")):null;
+  const download=LIB_OBJECT_URL?h("a",{class:"btn",href:LIB_OBJECT_URL,download:d.name,target:"_blank",rel:"noopener"},ic("download")," ",tr("فتح / تنزيل","Open / download")):null;
   const publish=isPdf?h("button",{class:"btn",type:"button",onclick:()=>publishAcademicResource(d)},tr("إرسال للمكتبة المشتركة","Submit to shared library")):null;
   const del=h("button",{class:"btn danger",onclick:async()=>{if(!confirm(tr("حذف هذا الملف وملاحظاته من هذا الجهاز؟","Delete this item and its notes from this device?")))return;try{await libraryDelete(d.id);LIB_OPEN_ID=null;render()}catch(_){toast(tr("تعذر حذف الملف.","Could not delete file."))}}},tr("حذف","Delete"));
   const frame=LIB_OBJECT_URL?h("iframe",{class:"lib-pdf-frame",src:isPdf?(LIB_OBJECT_URL+"#page="+(d.page||1)+"&view=FitH"):LIB_OBJECT_URL,title:tr("عارض المستند","Document viewer"),loading:"lazy"}):h("div",{class:"lib-empty"},tr("تعذر عرض معاينة هذا الملف حاليًا.","Preview temporarily unavailable for this file."));
@@ -1250,7 +1250,7 @@ function openScholarAccountModal(){
     placeholder:tr("ابحث واختر مؤسستك الجامعية الرسمية…","Search official Algerian university…"),
     onSelect:inst=>{
      if(inst&&Array.isArray(inst.faculties)){
-      facDatalist.replaceChildren(inst.faculties.map(f=>h("option",{value:S.lang==="ar"?(f.nameAr||f.nameFr):(f.nameFr||f.nameAr)})));
+      facDatalist.replaceChildren(...inst.faculties.map(f=>h("option",{value:S.lang==="ar"?(f.nameAr||f.nameFr):(f.nameFr||f.nameAr)})));
      }
     }
    })

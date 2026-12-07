@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import type { Express, Request, Response, NextFunction } from "express";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
-import { db } from "./db/index.ts";
+import { db, isDatabaseConfigured } from "./db/index.ts";
 import {
   institutions,
   institutionMembers,
@@ -328,9 +328,31 @@ function enrichInstitutionGeo<
   };
 }
 
+function handleDbRouteError(
+  res: Response,
+  tag: string,
+  err: unknown,
+  fallbackMessage: string
+) {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  const code = e?.code || e?.cause?.code;
+  if (code === "DB_NOT_CONFIGURED" || !isDatabaseConfigured()) {
+    res.status(503).json({
+      error: "Database is not configured. Set DATABASE_URL in environment variables."
+    });
+    return;
+  }
+  console.error(tag, err);
+  res.status(500).json({ error: fallbackMessage });
+}
+
 export function registerInstitutionsRoutes(app: Express, networkBridge?: NetworkContextBridge) {
   // Ensure dataset is present and 2026-relocated institutions match algerian-geo-2026 on cold boot
   (async () => {
+    if (!isDatabaseConfigured()) {
+      console.warn("[institutions] Cold-boot DB sync skipped: DATABASE_URL is not configured.");
+      return;
+    }
     try {
       const [{ total }] = await db.select({ total: count() }).from(institutions);
       let needsSync = Number(total) === 0;
@@ -479,8 +501,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         }
       });
     } catch (err) {
-      console.error("[institutions:list]", err);
-      res.status(500).json({ error: "Unable to load Algerian universities directory." });
+      handleDbRouteError(res, "[institutions:list]", err, "Unable to load Algerian universities directory.");
     }
   });
 
@@ -550,8 +571,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         regions: regionMap
       });
     } catch (err) {
-      console.error("[institutions:facets]", err);
-      res.status(500).json({ error: "Unable to load directory facets." });
+      handleDbRouteError(res, "[institutions:facets]", err, "Unable to load directory facets.");
     }
   });
 
@@ -622,8 +642,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         posts: netPosts.slice(0, 30)
       });
     } catch (err) {
-      console.error("[institutions:detail]", err);
-      res.status(500).json({ error: "Unable to load institution profile." });
+      handleDbRouteError(res, "[institutions:detail]", err, "Unable to load institution profile.");
     }
   });
 
@@ -727,8 +746,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
 
       res.json({ institution: { ...updated, joined: true }, memberCount: Number(total) });
     } catch (err) {
-      console.error("[institutions:join]", err);
-      res.status(500).json({ error: "Unable to join institution." });
+      handleDbRouteError(res, "[institutions:join]", err, "Unable to join institution.");
     }
   });
 
@@ -769,8 +787,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
 
       res.json({ institution: { ...updated, joined: false }, memberCount: Number(total) });
     } catch (err) {
-      console.error("[institutions:leave]", err);
-      res.status(500).json({ error: "Unable to leave institution." });
+      handleDbRouteError(res, "[institutions:leave]", err, "Unable to leave institution.");
     }
   });
 
@@ -790,8 +807,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         canClaimInitialAdmin: !isAdmin && Number(adminCount) === 0
       });
     } catch (err) {
-      console.error("[admin:status]", err);
-      res.status(500).json({ error: "Unable to check admin status." });
+      handleDbRouteError(res, "[admin:status]", err, "Unable to check admin status.");
     }
   });
 
@@ -824,8 +840,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       await db.update(users).set({ isAdmin: true }).where(eq(users.id, user.id));
       res.json({ ok: true, isAdmin: true });
     } catch (err) {
-      console.error("[admin:claim]", err);
-      res.status(500).json({ error: "Unable to claim admin role." });
+      handleDbRouteError(res, "[admin:claim]", err, "Unable to claim admin role.");
     }
   });
 
@@ -903,8 +918,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
 
       res.status(201).json({ institution: enrichInstitutionGeo(created) });
     } catch (err) {
-      console.error("[admin:institutions:create]", err);
-      res.status(500).json({ error: "Unable to create institution." });
+      handleDbRouteError(res, "[admin:institutions:create]", err, "Unable to create institution.");
     }
   });
 
@@ -985,8 +999,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
 
       res.json({ institution: enrichInstitutionGeo(updated) });
     } catch (err) {
-      console.error("[admin:institutions:update]", err);
-      res.status(500).json({ error: "Unable to update institution." });
+      handleDbRouteError(res, "[admin:institutions:update]", err, "Unable to update institution.");
     }
   });
 
@@ -1069,8 +1082,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
 
       res.json({ institution: updated, path: publicPath });
     } catch (err) {
-      console.error("[admin:institutions:media:upload]", err);
-      res.status(500).json({ error: "Unable to store institution media." });
+      handleDbRouteError(res, "[admin:institutions:media:upload]", err, "Unable to store institution media.");
     }
   });
 
@@ -1116,8 +1128,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
 
       res.json({ institution: updated });
     } catch (err) {
-      console.error("[admin:institutions:media:delete]", err);
-      res.status(500).json({ error: "Unable to delete institution media." });
+      handleDbRouteError(res, "[admin:institutions:media:delete]", err, "Unable to delete institution media.");
     }
   });
 
@@ -1204,8 +1215,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const [{ total }] = await db.select({ total: count() }).from(institutions);
       res.json({ ok: true, upserted, totalInDb: Number(total) });
     } catch (err) {
-      console.error("[admin:institutions:import]", err);
-      res.status(500).json({ error: "Unable to import institutions directory update." });
+      handleDbRouteError(res, "[admin:institutions:import]", err, "Unable to import institutions directory update.");
     }
   });
 }

@@ -63,12 +63,19 @@ interface ScholarProfile {
   username: string;
   name: string;
   field: string;
+  researchField?: string;
   university: string;
+  institutionId?: number | null;
+  institutionSlug?: string;
+  faculty?: string;
   level: string;
+  academicTitle?: string;
   bio: string;
   avatar: string;
   avatarUrl?: string;
+  coverUrl?: string;
   verified?: boolean;
+  isProfessor?: boolean;
   updatedAt: number;
 }
 
@@ -641,6 +648,18 @@ async function startServer() {
     res.json({ profile: { ...profile, online: onlinePeers.has(profile.id) } });
   });
 
+  const cleanImageRef = (v: unknown): string | undefined => {
+    const s = String(v == null ? "" : v).trim();
+    if (!s) return undefined;
+    if (/^https?:\/\/\S+$/i.test(s) || /^\/[a-zA-Z0-9_./-]+$/.test(s)) {
+      return s.slice(0, 600);
+    }
+    if (/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(s) && s.length <= 160_000) {
+      return s;
+    }
+    return undefined;
+  };
+
   app.post("/api/directory/upsert", (req, res) => {
     const id = cleanStr(req.body?.id, 100);
     if (!id) {
@@ -648,17 +667,27 @@ async function startServer() {
       return;
     }
     const prev = store.profiles[id];
+    const hasAvatarUrl = Object.prototype.hasOwnProperty.call(req.body || {}, "avatarUrl");
+    const hasCoverUrl = Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl");
+    const instIdRaw = Number(req.body?.institutionId);
     const next: ScholarProfile = {
       id,
       username: cleanHandle(req.body?.username || prev?.username || id),
       name: cleanStr(req.body?.name || prev?.name || "Researcher", 80),
       field: cleanStr(req.body?.field ?? prev?.field ?? "", 80),
-      university: cleanStr(req.body?.university ?? prev?.university ?? "", 100),
-      level: cleanStr(req.body?.level ?? prev?.level ?? "", 24),
+      researchField: cleanStr(req.body?.researchField ?? prev?.researchField ?? "", 120),
+      university: cleanStr(req.body?.university ?? prev?.university ?? "", 140),
+      institutionId: Number.isFinite(instIdRaw) && instIdRaw > 0 ? Math.round(instIdRaw) : prev?.institutionId ?? null,
+      institutionSlug: cleanStr(req.body?.institutionSlug ?? prev?.institutionSlug ?? "", 100),
+      faculty: cleanStr(req.body?.faculty ?? prev?.faculty ?? "", 140),
+      level: cleanStr(req.body?.level ?? prev?.level ?? "", 40),
+      academicTitle: cleanStr(req.body?.academicTitle ?? prev?.academicTitle ?? "", 80),
       bio: cleanStr(req.body?.bio ?? prev?.bio ?? "", 300),
       avatar: cleanStr(req.body?.avatar ?? prev?.avatar ?? "🎓", 8),
-      avatarUrl: cleanStr(req.body?.avatarUrl ?? prev?.avatarUrl ?? "", 400) || undefined,
+      avatarUrl: hasAvatarUrl ? cleanImageRef(req.body?.avatarUrl) : prev?.avatarUrl,
+      coverUrl: hasCoverUrl ? cleanImageRef(req.body?.coverUrl) : prev?.coverUrl,
       verified: Boolean(req.body?.verified ?? prev?.verified),
+      isProfessor: Boolean(req.body?.isProfessor ?? prev?.isProfessor),
       updatedAt: Date.now()
     };
     store.profiles[id] = next;

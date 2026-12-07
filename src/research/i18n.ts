@@ -15,6 +15,7 @@ export interface UIStrings {
   navSearch: string;
   navCompare: string;
   navHistory: string;
+  navProfile: string;
   navPremium: string;
   darkModeLabel: string;
   lightModeLabel: string;
@@ -23,6 +24,7 @@ export interface UIStrings {
   // Auth & Quota
   signInBtn: string;
   accountBtn: string;
+  viewProfileBtn: string;
   signOutBtn: string;
   authModalTitle: string;
   authModalSubtitle: string;
@@ -234,6 +236,7 @@ const AR: UIStrings = {
   navSearch: "بحث",
   navCompare: "مقارنة",
   navHistory: "السجل",
+  navProfile: "ملفي",
   navPremium: "Premium",
   darkModeLabel: "الوضع الداكن",
   lightModeLabel: "الوضع الفاتح",
@@ -241,6 +244,7 @@ const AR: UIStrings = {
 
   signInBtn: "تسجيل الدخول",
   accountBtn: "حسابي",
+  viewProfileBtn: "الملف الشخصي",
   signOutBtn: "تسجيل الخروج",
   authModalTitle: "تسجيل الدخول إلى 7Salah",
   authModalSubtitle:
@@ -464,6 +468,7 @@ const EN: UIStrings = {
   navSearch: "Search",
   navCompare: "Compare",
   navHistory: "History",
+  navProfile: "Profile",
   navPremium: "Premium",
   darkModeLabel: "Dark mode",
   lightModeLabel: "Light mode",
@@ -471,6 +476,7 @@ const EN: UIStrings = {
 
   signInBtn: "Sign in",
   accountBtn: "Account",
+  viewProfileBtn: "My Profile",
   signOutBtn: "Sign out",
   authModalTitle: "Sign in to 7Salah",
   authModalSubtitle:

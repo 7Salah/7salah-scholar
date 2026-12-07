@@ -13,8 +13,10 @@ import {
   Search,
   Sparkles,
   Sun,
+  User as UserIcon,
   UserCircle2
 } from "lucide-react";
+import type { Language as ProfileLanguage } from "../../profile/types";
 import {
   completeEmailLinkSignIn,
   getPendingEmailForLink,
@@ -81,6 +83,9 @@ const LegalPage = lazy(() =>
 const PremiumWaitlistPage = lazy(() =>
   import("./PremiumWaitlistPage").then((m) => ({ default: m.PremiumWaitlistPage }))
 );
+const ProfilePage = lazy(() =>
+  import("../../profile/ProfilePage").then((m) => ({ default: m.ProfilePage }))
+);
 const SettingsModal = lazy(() =>
   import("./SettingsModal").then((m) => ({ default: m.SettingsModal }))
 );
@@ -88,7 +93,15 @@ const StudyPlanPanel = lazy(() =>
   import("./StudyPlanPanel").then((m) => ({ default: m.StudyPlanPanel }))
 );
 
-type ActiveTab = "research" | "compare" | "history" | "premium" | "terms" | "privacy" | "admin";
+type ActiveTab =
+  | "research"
+  | "compare"
+  | "history"
+  | "profile"
+  | "premium"
+  | "terms"
+  | "privacy"
+  | "admin";
 
 const DEFAULT_GUEST_QUOTA: QuotaStatus = {
   isGuest: true,
@@ -101,16 +114,32 @@ const DEFAULT_GUEST_QUOTA: QuotaStatus = {
 function tabFromPathname(pathname: string): ActiveTab {
   const clean = pathname.replace(/\/+$/, "") || "/";
   if (clean === "/admin") return "admin";
+  if (clean === "/profile" || clean.startsWith("/profile/")) return "profile";
   if (clean === "/premium") return "premium";
   if (clean === "/terms") return "terms";
   if (clean === "/privacy") return "privacy";
   return "research";
 }
 
-function pathForTab(tab: ActiveTab): string {
+function profileHandleFromLocation(): string | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  const queryHandle = params.get("u")?.trim();
+  if (queryHandle) return queryHandle;
+  const clean = window.location.pathname.replace(/\/+$/, "");
+  if (clean.startsWith("/profile/")) {
+    const seg = decodeURIComponent(clean.slice("/profile/".length)).trim();
+    return seg || null;
+  }
+  return null;
+}
+
+function pathForTab(tab: ActiveTab, handle?: string | null): string {
   switch (tab) {
     case "admin":
       return "/admin";
+    case "profile":
+      return handle ? `/profile?u=${encodeURIComponent(handle)}` : "/profile";
     case "premium":
       return "/premium";
     case "terms":
@@ -130,9 +159,13 @@ const LazySectionFallback: React.FC = () => (
 
 export const ResearchApp: React.FC = () => {
   const [uiLang, setUiLang] = useState<BriefLanguage>("ar");
+  const [profileLang, setProfileLang] = useState<ProfileLanguage>("ar");
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
     typeof window !== "undefined" ? tabFromPathname(window.location.pathname) : "research"
+  );
+  const [profileHandle, setProfileHandle] = useState<string | null>(() =>
+    profileHandleFromLocation()
   );
 
   // Immediate guest-first state; background auth updates UI silently when ready
@@ -176,11 +209,15 @@ export const ResearchApp: React.FC = () => {
 
   const t = getStrings(uiLang);
 
-  const navigateTab = useCallback((nextTab: ActiveTab) => {
+  const navigateTab = useCallback((nextTab: ActiveTab, nextProfileHandle: string | null = null) => {
     setActiveTab(nextTab);
+    if (nextTab === "profile") {
+      setProfileHandle(nextProfileHandle);
+    }
     if (typeof window !== "undefined") {
-      const targetPath = pathForTab(nextTab);
-      if (window.location.pathname !== targetPath) {
+      const targetPath = pathForTab(nextTab, nextTab === "profile" ? nextProfileHandle : null);
+      const currentFull = `${window.location.pathname}${window.location.search}`;
+      if (currentFull !== targetPath) {
         window.history.pushState({}, "", targetPath);
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -197,15 +234,17 @@ export const ResearchApp: React.FC = () => {
   useEffect(() => {
     const onPop = () => {
       setActiveTab(tabFromPathname(window.location.pathname));
+      setProfileHandle(profileHandleFromLocation());
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   useEffect(() => {
-    document.documentElement.lang = uiLang;
-    document.documentElement.dir = uiLang === "ar" ? "rtl" : "ltr";
-  }, [uiLang]);
+    const activeDocLang = activeTab === "profile" ? profileLang : uiLang;
+    document.documentElement.lang = activeDocLang;
+    document.documentElement.dir = activeDocLang === "ar" ? "rtl" : "ltr";
+  }, [uiLang, profileLang, activeTab]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
@@ -565,13 +604,43 @@ export const ResearchApp: React.FC = () => {
               <Sparkles className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
               <span>{t.navPremium}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => navigateTab("profile", null)}
+              className={`min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                activeTab === "profile"
+                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--gold)]/60"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <UserIcon className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+              <span>{t.navProfile}</span>
+            </button>
           </nav>
 
-          {/* Zone 3: Language, Theme & Account Action */}
+          {/* Zone 3: Language, Theme, Profile & Account Action */}
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setUiLang((prev) => (prev === "ar" ? "en" : "ar"))}
+              onClick={() => navigateTab("profile", null)}
+              aria-label={t.navProfile}
+              title={t.navProfile}
+              className={`md:hidden min-h-[36px] w-[36px] rounded-lg border inline-flex items-center justify-center shrink-0 transition-colors ${
+                activeTab === "profile"
+                  ? "border-[var(--gold)] bg-[var(--tag-bg)] text-[var(--gold-text)]"
+                  : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--gold)]"
+              }`}
+            >
+              <UserIcon className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next: BriefLanguage = uiLang === "ar" ? "en" : "ar";
+                setUiLang(next);
+                setProfileLang(next);
+              }}
               className="min-h-[36px] px-2 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
               title="Switch UI language"
             >
@@ -619,7 +688,13 @@ export const ResearchApp: React.FC = () => {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 py-5 sm:py-7 space-y-5">
+      <main
+        className={
+          activeTab === "profile"
+            ? "flex-1 w-full max-w-5xl mx-auto px-1.5 sm:px-6 py-3 sm:py-6 space-y-5"
+            : "flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 py-5 sm:py-7 space-y-5"
+        }
+      >
         {activeTab === "research" && (
           <>
             <SearchForm
@@ -790,6 +865,30 @@ export const ResearchApp: React.FC = () => {
           </Suspense>
         )}
 
+        {activeTab === "profile" && (
+          <Suspense fallback={<LazySectionFallback />}>
+            <ProfilePage
+              user={user}
+              lang={profileLang}
+              history={history}
+              targetHandle={profileHandle}
+              onChangeLang={(next) => {
+                setProfileLang(next);
+                if (next === "ar" || next === "en") {
+                  setUiLang(next);
+                }
+              }}
+              onOpenAuth={() => {
+                setPendingEmailLinkPrompt(false);
+                setAuthModalOpen(true);
+              }}
+              onOpenResearchEntry={handleOpenHistoryEntry}
+              onBackToResearch={() => navigateTab("research")}
+              onSelectProfileHandle={(handle) => navigateTab("profile", handle)}
+            />
+          </Suspense>
+        )}
+
         {activeTab === "admin" && (
           <Suspense fallback={<LazySectionFallback />}>
             <AdminDashboard
@@ -931,6 +1030,7 @@ export const ResearchApp: React.FC = () => {
             user={user}
             quota={quota}
             onClose={() => setSettingsOpen(false)}
+            onOpenProfile={() => navigateTab("profile", null)}
             onOpenPremium={() => navigateTab("premium")}
             onAccountDeleted={() => {
               setHistory([]);

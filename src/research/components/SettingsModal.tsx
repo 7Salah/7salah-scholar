@@ -14,6 +14,7 @@ interface SettingsModalProps {
   user: User | null;
   quota: QuotaStatus | null;
   onClose: () => void;
+  onOpenProfile?: () => void;
   onOpenPremium: () => void;
   onAccountDeleted: () => void;
 }
@@ -24,6 +25,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   user,
   quota,
   onClose,
+  onOpenProfile,
   onOpenPremium,
   onAccountDeleted
 }) => {
@@ -112,6 +114,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {onOpenProfile && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenProfile();
+              }}
+              className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#D4AE74]/60 bg-[var(--tag-bg)] text-xs font-bold text-[var(--tag-text)] hover:brightness-95"
+            >
+              {t.viewProfileBtn}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

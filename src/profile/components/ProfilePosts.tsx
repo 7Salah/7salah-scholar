@@ -1,103 +1,449 @@
-import { Bookmark, Heart, MessageCircle } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import {
+  BadgeCheck,
+  Bookmark,
+  ExternalLink,
+  Heart,
+  Loader2,
+  MessageCircle,
+  Send,
+  Share2,
+  Trash2
+} from "lucide-react";
 import type { ProfileCopy } from "../i18n";
-import type { ProfilePost } from "../types";
+import type { PostKind, ProfilePost } from "../types";
 
 interface ProfilePostsProps {
   posts: ProfilePost[];
+  isOwner: boolean;
+  ownerMajor: string;
   copy: ProfileCopy;
+  onCreatePost: (payload: {
+    title: string;
+    body: string;
+    subject: string;
+    kind: PostKind;
+    doi?: string;
+  }) => Promise<void>;
+  onDeletePost: (postId: string) => Promise<void>;
   onToggleLike: (postId: string) => void;
   onToggleSave: (postId: string) => void;
+  onSharePost: (post: ProfilePost) => void;
+  onAddComment: (postId: string, body: string) => Promise<void>;
 }
 
 export function ProfilePosts({
   posts,
+  isOwner,
+  ownerMajor,
   copy,
+  onCreatePost,
+  onDeletePost,
   onToggleLike,
-  onToggleSave
+  onToggleSave,
+  onSharePost,
+  onAddComment
 }: ProfilePostsProps) {
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [subject, setSubject] = useState(ownerMajor || "");
+  const [doi, setDoi] = useState("");
+  const [kind, setKind] = useState<PostKind>("post");
+  const [publishing, setPublishing] = useState(false);
+
+  const [openCommentsMap, setOpenCommentsMap] = useState<Record<string, boolean>>({});
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [sendingCommentId, setSendingCommentId] = useState<string | null>(null);
+
+  const handleSubmitPost = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!body.trim() && !title.trim()) return;
+    setPublishing(true);
+    try {
+      await onCreatePost({
+        title: title.trim(),
+        body: body.trim() || title.trim(),
+        subject: subject.trim() || ownerMajor,
+        kind,
+        doi: doi.trim() || undefined
+      });
+      setTitle("");
+      setBody("");
+      setDoi("");
+      setComposerOpen(false);
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const handleSendComment = async (postId: string) => {
+    const text = (commentDrafts[postId] || "").trim();
+    if (!text) return;
+    setSendingCommentId(postId);
+    try {
+      await onAddComment(postId, text);
+      setCommentDrafts((prev) => ({ ...prev, [postId]: "" }));
+    } finally {
+      setSendingCommentId(null);
+    }
+  };
+
   return (
-    <section
-      id="profile-posts-section"
-      aria-labelledby="posts-heading"
-      className="min-[900px]:col-span-2 space-y-3"
-    >
-      <div className="flex items-center justify-between px-1">
-        <h2 id="posts-heading" className="text-[18px] font-extrabold text-[var(--text-primary)]">
-          {copy.postsTitle}
-        </h2>
-        <span className="text-sm font-semibold tabular-nums text-[var(--text-secondary)]">
-          {posts.length}
-        </span>
+    <section id="profile-posts-section" aria-labelledby="posts-heading" className="space-y-3">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <div className="flex items-center gap-2">
+          <h2 id="posts-heading" className="text-[16px] sm:text-[17.5px] font-extrabold text-[var(--text-primary)]">
+            {copy.postsTitle}
+          </h2>
+          <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-card)] tabular-nums text-[var(--text-secondary)]">
+            {posts.length}
+          </span>
+        </div>
+
+        {isOwner && !composerOpen && (
+          <button
+            type="button"
+            onClick={() => setComposerOpen(true)}
+            className="btn-gold-gradient min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+          >
+            <Send className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{copy.publishPost}</span>
+          </button>
+        )}
       </div>
 
+      {/* Owner Post Composer */}
+      {isOwner && composerOpen && (
+        <form onSubmit={handleSubmitPost} className="profile-card p-4 sm:p-5 space-y-3 border-[#D4AE74]/60">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-extrabold text-[var(--text-primary)]">
+              {copy.newPostHeading}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setComposerOpen(false)}
+              className="text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              {copy.cancel}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ["post", copy.postKindPost],
+                ["research", copy.postKindResearch],
+                ["question", copy.postKindQuestion],
+                ["experience", copy.postKindExperience]
+              ] as Array<[PostKind, string]>
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setKind(k)}
+                className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                  kind === k
+                    ? "bg-[#0E1546] text-white border-[#D4AE74]"
+                    : "bg-[var(--bg-surface)] border-[var(--border-card)] text-[var(--text-secondary)]"
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="text"
+            maxLength={160}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={copy.postTitlePlaceholder}
+            className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm text-[var(--text-primary)]"
+          />
+
+          <textarea
+            rows={3}
+            maxLength={3000}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder={copy.postBodyPlaceholder}
+            className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm leading-relaxed text-[var(--text-primary)] resize-y"
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input
+              type="text"
+              maxLength={80}
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder={copy.postSubjectPlaceholder}
+              className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-xs text-[var(--text-primary)]"
+            />
+            <input
+              type="text"
+              maxLength={160}
+              value={doi}
+              onChange={(e) => setDoi(e.target.value)}
+              placeholder={copy.postDoiPlaceholder}
+              dir="ltr"
+              className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-xs text-[var(--text-primary)]"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="submit"
+              disabled={publishing || (!body.trim() && !title.trim())}
+              className="btn-gold-gradient min-h-[42px] px-5 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 disabled:opacity-55 cursor-pointer"
+            >
+              {publishing && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+              <span>{publishing ? copy.publishingPost : copy.publishPost}</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Feed List */}
       {posts.length === 0 ? (
-        <div className="profile-card p-6 text-center text-[var(--text-secondary)] text-[15px]">
-          {copy.postsEmpty}
+        <div className="profile-card p-6 sm:p-8 text-center space-y-3">
+          <p className="text-[14.5px] text-[var(--text-secondary)]">{copy.postsEmpty}</p>
+          {isOwner && !composerOpen && (
+            <button
+              type="button"
+              onClick={() => setComposerOpen(true)}
+              className="btn-gold-gradient min-h-[42px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{copy.newPostHeading}</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
-          {posts.map((post) => (
-            <article key={post.id} className="profile-card p-5 sm:p-6">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)] mb-2">
-                <span className="text-[var(--gold-text)] font-bold">{post.subject}</span>
-                <span aria-hidden="true">·</span>
-                <span>{post.publishedAt}</span>
-              </div>
+          {posts.map((post) => {
+            const initial = Array.from(post.authorName || "7")[0] || "7";
+            const commentsOpen = Boolean(openCommentsMap[post.id]);
+            const showDistinctTitle =
+              post.title &&
+              post.title.trim() !== post.excerpt.trim().slice(0, post.title.trim().length);
 
-              <h3 className="text-[16.5px] sm:text-[17.5px] font-bold text-[var(--text-primary)] leading-snug">
-                {post.title}
-              </h3>
+            return (
+              <article key={post.id} className="profile-card p-4 sm:p-5">
+                {/* Author Header Row */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-full overflow-hidden border border-[#D4AE74] bg-gradient-to-br from-[#0E1546] to-[#14226B] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+                      {post.authorAvatarUrl ? (
+                        <img
+                          src={post.authorAvatarUrl}
+                          alt={post.authorName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span>{post.authorAvatar || initial}</span>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-extrabold text-[14.5px] text-[var(--text-primary)] truncate">
+                          {post.authorName}
+                        </span>
+                        {post.authorVerified && (
+                          <BadgeCheck
+                            className="w-4 h-4 fill-[#2563EB] text-white shrink-0"
+                            aria-label={copy.verifiedBadge}
+                          />
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
+                        <span>{post.publishedAt}</span>
+                        {post.subject && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-bold text-[var(--gold-text)]">{post.subject}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
 
-              <p className="mt-2 text-[15px] leading-[1.75] text-[var(--text-secondary)]">
-                {post.excerpt}
-              </p>
-
-              <div className="mt-4 pt-3 border-t border-[var(--border-card)] flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onToggleLike(post.id)}
-                    aria-pressed={Boolean(post.liked)}
-                    className={`min-h-[44px] px-3 rounded-xl text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
-                      post.liked
-                        ? "text-[#B91C1C] dark:text-[#F87171] bg-red-500/10"
-                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]"
-                    }`}
-                  >
-                    <Heart
-                      className={`w-4 h-4 ${post.liked ? "fill-current" : ""}`}
-                      aria-hidden="true"
-                    />
-                    <span>{post.likes}</span>
-                  </button>
-
-                  <span className="min-h-[44px] px-3 rounded-xl text-sm font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5 tabular-nums">
-                    <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                    <span>
-                      {post.comments} {copy.commentsWord}
-                    </span>
-                  </span>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => void onDeletePost(post.id)}
+                      aria-label={copy.deletePostBtn}
+                      title={copy.deletePostBtn}
+                      className="min-w-[36px] min-h-[36px] rounded-xl text-[var(--text-secondary)] hover:text-[var(--status-err)] hover:bg-red-500/10 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onToggleSave(post.id)}
-                  aria-pressed={Boolean(post.saved)}
-                  aria-label="save post"
-                  className={`min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                    post.saved
-                      ? "text-[#8B642B] dark:text-[#D4AE74] bg-[var(--tag-bg)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]"
-                  }`}
-                >
-                  <Bookmark
-                    className={`w-4 h-4 ${post.saved ? "fill-current" : ""}`}
-                    aria-hidden="true"
-                  />
-                </button>
-              </div>
-            </article>
-          ))}
+                {/* Body Content */}
+                {showDistinctTitle && (
+                  <h3 className="mt-3 text-[15.5px] sm:text-[16.5px] font-extrabold text-[var(--text-primary)] leading-snug">
+                    {post.title}
+                  </h3>
+                )}
+
+                <p className="mt-2 text-[14.5px] sm:text-[15px] leading-[1.75] text-[var(--text-primary)] whitespace-pre-line break-words">
+                  {post.excerpt}
+                </p>
+
+                {/* DOI / Reference pill */}
+                {post.doi && (
+                  <div className="mt-2.5">
+                    {/^https?:\/\//i.test(post.doi) ? (
+                      <a
+                        href={post.doi}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        dir="ltr"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] hover:border-[#D4AE74] text-xs font-semibold text-[#2563EB] dark:text-[#E5C793]"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span className="truncate max-w-[260px]">{post.doi}</span>
+                      </a>
+                    ) : (
+                      <span
+                        dir="ltr"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs font-semibold text-[var(--text-secondary)]"
+                      >
+                        <span>{copy.doiLabel}</span>
+                        <span>{post.doi}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Post Footer Actions */}
+                <div className="mt-3.5 pt-2.5 border-t border-[var(--border-card)] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onToggleLike(post.id)}
+                      aria-pressed={Boolean(post.liked)}
+                      className={`min-h-[40px] px-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
+                        post.liked
+                          ? "text-[#B91C1C] dark:text-[#F87171] bg-red-500/10"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]"
+                      }`}
+                    >
+                      <Heart
+                        className={`w-4 h-4 ${post.liked ? "fill-current" : ""}`}
+                        aria-hidden="true"
+                      />
+                      <span>{post.likes}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenCommentsMap((prev) => ({
+                          ...prev,
+                          [post.id]: !prev[post.id]
+                        }))
+                      }
+                      aria-expanded={commentsOpen}
+                      className="min-h-[40px] px-2.5 rounded-xl text-xs sm:text-sm font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] inline-flex items-center gap-1.5 cursor-pointer tabular-nums"
+                    >
+                      <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                      <span>
+                        {post.comments} {copy.commentsWord}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onSharePost(post)}
+                      aria-label={copy.share}
+                      className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] transition-colors cursor-pointer"
+                    >
+                      <Share2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onToggleSave(post.id)}
+                      aria-pressed={Boolean(post.saved)}
+                      aria-label="bookmark"
+                      className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                        post.saved
+                          ? "text-[#8B642B] dark:text-[#D4AE74] bg-[var(--tag-bg)]"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]"
+                      }`}
+                    >
+                      <Bookmark
+                        className={`w-4 h-4 ${post.saved ? "fill-current" : ""}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Inline Comments Drawer */}
+                {commentsOpen && (
+                  <div className="mt-3 pt-3 border-t border-[var(--border-card)] space-y-2.5">
+                    {post.commentItems.map((cmt) => (
+                      <div
+                        key={cmt.id}
+                        className="px-3 py-2 rounded-xl bg-[var(--bg-surface)] text-xs sm:text-[13px]"
+                      >
+                        <span className="font-extrabold text-[var(--text-primary)]">
+                          {cmt.authorName}
+                        </span>{" "}
+                        <span className="text-[var(--text-secondary)] break-words">
+                          {cmt.body}
+                        </span>
+                      </div>
+                    ))}
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        maxLength={500}
+                        value={commentDrafts[post.id] || ""}
+                        onChange={(e) =>
+                          setCommentDrafts((prev) => ({
+                            ...prev,
+                            [post.id]: e.target.value
+                          }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void handleSendComment(post.id);
+                          }
+                        }}
+                        placeholder={copy.writeCommentPlaceholder}
+                        className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-xs sm:text-[13px] text-[var(--text-primary)]"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          sendingCommentId === post.id ||
+                          !(commentDrafts[post.id] || "").trim()
+                        }
+                        onClick={() => void handleSendComment(post.id)}
+                        className="btn-gold-gradient min-h-[38px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                      >
+                        {sendingCommentId === post.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>{copy.sendCommentBtn}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
     </section>
