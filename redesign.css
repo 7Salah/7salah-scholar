@@ -114,7 +114,7 @@ body{background:radial-gradient(ellipse at 80% 0%,rgba(221,224,241,.55),transpar
 #view>.hero .chip{border-color:rgba(255,255,255,.24);background:rgba(255,255,255,.07);color:#f5f6fb;border-radius:20px;font-size:12px}
 #view>.hero .hero-check{display:inline-flex;align-items:center;gap:7px;margin-top:12px;color:#e6e9f2;font-size:12px}
 #view>.hero .hero-check input{accent-color:var(--ds-gold, #d9ad45)}
-#view>.hero .hero-ai-row{margin-top:12px}
+#view>.hero .hero-ai-row{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #view>.hero .hero-ai-cta{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:8px 13px;border:1px solid rgba(231,200,121,.45);border-radius:12px;background:rgba(217,173,69,.13);color:#f5dfaa;font-weight:700;font-size:12px}
 #view>.qa{margin:16px 0;gap:12px}
 #view>.qa button{min-height:88px;padding:13px 8px;border:1px solid var(--ds-line, #e5e7ef);border-radius:17px;background:var(--ds-surface, #fff);color:var(--ds-text, #111a38);box-shadow:var(--ds-shadow, 0 5px 16px rgba(8,13,50,.045));font-size:12px;line-height:1.5;transition:transform .18s,border-color .18s,box-shadow .18s}

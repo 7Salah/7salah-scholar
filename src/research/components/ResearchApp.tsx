@@ -5,6 +5,7 @@ import {
   Columns2,
   GraduationCap,
   History,
+  Home,
   Languages,
   Loader2,
   LogIn,
@@ -115,6 +116,8 @@ function tabFromPathname(pathname: string): ActiveTab {
   const clean = pathname.replace(/\/+$/, "") || "/";
   if (clean === "/admin") return "admin";
   if (clean === "/profile" || clean.startsWith("/profile/")) return "profile";
+  if (clean === "/compare") return "compare";
+  if (clean === "/history") return "history";
   if (clean === "/premium") return "premium";
   if (clean === "/terms") return "terms";
   if (clean === "/privacy") return "privacy";
@@ -140,6 +143,10 @@ function pathForTab(tab: ActiveTab, handle?: string | null): string {
       return "/admin";
     case "profile":
       return handle ? `/profile?u=${encodeURIComponent(handle)}` : "/profile";
+    case "compare":
+      return "/compare";
+    case "history":
+      return "/history";
     case "premium":
       return "/premium";
     case "terms":
@@ -147,7 +154,7 @@ function pathForTab(tab: ActiveTab, handle?: string | null): string {
     case "privacy":
       return "/privacy";
     default:
-      return "/";
+      return "/research";
   }
 }
 
@@ -537,25 +544,42 @@ export const ResearchApp: React.FC = () => {
       {/* Top App Bar — minimal on mobile (<768px), 3 zones on wide screens */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Zone 1: Brand */}
-          <button
-            type="button"
-            onClick={() => navigateTab("research")}
-            className="flex items-center gap-2 text-start shrink-0 whitespace-nowrap"
-          >
-            <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--navy-deep)] text-[var(--gold)] flex items-center justify-center border border-[var(--gold)]/45 shadow-xs">
-              <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5" />
-            </span>
-            <span className="text-base font-extrabold tracking-tight text-[var(--text-primary)]">
-              {t.brandName}
-            </span>
-          </button>
+          {/* Zone 1: Brand + Full Platform Link */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <a
+              href="/"
+              title={t.navFullPlatform}
+              aria-label={t.navFullPlatform}
+              className="md:hidden min-h-[36px] w-[36px] rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center justify-center shrink-0 transition-colors"
+            >
+              <Home className="w-4 h-4 text-[var(--gold-dark)]" />
+            </a>
+            <button
+              type="button"
+              onClick={() => navigateTab("research")}
+              className="flex items-center gap-2 text-start shrink-0 whitespace-nowrap"
+            >
+              <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--navy-deep)] text-[var(--gold)] flex items-center justify-center border border-[var(--gold)]/45 shadow-xs">
+                <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5" />
+              </span>
+              <span className="text-base font-extrabold tracking-tight text-[var(--text-primary)]">
+                {t.brandName}
+              </span>
+            </button>
+          </div>
 
           {/* Zone 2: Primary Nav Links (wide screens >= 768px) */}
           <nav
             aria-label="Primary navigation"
             className="hidden md:flex items-center gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--border-card)]"
           >
+            <a
+              href="/"
+              className="min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              <Home className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+              <span>{t.navFullPlatform}</span>
+            </a>
             <button
               type="button"
               onClick={() => navigateTab("research")}

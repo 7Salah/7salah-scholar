@@ -768,6 +768,10 @@ function renderHome(v){const q=queueFor(),nDue=q.due.length+q.fresh.length,done=
    h("button",{type:"button",class:"hero-ai-cta",onclick:()=>go("ai")},
     ic("sparkles",{s:17}),
     h("span",{},S.lang==="ar"?"افتح المساعد البحثي الذكي (تحليل PDF · مراجع APA/MLA · خطط بحث)":S.lang==="fr"?"Ouvrir l'Assistant IA (PDF · Références · Plans)":"Open AI Research Assistant (PDF Analyzer · APA/MLA · Outlines)")
+   ),
+   h("a",{href:"/research",class:"hero-ai-cta",style:"text-decoration:none"},
+    ic("book",{s:16}),
+    h("span",{},S.lang==="ar"?"ملخصات البحث والمقارنة":S.lang==="fr"?"Synthèses de recherche IA":"AI Research Briefs & Compare")
    )
   )));
  v.append(h("div",{class:"qa"},
@@ -932,6 +936,9 @@ function avBadge(size,big,col,emo){const T=Math.min(Math.max((col==null?myCol():
 function renderMe(v){const i=lvIdx(),nx=LV[i+1],cur=LV[i],pc=nx?Math.round((G.pts-cur)/(nx-cur)*100):100;
  v.append(h("div",{class:"hero"},h("div",{class:"eyebrow"},gt("eye")),h("div",{style:"display:flex;justify-content:center;margin-bottom:6px"},avBadge(64,true)),h("div",{style:"text-align:center;font-weight:700;margin-bottom:4px"},AVC[myCol()][0]),window.SC&&SC.me&&SC.me.researcher_uid?uidChip(SC.me.researcher_uid):null,h("h1",{},gt("lv")[i]),h("div",{style:"font-size:15px"},"⭐ "+G.pts+" "+gt("pts")+"  ·  🔥 "+streak()+" "+gt("streak")),
   h("div",{class:"bar"},h("i",{style:"width:"+pc+"%"})),h("div",{style:"font-size:13px;margin-top:6px;opacity:.9"},nx?(nx-G.pts)+" "+gt("next"):gt("max"))));
+ v.append(h("div",{class:"card",style:"display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"},
+  h("div",{style:"min-width:0;flex:1"},h("b",{},tr("الملف الأكاديمي المتكامل","Full Academic Profile")),h("div",{class:"meta"},tr("عرض الغلاف الجامعي، الهوية الأكاديمية، المنشورات، والمتابعين","View your campus cover, academic identity, posts, and followers"))),
+  h("a",{href:"/profile",class:"btn fill",style:"text-decoration:none"},ic("user",{s:16}),tr("فتح الملف الشخصي","Open Full Profile"))));
  v.append(h("div",{class:"tabs"},[["s","mS"],["r","mR"],["d","mD"]].map(([k,l])=>h("button",{class:S.me===k?"on":"",onclick:()=>{S.me=k;render()}},t(l)))));
  if(S.me==="r"){renderRem(v);return}
  if(S.me==="d"){renderData(v);return}
@@ -1372,6 +1379,9 @@ if(window.ScholarAuth&&typeof window.ScholarAuth.onChange==="function"){
   syncAuthBtn();
   render();
  });
+ if(typeof window.ScholarAuth.initBackground==="function"){
+  window.ScholarAuth.initBackground();
+ }
 }
 const VIEWS={home:renderHome,decks:renderDecks,deck:renderDeck,study:renderStudy,library:renderLibrary,res:renderResearch,play:renderPlay,quiz:renderQuiz,me:renderMe,help:renderHelp};
 function render(){

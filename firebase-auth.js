@@ -39944,6 +39944,14 @@ This typically indicates that your device does not have a healthy Internet conne
   var inMemoryIdToken = null;
   var currentUser = null;
   var listeners = /* @__PURE__ */ new Set();
+  function isAbortError(err) {
+    if (!err || typeof err !== "object") return false;
+    const rec = err;
+    const name4 = String(rec.name || "");
+    const code = String(rec.code || "");
+    const msg = String(rec.message || "");
+    return name4 === "AbortError" || code === "ABORT_ERR" || /abort|signal is aborted|transaction was aborted/i.test(msg);
+  }
   function withTimeout(promise, ms, label) {
     let timer;
     return new Promise((resolve, reject) => {
@@ -40016,13 +40024,17 @@ This typically indicates that your device does not have a healthy Internet conne
             STARTUP_TIMEOUT_MS,
             "Firestore testConnection"
           ).catch((error) => {
+            if (isAbortError(error)) return;
             if (error instanceof Error && error.message.includes("the client is offline")) {
               console.error("Please check your Firebase configuration.");
             }
           });
         }
         return firestore;
-      })();
+      })().catch((err) => {
+        dbPromise2 = null;
+        throw err;
+      });
     }
     return dbPromise2;
   }
@@ -40032,6 +40044,12 @@ This typically indicates that your device does not have a healthy Internet conne
     try {
       console.info("[7Salah Startup] 4/6 Initializing Firebase Auth in background...");
       const auth = ensureAuth();
+      if (typeof auth.authStateReady === "function") {
+        void auth.authStateReady().catch((err) => {
+          if (isAbortError(err)) return;
+          console.warn("[7Salah Startup] Firebase authStateReady skipped, staying in guest mode:", err);
+        });
+      }
       let firstEventLogged = false;
       onAuthStateChanged(
         auth,
@@ -40058,26 +40076,35 @@ This typically indicates that your device does not have a healthy Internet conne
           }
           listeners.forEach((cb) => {
             try {
-              cb(user);
+              void Promise.resolve(cb(user)).catch((err) => {
+                if (isAbortError(err)) return;
+                console.warn("[7Salah Startup] Auth listener error ignored:", err);
+              });
             } catch {
             }
           });
         },
         (err) => {
-          console.warn("[7Salah Startup] Firebase auth listener error, staying in guest mode:", err);
+          if (!isAbortError(err)) {
+            console.warn("[7Salah Startup] Firebase auth listener error, staying in guest mode:", err);
+          }
           listeners.forEach((cb) => {
             try {
-              cb(null);
+              void Promise.resolve(cb(null)).catch(() => {
+              });
             } catch {
             }
           });
         }
       );
     } catch (err) {
-      console.warn("[7Salah Startup] Firebase Auth init failed, staying in guest mode:", err);
+      if (!isAbortError(err)) {
+        console.warn("[7Salah Startup] Firebase Auth init failed, staying in guest mode:", err);
+      }
       listeners.forEach((cb) => {
         try {
-          cb(null);
+          void Promise.resolve(cb(null)).catch(() => {
+          });
         } catch {
         }
       });

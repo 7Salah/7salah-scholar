@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production tsx server.ts",
-    "build": "esbuild src/lib/firebase.ts --bundle --format=iife --outfile=firebase-auth.js --platform=browser && vite build",
+    "build": "esbuild src/lib/firebase.ts --bundle --format=iife --outfile=firebase-auth.js --platform=browser && vite build && node scripts/copy-platform-assets.mjs",
     "test": "node scripts/verify-universities.mjs",
     "lint": "tsc --noEmit"
   },

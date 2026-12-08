@@ -17,6 +17,7 @@ export interface UIStrings {
   navHistory: string;
   navProfile: string;
   navPremium: string;
+  navFullPlatform: string;
   darkModeLabel: string;
   lightModeLabel: string;
   langSwitchLabel: string;
@@ -238,6 +239,7 @@ const AR: UIStrings = {
   navHistory: "السجل",
   navProfile: "ملفي",
   navPremium: "Premium",
+  navFullPlatform: "المنصة الكاملة",
   darkModeLabel: "الوضع الداكن",
   lightModeLabel: "الوضع الفاتح",
   langSwitchLabel: "EN",
@@ -470,6 +472,7 @@ const EN: UIStrings = {
   navHistory: "History",
   navProfile: "Profile",
   navPremium: "Premium",
+  navFullPlatform: "Full App",
   darkModeLabel: "Dark mode",
   lightModeLabel: "Light mode",
   langSwitchLabel: "العربية",

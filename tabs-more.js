@@ -62,6 +62,31 @@
     return b;
   }
 
+  var PORTAL_LINKS=[
+    {
+      href:"/research",
+      icon:"sparkles",
+      label:{ar:"ملخصات البحث الذكية",en:"AI Research Briefs",fr:"Synthèses IA"}
+    },
+    {
+      href:"/profile",
+      icon:"user",
+      label:{ar:"الملف الأكاديمي المتكامل",en:"Academic Profile",fr:"Profil académique"}
+    }
+  ];
+
+  function renderPortalButton(item,l,clsName){
+    var svgHtml=typeof icp==="function"?makeSvg(icp(item.icon)):makeSvg("<circle cx='12' cy='12' r='9'/>");
+    var b=h("button",{
+      type:"button",
+      class:clsName||"",
+      onclick:function(){closeSheet();window.location.assign(item.href);}
+    });
+    b.innerHTML=svgHtml;
+    b.append(h("span",{},item.label[l]||item.label.en));
+    return b;
+  }
+
   function openSheet(rest,cur,nd,unread){
     closeSheet();
     var l=langCode();
@@ -72,9 +97,12 @@
       h("b",{},lbl()),
       closeBtn
     );
-    var grid=h("div",{class:"mgrid"},rest.map(function(x){
+    var tiles=rest.map(function(x){
       return renderNavButton(x,cur,nd,unread,"mtile",function(id){closeSheet();go(id);});
+    }).concat(PORTAL_LINKS.map(function(item){
+      return renderPortalButton(item,l,"mtile");
     }));
+    var grid=h("div",{class:"mgrid"},tiles);
     var wrap=h("div",{id:"msheet",class:"msheet",onclick:function(e){if(e.target===wrap)closeSheet()}},
       h("div",{class:"mpanel",role:"dialog","aria-modal":"true","aria-label":lbl()},
         h("div",{class:"mgrab"}),
@@ -144,6 +172,10 @@
           sideNodes.push(renderNavButton(x,cur,nd,unread,"",function(id){closeSheet();go(id);}));
         });
       }
+      sideNodes.push(h("div",{class:"sidebar-group-title"},{ar:"بوابة الباحث",en:"Research & Profile",fr:"Recherche & Profil"}[l]||"Research & Profile"));
+      PORTAL_LINKS.forEach(function(item){
+        sideNodes.push(renderPortalButton(item,l,""));
+      });
       sideEl.replaceChildren.apply(sideEl,sideNodes);
     }
 

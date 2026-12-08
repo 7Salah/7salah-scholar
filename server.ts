@@ -1508,6 +1508,40 @@ async function startServer() {
     reqPath.startsWith("/node_modules/") ||
     /\.[a-z0-9]{1,8}$/i.test(reqPath);
 
+  const isReactAppRoute = (reqPath: string) => {
+    const clean = (reqPath || "/").replace(/\/+$/, "") || "/";
+    return (
+      clean === "/research" ||
+      clean === "/compare" ||
+      clean === "/history" ||
+      clean === "/profile" ||
+      clean.startsWith("/profile/") ||
+      clean === "/premium" ||
+      clean === "/admin" ||
+      clean === "/terms" ||
+      clean === "/privacy"
+    );
+  };
+
+  const isFullPlatformRoute = (reqPath: string) => {
+    const clean = (reqPath || "/").replace(/\/+$/, "") || "/";
+    return (
+      clean === "/" ||
+      clean === "/app" ||
+      clean === "/platform" ||
+      clean === "/legacy-platform.html"
+    );
+  };
+
+  const legacyCssFiles = new Set([
+    "/styles.css",
+    "/x.css",
+    "/lecture.css",
+    "/redesign.css",
+    "/languages.css",
+    "/design-tokens.css"
+  ]);
+
   let viteDevServer: any = null;
   if (!IS_PROD) {
     try {
@@ -1524,12 +1558,48 @@ async function startServer() {
   if (viteDevServer) {
     app.use(async (req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
+      if (legacyCssFiles.has(req.path)) {
+        const cssPath = path.join(__dirname, req.path.slice(1));
+        if (fs.existsSync(cssPath)) {
+          res.setHeader("Content-Type", "text/css; charset=utf-8");
+          res.sendFile(cssPath);
+          return;
+        }
+      }
+      if (isFullPlatformRoute(req.path)) {
+        try {
+          const platformHtmlPath = path.join(__dirname, "legacy-platform.html");
+          const rawPlatform = fs.readFileSync(platformHtmlPath, "utf8");
+          res
+            .status(200)
+            .setHeader("Cache-Control", "no-store, no-cache, must-revalidate")
+            .setHeader("Content-Type", "text/html; charset=utf-8")
+            .end(rawPlatform);
+        } catch (err) {
+          next(err);
+        }
+        return;
+      }
       if (isViteOrAssetPath(req.path)) return next();
+      if (isReactAppRoute(req.path)) {
+        try {
+          const htmlPath = path.join(__dirname, "index.html");
+          const rawHtml = fs.readFileSync(htmlPath, "utf8");
+          const transformed = await viteDevServer.transformIndexHtml(req.originalUrl, rawHtml);
+          res.status(200).setHeader("Content-Type", "text/html; charset=utf-8").end(transformed);
+        } catch (err) {
+          next(err);
+        }
+        return;
+      }
       try {
-        const htmlPath = path.join(__dirname, "index.html");
-        const rawHtml = fs.readFileSync(htmlPath, "utf8");
-        const transformed = await viteDevServer.transformIndexHtml(req.originalUrl, rawHtml);
-        res.status(200).setHeader("Content-Type", "text/html; charset=utf-8").end(transformed);
+        const platformHtmlPath = path.join(__dirname, "legacy-platform.html");
+        const rawPlatform = fs.readFileSync(platformHtmlPath, "utf8");
+        res
+          .status(200)
+          .setHeader("Cache-Control", "no-store, no-cache, must-revalidate")
+          .setHeader("Content-Type", "text/html; charset=utf-8")
+          .end(rawPlatform);
       } catch (err) {
         next(err);
       }
@@ -1540,6 +1610,8 @@ async function startServer() {
     const distDir = path.join(__dirname, "dist");
     const distAssetsDir = path.resolve(distDir, "assets");
     const distIndex = path.join(distDir, "index.html");
+    const distPlatformHtml = path.join(distDir, "legacy-platform.html");
+    const rootPlatformHtml = path.join(__dirname, "legacy-platform.html");
     const gzipCache = new Map<string, Buffer>();
 
     app.get("/assets/{*assetPath}", (req, res, next) => {
@@ -1600,9 +1672,34 @@ async function startServer() {
     );
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
+      if (isFullPlatformRoute(req.path)) {
+        const targetPlatform = fs.existsSync(distPlatformHtml) ? distPlatformHtml : rootPlatformHtml;
+        if (!fs.existsSync(targetPlatform)) {
+          res.status(500).send("Platform build missing. Please run npm run build.");
+          return;
+        }
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+        res.sendFile(targetPlatform);
+        return;
+      }
       if (isViteOrAssetPath(req.path)) return next();
+      if (isReactAppRoute(req.path)) {
+        if (!fs.existsSync(distIndex)) {
+          console.error("[server] Production dist/index.html missing at:", distIndex);
+          res.status(500).send("Production build missing. Please run npm run build.");
+          return;
+        }
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+        res.sendFile(distIndex);
+        return;
+      }
+      const fallbackPlatform = fs.existsSync(distPlatformHtml) ? distPlatformHtml : rootPlatformHtml;
+      if (fs.existsSync(fallbackPlatform)) {
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+        res.sendFile(fallbackPlatform);
+        return;
+      }
       if (!fs.existsSync(distIndex)) {
-        console.error("[server] Production dist/index.html missing at:", distIndex);
         res.status(500).send("Production build missing. Please run npm run build.");
         return;
       }
