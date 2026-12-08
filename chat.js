@@ -16,7 +16,8 @@ const grpAv=n=>h("div",{class:"cav gav",style:"width:"+n+"px;height:"+n+"px"},ic
 async function chatList(v){
  const cTr=(a,e,f)=>S.lang==="ar"?a:S.lang==="fr"?(f||e):e;
  const canNotif=("Notification" in window&&Notification.permission==="default");
- v.append(h("div",{class:"cquick",style:"--n:"+(canNotif?3:2)},
+ v.append(h("div",{class:"cquick",style:"--n:"+(canNotif?4:3)},
+  h("button",{class:"qtile",onclick:()=>go("rooms")},h("i",{},ic("video")),h("span",{},cTr("غرف الدراسة بالفيديو","Video Study Rooms","Salles vidéo"))),
   h("button",{class:"qtile",onclick:newGroupModal},h("i",{},ic("users")),h("span",{},cTr("مجموعة جديدة","New Group","Nouveau groupe"))),
   h("button",{class:"qtile",onclick:discoverModal},h("i",{},ic("compass")),h("span",{},cTr("اكتشف / رمز دعوة","Discover / Invite","Découvrir / Code"))),
   canNotif?h("button",{class:"qtile",onclick:async()=>{await Notification.requestPermission();render()}},h("i",{},ic("bell")),h("span",{},cTr("فعّل الإشعارات","Notifications","Notifications"))):null));

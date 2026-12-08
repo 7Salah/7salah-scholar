@@ -31,7 +31,7 @@ export function ProfileAvatar({
   const showImg = Boolean(avatarUrl && !imgFailed);
   const trimmedName = (name || "").trim();
   const initialChar = trimmedName ? Array.from(trimmedName)[0] : "7";
-  const fallbackSymbol = avatarEmoji || initialChar;
+  const fallbackSymbol = initialChar;
 
   return (
     <div className="relative z-10 -mt-[68px] sm:-mt-[82px] flex justify-center">

@@ -1,14 +1,20 @@
-import { FileText, FlaskConical, Info, Users } from "lucide-react";
+import { FileText, FlaskConical, Info, Settings, Users } from "lucide-react";
 import type { ProfileCopy } from "../i18n";
 import type { ProfileTab } from "../types";
 
 interface ProfileTabsProps {
   activeTab: ProfileTab;
+  isOwner?: boolean;
   copy: ProfileCopy;
   onChange: (tab: ProfileTab) => void;
 }
 
-export function ProfileTabs({ activeTab, copy, onChange }: ProfileTabsProps) {
+export function ProfileTabs({
+  activeTab,
+  isOwner = true,
+  copy,
+  onChange
+}: ProfileTabsProps) {
   const tabs: Array<{ key: ProfileTab; label: string; icon: typeof FileText }> = [
     { key: "posts", label: copy.tabPosts, icon: FileText },
     { key: "research", label: copy.tabResearch, icon: FlaskConical },
@@ -16,11 +22,18 @@ export function ProfileTabs({ activeTab, copy, onChange }: ProfileTabsProps) {
     { key: "about", label: copy.tabAbout, icon: Info }
   ];
 
+  if (isOwner) {
+    tabs.push({ key: "settings", label: copy.tabSettings, icon: Settings });
+  }
+
   return (
     <div
       role="tablist"
       aria-label="Profile sections"
-      className="grid grid-cols-4 gap-1.5 sm:gap-2.5"
+      className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 no-scrollbar sm:grid sm:overflow-visible"
+      style={{
+        gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))`
+      }}
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;
@@ -32,7 +45,7 @@ export function ProfileTabs({ activeTab, copy, onChange }: ProfileTabsProps) {
             role="tab"
             aria-selected={selected}
             onClick={() => onChange(tab.key)}
-            className={`min-h-[44px] px-1.5 sm:px-3 py-2 rounded-2xl border text-[11.5px] sm:text-[13.5px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-all duration-150 cursor-pointer whitespace-nowrap overflow-hidden ${
+            className={`min-h-[44px] px-3 sm:px-2.5 py-2 rounded-2xl border text-[12px] sm:text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 sm:shrink ${
               selected
                 ? "text-white border-[#D4AE74] shadow-sm"
                 : "bg-[var(--bg-card)] border-[var(--border-card)] text-[var(--text-primary)] hover:border-[#D4AE74]/70"

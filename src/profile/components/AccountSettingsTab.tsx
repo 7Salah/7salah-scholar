@@ -1,0 +1,425 @@
+import React, { useRef, useState } from "react";
+import type { User } from "firebase/auth";
+import {
+  Bell,
+  Download,
+  EyeOff,
+  Languages,
+  LogIn,
+  LogOut,
+  Moon,
+  Pencil,
+  ShieldCheck,
+  Sun,
+  Trash2,
+  Upload
+} from "lucide-react";
+import { ScholarAuth } from "../../lib/firebase";
+import { deleteServerAccountData } from "../../research/api";
+import type { ProfileCopy } from "../i18n";
+import type { Language, UserProfile } from "../types";
+
+interface AccountSettingsTabProps {
+  user: User | null;
+  profile: UserProfile;
+  lang: Language;
+  darkMode: boolean;
+  copy: ProfileCopy;
+  onChangeLang: (next: Language) => void;
+  onToggleDarkMode: (next?: boolean) => void;
+  onEditIdentity: () => void;
+  onOpenAuth?: () => void;
+  onOpenTerms?: () => void;
+  onOpenPrivacy?: () => void;
+  onAccountDeleted?: () => void;
+  onNotify: (msg: string) => void;
+}
+
+function remindersHref(): string {
+  if (typeof window !== "undefined") {
+    const p = window.location.pathname;
+    if (p === "/7salah-scholar" || p.startsWith("/7salah-scholar/")) {
+      return "/7salah-scholar/legacy-platform.html#tab=rem";
+    }
+  }
+  return "/#tab=rem";
+}
+
+export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
+  user,
+  profile,
+  lang,
+  darkMode,
+  copy,
+  onChangeLang,
+  onToggleDarkMode,
+  onEditIdentity,
+  onOpenAuth,
+  onOpenTerms,
+  onOpenPrivacy,
+  onAccountDeleted,
+  onNotify
+}) => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [hideRank, setHideRank] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("7s_hide_rank") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [busyAction, setBusyAction] = useState(false);
+
+  const handleToggleHideRank = () => {
+    const next = !hideRank;
+    setHideRank(next);
+    try {
+      localStorage.setItem("7s_hide_rank", next ? "1" : "0");
+    } catch {}
+    onNotify(copy.savedToast);
+  };
+
+  const handleExportBackup = () => {
+    const out: Record<string, string> = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && /^7s_/.test(k) && k !== "7s_instx" && k !== "7s_tour") {
+          const val = localStorage.getItem(k);
+          if (val !== null) out[k] = val;
+        }
+      }
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `7salah-backup-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+        a.remove();
+      }, 1200);
+    } catch {
+      onNotify(copy.backupInvalidToast);
+    }
+  };
+
+  const handleImportBackup = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("invalid");
+        }
+        const keys = Object.keys(parsed).filter(
+          (k) =>
+            /^7s_[\w-]{1,40}$/.test(k) &&
+            typeof parsed[k] === "string" &&
+            parsed[k].length < 5_000_000
+        );
+        if (!keys.length) throw new Error("empty");
+        keys.forEach((k) => {
+          localStorage.setItem(k, parsed[k]);
+        });
+        onNotify(copy.backupImportedToast);
+      } catch {
+        onNotify(copy.backupInvalidToast);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleSignOut = async () => {
+    setBusyAction(true);
+    try {
+      await ScholarAuth.signOut();
+      onNotify(copy.savedToast);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!user || busyAction) return;
+    if (typeof window !== "undefined" && !window.confirm(copy.deleteConfirmMsg)) {
+      return;
+    }
+    setBusyAction(true);
+    try {
+      await deleteServerAccountData(lang === "ar" ? "ar" : "en");
+      try {
+        const fsService = await import("../../research/firestoreService");
+        await fsService.deleteAllUserFirestoreData(user.uid);
+      } catch {}
+      await ScholarAuth.signOut();
+      onAccountDeleted?.();
+      onNotify(copy.accountDeletedToast);
+    } catch {
+      onNotify(copy.saveErrorToast);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  return (
+    <section
+      id="profile-settings-section"
+      aria-labelledby="profile-settings-heading"
+      className="space-y-3.5"
+    >
+      <div className="px-1">
+        <h2
+          id="profile-settings-heading"
+          className="text-[16px] sm:text-[18px] font-extrabold text-[var(--text-primary)]"
+        >
+          {copy.settingsTitle}
+        </h2>
+        <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-0.5">
+          {copy.settingsSubtitle}
+        </p>
+      </div>
+
+      {/* 1. Academic Identity & Display */}
+      <div className="profile-card p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3.5 border-b border-[var(--border-card)]">
+          <div className="min-w-0">
+            <div className="text-sm font-extrabold text-[var(--text-primary)] truncate">
+              {profile.name}
+            </div>
+            <div className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+              {[profile.university, profile.major, profile.level].filter(Boolean).join(" · ") ||
+                copy.emptyAcademicCta}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onEditIdentity}
+            className="btn-gold-gradient min-h-[42px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{copy.editIdentityBtn}</span>
+          </button>
+        </div>
+
+        {/* Appearance & Language */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="space-y-2">
+            <label className="text-xs font-extrabold text-[var(--text-secondary)] block">
+              {copy.appearanceLabel}
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onToggleDarkMode(false)}
+                className={`min-h-[42px] px-3 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  !darkMode
+                    ? "bg-[#0E1546] text-[#E5C793] border-[#D4AE74]"
+                    : "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-card)]"
+                }`}
+              >
+                <Sun className="w-4 h-4" aria-hidden="true" />
+                <span>{copy.lightTheme}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleDarkMode(true)}
+                className={`min-h-[42px] px-3 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  darkMode
+                    ? "bg-[#0E1546] text-[#E5C793] border-[#D4AE74]"
+                    : "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-card)]"
+                }`}
+              >
+                <Moon className="w-4 h-4" aria-hidden="true" />
+                <span>{copy.darkTheme}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-extrabold text-[var(--text-secondary)] flex items-center gap-1.5">
+              <Languages className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+              <span>{copy.languageLabel}</span>
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  ["ar", "العربية"],
+                  ["en", "English"],
+                  ["fr", "Français"]
+                ] as Array<[Language, string]>
+              ).map(([code, label]) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => onChangeLang(code)}
+                  className={`min-h-[42px] px-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                    lang === code
+                      ? "bg-[#0E1546] text-[#E5C793] border-[#D4AE74]"
+                      : "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-card)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Privacy & Leaderboard Visibility */}
+      <div className="profile-card p-4 sm:p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <EyeOff className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
+          <h3 className="text-sm font-extrabold text-[var(--text-primary)]">{copy.privacyTitle}</h3>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={hideRank}
+          onClick={handleToggleHideRank}
+          className="w-full min-h-[48px] p-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] flex items-center justify-between gap-3 text-start cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="text-xs sm:text-sm font-bold text-[var(--text-primary)]">
+              {copy.hideLeaderboardLabel}
+            </div>
+            <div className="text-[11px] sm:text-xs text-[var(--text-secondary)] mt-0.5">
+              {copy.hideLeaderboardHint}
+            </div>
+          </div>
+          <span
+            className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 inline-flex items-center ${
+              hideRank ? "bg-[#0E1546] justify-end" : "bg-[var(--border-card)] justify-start"
+            }`}
+          >
+            <span className="w-5 h-5 rounded-full bg-white shadow-xs" />
+          </span>
+        </button>
+      </div>
+
+      {/* 3. Local Backup & Study Reminders */}
+      <div className="profile-card p-4 sm:p-5 space-y-3">
+        <h3 className="text-sm font-extrabold text-[var(--text-primary)]">{copy.backupTitle}</h3>
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{copy.backupDesc}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="min-h-[42px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#D4AE74] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+            <span>{copy.exportBackupBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="min-h-[42px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#D4AE74] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+            <span>{copy.importBackupBtn}</span>
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              handleImportBackup(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+
+          <a
+            href={remindersHref()}
+            className="min-h-[42px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#D4AE74] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5"
+          >
+            <Bell className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+            <span>{copy.remindersBtn}</span>
+          </a>
+        </div>
+      </div>
+
+      {/* 4. Account Security & Legal Links */}
+      <div className="profile-card p-4 sm:p-5 space-y-3.5">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
+          <h3 className="text-sm font-extrabold text-[var(--text-primary)]">
+            {copy.accountSecurityTitle}
+          </h3>
+        </div>
+
+        {user ? (
+          <div className="space-y-3">
+            <p className="text-xs text-[var(--text-secondary)]">
+              {copy.signedInAs}:{" "}
+              <span className="font-bold text-[var(--text-primary)]" dir="ltr">
+                {user.email || user.displayName || profile.username}
+              </span>
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleSignOut()}
+                className="min-h-[42px] px-4 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{copy.signOutBtn}</span>
+              </button>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleDeleteAccount()}
+                className="min-h-[42px] px-4 rounded-xl border border-[var(--status-err)]/35 bg-[var(--status-err-bg)] text-xs font-extrabold text-[var(--status-err)] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{copy.deleteAccountBtn}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          onOpenAuth && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="btn-gold-gradient min-h-[42px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{copy.signInToSyncBtn}</span>
+            </button>
+          )
+        )}
+
+        {(onOpenTerms || onOpenPrivacy) && (
+          <div className="pt-3 border-t border-[var(--border-card)] flex flex-wrap items-center gap-3 text-xs font-bold text-[var(--text-secondary)]">
+            <span>{copy.legalTitle}:</span>
+            {onOpenTerms && (
+              <button
+                type="button"
+                onClick={onOpenTerms}
+                className="hover:text-[var(--text-primary)] hover:underline cursor-pointer"
+              >
+                {copy.termsBtn}
+              </button>
+            )}
+            {onOpenPrivacy && (
+              <button
+                type="button"
+                onClick={onOpenPrivacy}
+                className="hover:text-[var(--text-primary)] hover:underline cursor-pointer"
+              >
+                {copy.privacyBtn}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};

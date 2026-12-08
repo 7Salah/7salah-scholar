@@ -2,37 +2,31 @@
 header.topbar{padding:8px 12px;gap:8px;margin-inline:0}
 header .header-actions{position:static;display:flex;align-items:center;gap:6px}
 #hmenu-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;margin:0}
-#hmenu{position:absolute;top:calc(100% + 6px);inset-inline-end:12px;z-index:30;
-  min-width:210px;padding:6px;display:flex;flex-direction:column;gap:2px;
+#hmenu{position:absolute;top:calc(100% + 6px);inset-inline-end:12px;z-index:40;
+  min-width:236px;max-height:78dvh;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:4px;
   background:var(--ds-surface, var(--card));border:1px solid var(--ds-line, var(--line));border-radius:16px;
-  box-shadow:0 14px 34px rgba(11,40,84,.25)}
+  box-shadow:0 16px 38px rgba(11,40,84,.25)}
 #hmenu[hidden]{display:none}
-#hmenu>button{width:100%!important;height:auto!important;min-height:46px;
+.hmenu-cap{padding:4px 10px 2px;font-size:11px;font-weight:800;color:var(--ds-muted, var(--mute));letter-spacing:.04em;text-transform:uppercase}
+.hmenu-tools,.hmenu-sys{display:flex;flex-direction:column;gap:2px}
+.hmenu-sep{height:1px;background:var(--ds-line, var(--line));margin:4px 6px}
+#hmenu button{width:100%!important;height:auto!important;min-height:44px;
   padding:0 12px!important;flex:none;display:flex;align-items:center;
   justify-content:flex-start;gap:12px;border:0;border-radius:12px;
-  background:transparent;box-shadow:none;color:var(--ds-text, var(--ink));text-align:start}
-#hmenu>button:hover,#hmenu>button:active{background:var(--ds-surface-2, var(--soft))}
-#hmenu>button::after{content:attr(aria-label);font-size:14.5px;font-weight:600}
-#hmenu>button svg{width:20px;height:20px;flex:none}
-
-/* Mobile More Sheet (#msheet) */
-.msheet{position:fixed;inset:0;z-index:60;background:var(--ds-overlay, rgba(5,15,35,.52));display:flex;align-items:flex-end;justify-content:center;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
-.mpanel{width:100%;max-width:560px;background:var(--ds-surface, var(--card));color:var(--ds-text, var(--ink));border-top:1px solid var(--ds-line, var(--line));border-radius:24px 24px 0 0;padding:10px 16px calc(22px + env(safe-area-inset-bottom,0px));box-shadow:0 -12px 40px rgba(0,0,0,.3)}
-.mgrab{width:40px;height:4px;border-radius:2px;background:var(--ds-line, var(--line));margin:0 auto 10px}
-.mhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;padding:0 2px}
-.mhead b{font-size:16px;font-weight:800;color:var(--ds-text, var(--ink))}
-.mclose{width:36px;height:36px;border-radius:50%;border:1px solid var(--ds-line, var(--line));background:var(--ds-surface-2, var(--soft));color:var(--ds-text, var(--ink));display:grid;place-items:center;padding:0}
-.mclose .ic{width:18px;height:18px;margin:0}
-.mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.mtile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:84px;padding:14px 6px;border:1px solid var(--ds-line, var(--line));border-radius:16px;background:var(--ds-surface-2, var(--soft));color:var(--ds-text, var(--ink));font-size:12.5px;font-weight:700;text-align:center;transition:background-color .16s ease,border-color .16s ease,color .16s ease}
-.mtile svg{width:24px;height:24px;stroke:var(--ds-gold, #d9ad45);fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;margin:0}
-.mtile span:not(.dot){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mtile .dot{position:absolute;top:7px;inset-inline-end:7px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#b92c3b;color:#fff;font:800 10.5px/18px system-ui,sans-serif}
-.mtile.on{background:var(--ds-navy, #050b2b);color:#fff;border-color:var(--ds-gold, #d9ad45)}
-.mtile.on svg{stroke:var(--ds-gold, #d9ad45)}
+  background:transparent;box-shadow:none;color:var(--ds-text, var(--ink));text-align:start;font-size:14px;font-weight:600}
+#hmenu button:hover,#hmenu button:active{background:var(--ds-surface-2, var(--soft))}
+#hmenu button.on{background:color-mix(in srgb,var(--ds-gold, #d9ad45) 16%,transparent);color:var(--ds-gold-ink, #725313);font-weight:800}
+#hmenu .hmenu-sys>button::after{content:attr(aria-label);font-size:14px;font-weight:600}
+#hmenu button svg{width:19px;height:19px;flex:none}
+@media(min-width:900px){#hmenu .hmenu-tools,#hmenu .hmenu-sep{display:none!important}}
 
 /* Live indicator pulse */
 .live-pulse-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e5484d;margin-inline-end:6px;vertical-align:middle;box-shadow:0 0 0 3px rgba(229,72,77,.2)}
+
+/* Platform Footer */
+.app-footer{margin-top:24px;padding:18px 16px 14px;border-top:1px solid var(--ds-line, var(--line));display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;font-size:12.5px;color:var(--ds-muted, var(--mute));text-align:center}
+.app-footer a{color:var(--ds-text-2, var(--ink));font-weight:700;text-decoration:none}
+.app-footer a:hover{color:var(--ds-gold-ink, var(--blue));text-decoration:underline}
 
 /* 7SALAH Scholar — responsive visual refresh */
 :root{--bg:#f4f5fa;--card:#fff;--ink:#111a38;--mute:#68718a;--blue:#080d32;--blue2:#17214d;--teal:#d9ad45;--amber:#d9ad45;--line:#e4e6ef;--soft:#f0f1f7;--sh:0 5px 18px rgba(7,13,45,.07);--navy:#080d32;--gold:#d9ad45}
@@ -78,10 +72,10 @@ body{background:radial-gradient(ellipse at 80% 0%,rgba(221,224,241,.55),transpar
  .app{max-width:760px;padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))}
  .hero{border-radius:0 0 22px 22px}
  .brand .logo{background:#080d32;border:1px solid #d9ad45;box-shadow:none}
- #tabbar{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:600px;margin-inline:auto;padding:4px 6px;border-radius:24px;background:color-mix(in srgb,var(--ds-surface, var(--card)) 94%,transparent)!important;border:1px solid var(--ds-line, var(--line))!important;box-shadow:var(--ds-shadow, var(--sh))!important}
- #tabbar .in2{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;max-width:100%;overflow:visible}
- #tabbar button{flex:none;min-width:0;width:100%;min-height:50px;padding:6px 2px 5px;border:0!important;border-radius:16px;font-size:10.5px;font-weight:700;gap:3px;color:var(--ds-muted, var(--mute));overflow:hidden}
- #tabbar button svg.ic{width:19px;height:19px;margin:0;stroke-width:1.75;flex:none}
+ #tabbar{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:560px;margin-inline:auto;padding:4px 6px;border-radius:24px;background:color-mix(in srgb,var(--ds-surface, var(--card)) 94%,transparent)!important;border:1px solid var(--ds-line, var(--line))!important;box-shadow:var(--ds-shadow, var(--sh))!important}
+ #tabbar .in2{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;max-width:100%;overflow:visible}
+ #tabbar button{flex:none;min-width:0;width:100%;min-height:52px;padding:6px 2px 5px;border:0!important;border-radius:16px;font-size:11px;font-weight:700;gap:3px;color:var(--ds-muted, var(--mute));overflow:hidden}
+ #tabbar button svg.ic{width:20px;height:20px;margin:0;stroke-width:1.75;flex:none}
  #tabbar button span:not(.dot){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
  #tabbar button.on{background:color-mix(in srgb,var(--ds-gold, #d9ad45) 16%,transparent)!important;color:var(--ds-gold-ink, #725313);font-weight:800}
  #tabbar button.on svg.ic{stroke:var(--ds-gold-ink, var(--ds-gold));stroke-width:2}

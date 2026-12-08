@@ -1,65 +1,26 @@
-/* 7SALAH Scholar — Unified Responsive Navigation (Desktop Sidebar + Mobile Bottom Bar + More Sheet) */
+/* 7SALAH Scholar — Unified Navigation (5 Essential Bottom Tabs + Clean Desktop Sidebar) */
 (function(){
   "use strict";
 
+  // Strictly 5 primary tabs on mobile bottom bar (no duplicate "More" tab)
   var MAIN=["home","res","univ","com","me"];
 
-  var NAV_GROUPS=[
-    {
-      key:"study",
-      label:{ar:"الدراسة والبحث",en:"Study & Research",fr:"Étude & Recherche"},
-      ids:["home","res","decks","library","langs"]
-    },
-    {
-      key:"network",
-      label:{ar:"الشبكة الأكاديمية",en:"Academic Network",fr:"Réseau académique"},
-      ids:["univ","com","rooms"]
-    },
-    {
-      key:"tools",
-      label:{ar:"الذكاء والحساب",en:"AI, Practice & Profile",fr:"IA, Pratique & Profil"},
-      ids:["ai","play","me"]
-    }
-  ];
+  var SECONDARY_IDS=["decks","library","langs","rooms","ai","play"];
 
   function langCode(){
     return (typeof S!=="undefined"&&S.lang)?S.lang:((document.documentElement.lang||"ar").slice(0,2));
-  }
-
-  function lbl(){
-    return {ar:"المزيد",en:"More",fr:"Plus"}[langCode()]||"More";
-  }
-
-  function closeSheet(){
-    var s=document.getElementById("msheet");
-    if(s)s.remove();
   }
 
   function makeSvg(svgInner){
     return "<svg class='ic' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true' focusable='false'>"+svgInner+"</svg>";
   }
 
-  function syncSidebarChrome(){
-    var l=langCode();
-    var cap=document.getElementById("sidebar-caption");
-    if(cap)cap.textContent={ar:"التنقل الأكاديمي",en:"ACADEMIC WORKSPACE",fr:"ESPACE ACADÉMIQUE"}[l]||"ACADEMIC WORKSPACE";
-    var foot=document.getElementById("sidebar-foot");
-    if(foot)foot.textContent={ar:"تعلّم · راجع · تفوّق",en:"Learn · Review · Excel",fr:"Apprendre · Réviser · Réussir"}[l]||"Learn · Review · Excel";
-  }
-
-  function renderNavButton(x,cur,nd,unread,clsName,onSelect){
-    var b=h("button",{
-      type:"button",
-      class:(clsName?clsName+" ":"")+(cur===x[0]?"on":""),
-      "data-tab":x[0],
-      "aria-current":cur===x[0]?"page":null,
-      onclick:function(){if(onSelect)onSelect(x[0]);else go(x[0]);}
-    });
-    b.innerHTML=makeSvg(x[2]);
-    b.append(h("span",{},t(x[1])));
-    if(x[0]==="decks"&&nd)b.append(h("span",{class:"dot"},nd>99?"99+":String(nd)));
-    if(x[0]==="com"&&unread)b.append(h("span",{class:"dot"},unread>99?"99+":String(unread)));
-    return b;
+  function profileHref(handle){
+    if(typeof window.unifiedProfileHref==="function")return window.unifiedProfileHref(handle);
+    var p=(typeof location!=="undefined"&&location.pathname)||"/";
+    var m=p.match(/^(\/7salah-scholar)(?:\/|$)/);
+    if(m)return m[1]+"/?tab=profile"+(handle?"&u="+encodeURIComponent(handle):"");
+    return "/profile"+(handle?"?u="+encodeURIComponent(handle):"");
   }
 
   function portalHref(tab){
@@ -69,16 +30,42 @@
     return "/"+tab;
   }
 
+  function syncSidebarChrome(){
+    var l=langCode();
+    var cap=document.getElementById("sidebar-caption");
+    if(cap)cap.textContent={ar:"التنقل الرئيسي",en:"PRIMARY NAVIGATION",fr:"NAVIGATION PRINCIPALE"}[l]||"PRIMARY NAVIGATION";
+    var foot=document.getElementById("sidebar-foot");
+    if(foot)foot.textContent={ar:"تعلّم · راجع · تفوّق",en:"Learn · Review · Excel",fr:"Apprendre · Réviser · Réussir"}[l]||"Learn · Review · Excel";
+  }
+
+  function navigateTabItem(id){
+    if(id==="me"){
+      window.location.assign(profileHref());
+      return;
+    }
+    if(typeof go==="function")go(id);
+  }
+
+  function renderNavButton(x,cur,nd,unread,clsName){
+    var b=h("button",{
+      type:"button",
+      class:(clsName?clsName+" ":"")+(cur===x[0]?"on":""),
+      "data-tab":x[0],
+      "aria-current":cur===x[0]?"page":null,
+      onclick:function(){navigateTabItem(x[0]);}
+    });
+    b.innerHTML=makeSvg(x[2]);
+    b.append(h("span",{},t(x[1])));
+    if(x[0]==="decks"&&nd)b.append(h("span",{class:"dot"},nd>99?"99+":String(nd)));
+    if(x[0]==="com"&&unread)b.append(h("span",{class:"dot"},unread>99?"99+":String(unread)));
+    return b;
+  }
+
   var PORTAL_LINKS=[
     {
       tab:"research",
       icon:"sparkles",
       label:{ar:"ملخصات البحث الذكية",en:"AI Research Briefs",fr:"Synthèses IA"}
-    },
-    {
-      tab:"profile",
-      icon:"user",
-      label:{ar:"الملف الأكاديمي المتكامل",en:"Academic Profile",fr:"Profil académique"}
     }
   ];
 
@@ -87,40 +74,47 @@
     var b=h("button",{
       type:"button",
       class:clsName||"",
-      onclick:function(){closeSheet();window.location.assign(portalHref(item.tab));}
+      onclick:function(){window.location.assign(portalHref(item.tab));}
     });
     b.innerHTML=svgHtml;
     b.append(h("span",{},item.label[l]||item.label.en));
     return b;
   }
 
-  function openSheet(rest,cur,nd,unread){
-    closeSheet();
+  window.getSecondaryNavItems=function(){
     var l=langCode();
-    var closeLabel={ar:"إغلاق",en:"Close",fr:"Fermer"}[l]||"Close";
-    var closeBtn=h("button",{type:"button",class:"mclose","aria-label":closeLabel,onclick:closeSheet},
-      typeof ic==="function"?ic("x",{s:18}):"×");
-    var head=h("div",{class:"mhead"},
-      h("b",{},lbl()),
-      closeBtn
-    );
-    var tiles=rest.map(function(x){
-      return renderNavButton(x,cur,nd,unread,"mtile",function(id){closeSheet();go(id);});
-    }).concat(PORTAL_LINKS.map(function(item){
-      return renderPortalButton(item,l,"mtile");
-    }));
-    var grid=h("div",{class:"mgrid"},tiles);
-    var wrap=h("div",{id:"msheet",class:"msheet",onclick:function(e){if(e.target===wrap)closeSheet()}},
-      h("div",{class:"mpanel",role:"dialog","aria-modal":"true","aria-label":lbl()},
-        h("div",{class:"mgrab"}),
-        head,
-        grid));
-    document.body.append(wrap);
-  }
-
-  document.addEventListener("keydown",function(e){
-    if(e.key==="Escape")closeSheet();
-  });
+    var list=[];
+    SECONDARY_IDS.forEach(function(id){
+      var x=TABS.find(function(item){return item[0]===id;});
+      if(x){
+        list.push({
+          id:x[0],
+          label:t(x[1]),
+          svg:x[2],
+          onClick:function(){go(x[0]);}
+        });
+      }
+    });
+    TABS.forEach(function(x){
+      if(MAIN.indexOf(x[0])<0&&SECONDARY_IDS.indexOf(x[0])<0){
+        list.push({
+          id:x[0],
+          label:t(x[1]),
+          svg:x[2],
+          onClick:function(){go(x[0]);}
+        });
+      }
+    });
+    PORTAL_LINKS.forEach(function(item){
+      list.push({
+        id:item.tab,
+        label:item.label[l]||item.label.en,
+        svg:typeof icp==="function"?icp(item.icon):"<circle cx='12' cy='12' r='9'/>",
+        onClick:function(){window.location.assign(portalHref(item.tab));}
+      });
+    });
+    return list;
+  };
 
   window.buildTabs=function(){
     var cur=TABMAP[S.tab]||S.tab;
@@ -130,62 +124,39 @@
 
     syncSidebarChrome();
 
-    // 1. Mobile bottom bar: Home, Research, Universities, Community, Profile + More
-    var main=MAIN.map(function(id){return TABS.find(function(x){return x[0]===id})}).filter(Boolean);
-    var rest=TABS.filter(function(x){return MAIN.indexOf(x[0])<0});
-
+    // 1. Mobile Bottom Bar: Strictly 5 essential tabs (Home, Search, Universities, Community, Account)
+    var main=MAIN.map(function(id){return TABS.find(function(x){return x[0]===id;});}).filter(Boolean);
     var mobileNodes=main.map(function(x){
-      return renderNavButton(x,cur,nd,unread,"",function(id){closeSheet();go(id);});
+      return renderNavButton(x,cur,nd,unread,"");
     });
-
-    if(rest.length){
-      var on=rest.some(function(x){return x[0]===cur});
-      var m=h("button",{
-        type:"button",
-        class:on?"on":"",
-        "data-tab":"_more",
-        "aria-haspopup":"dialog",
-        onclick:function(){openSheet(rest,cur,nd,unread);}
-      });
-      var gridSvg=typeof icp==="function"?icp("grid"):"<rect x='3.5' y='3.5' width='7' height='7' rx='1.5'/><rect x='13.5' y='3.5' width='7' height='7' rx='1.5'/><rect x='3.5' y='13.5' width='7' height='7' rx='1.5'/><rect x='13.5' y='13.5' width='7' height='7' rx='1.5'/>";
-      m.innerHTML=makeSvg(gridSvg);
-      m.append(h("span",{},lbl()));
-      var hiddenAlert=(rest.some(function(x){return x[0]==="decks"})?nd:0)+(rest.some(function(x){return x[0]==="com"})?unread:0);
-      if(hiddenAlert)m.append(h("span",{class:"dot"},hiddenAlert>99?"99+":String(hiddenAlert)));
-      mobileNodes.push(m);
-    }
 
     var tabsEl=document.getElementById("tabs");
     if(tabsEl)tabsEl.replaceChildren.apply(tabsEl,mobileNodes);
 
-    // 2. Desktop sidebar (#side-tabs): cleanly grouped vertical academic workspace navigation
+    // 2. Desktop Sidebar: Primary 5 + Secondary Study Tools (Zero duplication)
     var sideEl=document.getElementById("side-tabs");
     if(sideEl){
-      var usedIds={};
       var sideNodes=[];
-      NAV_GROUPS.forEach(function(grp){
-        var items=grp.ids.map(function(id){return TABS.find(function(x){return x[0]===id})}).filter(Boolean);
-        if(!items.length)return;
-        sideNodes.push(h("div",{class:"sidebar-group-title"},grp.label[l]||grp.label.en));
-        items.forEach(function(x){
-          usedIds[x[0]]=true;
-          sideNodes.push(renderNavButton(x,cur,nd,unread,"",function(id){closeSheet();go(id);}));
-        });
+      main.forEach(function(x){
+        sideNodes.push(renderNavButton(x,cur,nd,unread,""));
       });
-      var extra=TABS.filter(function(x){return !usedIds[x[0]]});
-      if(extra.length){
-        sideNodes.push(h("div",{class:"sidebar-group-title"},lbl()));
-        extra.forEach(function(x){
-          sideNodes.push(renderNavButton(x,cur,nd,unread,"",function(id){closeSheet();go(id);}));
+
+      var secItems=SECONDARY_IDS.map(function(id){return TABS.find(function(x){return x[0]===id;});}).filter(Boolean);
+      var extra=TABS.filter(function(x){return MAIN.indexOf(x[0])<0&&SECONDARY_IDS.indexOf(x[0])<0;});
+      var allTools=secItems.concat(extra);
+      if(allTools.length||PORTAL_LINKS.length){
+        sideNodes.push(h("div",{class:"sidebar-group-title"},{ar:"أدوات الدراسة والبحث",en:"Study & Research Tools",fr:"Outils d'étude"}[l]||"Tools"));
+        allTools.forEach(function(x){
+          sideNodes.push(renderNavButton(x,cur,nd,unread,""));
+        });
+        PORTAL_LINKS.forEach(function(item){
+          sideNodes.push(renderPortalButton(item,l,""));
         });
       }
-      sideNodes.push(h("div",{class:"sidebar-group-title"},{ar:"بوابة الباحث",en:"Research & Profile",fr:"Recherche & Profil"}[l]||"Research & Profile"));
-      PORTAL_LINKS.forEach(function(item){
-        sideNodes.push(renderPortalButton(item,l,""));
-      });
       sideEl.replaceChildren.apply(sideEl,sideNodes);
     }
 
+    if(typeof window.refreshHeaderToolsMenu==="function")window.refreshHeaderToolsMenu();
     if(typeof window.paintDot==="function")window.paintDot();
   };
 

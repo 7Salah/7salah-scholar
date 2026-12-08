@@ -15,7 +15,8 @@ import {
   Sparkles,
   Sun,
   User as UserIcon,
-  UserCircle2
+  UserCircle2,
+  Users
 } from "lucide-react";
 import type { Language as ProfileLanguage } from "../../profile/types";
 import {
@@ -203,9 +204,30 @@ const LazySectionFallback: React.FC = () => (
 );
 
 export const ResearchApp: React.FC = () => {
-  const [uiLang, setUiLang] = useState<BriefLanguage>("ar");
-  const [profileLang, setProfileLang] = useState<ProfileLanguage>("ar");
-  const [darkMode, setDarkMode] = useState<boolean>(false);
+  const [uiLang, setUiLang] = useState<BriefLanguage>(() => {
+    try {
+      const saved = localStorage.getItem("7s_lang");
+      if (saved === "en") return "en";
+    } catch {}
+    return "ar";
+  });
+  const [profileLang, setProfileLang] = useState<ProfileLanguage>(() => {
+    try {
+      const saved = localStorage.getItem("7s_lang");
+      if (saved === "en" || saved === "fr" || saved === "ar") return saved;
+    } catch {}
+    return "ar";
+  });
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem("7s_theme");
+      if (saved === "dark") return true;
+      if (saved === "light") return false;
+      return typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)")?.matches;
+    } catch {
+      return false;
+    }
+  });
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => tabFromLocation());
   const fullPlatformHref = activeBasePrefix()
     ? `${activeBasePrefix()}/legacy-platform.html`
@@ -290,10 +312,17 @@ export const ResearchApp: React.FC = () => {
     const activeDocLang = activeTab === "profile" ? profileLang : uiLang;
     document.documentElement.lang = activeDocLang;
     document.documentElement.dir = activeDocLang === "ar" ? "rtl" : "ltr";
+    try {
+      localStorage.setItem("7s_lang", activeDocLang);
+    } catch {}
   }, [uiLang, profileLang, activeTab]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
+    document.documentElement.setAttribute("data-theme", darkMode ? "dark" : "light");
+    try {
+      localStorage.setItem("7s_theme", darkMode ? "dark" : "light");
+    } catch {}
   }, [darkMode]);
 
   const refreshQuota = useCallback(
@@ -733,11 +762,15 @@ export const ResearchApp: React.FC = () => {
             {user ? (
               <button
                 type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[var(--gold)]/55 bg-[var(--tag-bg)] text-xs font-bold text-[var(--tag-text)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                onClick={() => navigateTab("profile", null)}
+                className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                  activeTab === "profile"
+                    ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
+                    : "border-[var(--gold)]/55 bg-[var(--tag-bg)] text-[var(--tag-text)] hover:border-[var(--gold)]"
+                }`}
               >
                 <UserCircle2 className="w-4 h-4" />
-                <span>{t.accountBtn}</span>
+                <span>{user.displayName?.split(/\s+/)[0] || t.accountBtn}</span>
               </button>
             ) : (
               <button
@@ -939,6 +972,7 @@ export const ResearchApp: React.FC = () => {
             <ProfilePage
               user={user}
               lang={profileLang}
+              darkMode={darkMode}
               history={history}
               targetHandle={profileHandle}
               onChangeLang={(next) => {
@@ -946,6 +980,12 @@ export const ResearchApp: React.FC = () => {
                 if (next === "ar" || next === "en") {
                   setUiLang(next);
                 }
+                try {
+                  localStorage.setItem("7s_lang", next);
+                } catch {}
+              }}
+              onToggleDarkMode={(nextDark) => {
+                setDarkMode((prev) => (typeof nextDark === "boolean" ? nextDark : !prev));
               }}
               onOpenAuth={() => {
                 setPendingEmailLinkPrompt(false);
@@ -954,6 +994,13 @@ export const ResearchApp: React.FC = () => {
               onOpenResearchEntry={handleOpenHistoryEntry}
               onBackToResearch={() => navigateTab("research")}
               onSelectProfileHandle={(handle) => navigateTab("profile", handle)}
+              onOpenTerms={() => navigateTab("terms")}
+              onOpenPrivacy={() => navigateTab("privacy")}
+              onAccountDeleted={() => {
+                setHistory([]);
+                setCurrentBrief(null);
+                void refreshQuota(null);
+              }}
             />
           </Suspense>
         )}
@@ -1005,71 +1052,77 @@ export const ResearchApp: React.FC = () => {
         </div>
       </footer>
 
-      {/* Fixed Bottom Navigation Bar on mobile (<768px) */}
+      {/* Fixed Bottom Navigation Bar on mobile (<768px) — Strictly 5 Unified Tabs */}
       <nav
         aria-label="Mobile navigation"
-        dir={uiLang === "ar" ? "rtl" : "ltr"}
+        dir={profileLang === "ar" ? "rtl" : "ltr"}
         className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md pb-[max(0.375rem,env(safe-area-inset-bottom))]"
       >
-        <div className="max-w-lg mx-auto grid grid-cols-4 gap-1 px-2 pt-1.5">
+        <div className="max-w-lg mx-auto grid grid-cols-5 gap-1 px-1.5 pt-1.5">
+          <a
+            href={`${fullPlatformHref}#tab=home`}
+            className="min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors"
+          >
+            <Home className="w-4 h-4 shrink-0" />
+            <span className="truncate max-w-full">
+              {profileLang === "ar" ? "الرئيسية" : profileLang === "fr" ? "Accueil" : "Home"}
+            </span>
+          </a>
+
           <button
             type="button"
             onClick={() => navigateTab("research")}
-            aria-current={activeTab === "research" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
-              activeTab === "research"
+            aria-current={
+              activeTab === "research" || activeTab === "compare" || activeTab === "history" || activeTab === "premium"
+                ? "page"
+                : undefined
+            }
+            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors cursor-pointer ${
+              activeTab === "research" || activeTab === "compare" || activeTab === "history" || activeTab === "premium"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
             <Search className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full">{t.navSearch}</span>
+            <span className="truncate max-w-full">
+              {profileLang === "ar" ? "بحث" : profileLang === "fr" ? "Recherche" : "Search"}
+            </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigateTab("history")}
-            aria-current={activeTab === "history" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
-              activeTab === "history"
-                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
-            }`}
+          <a
+            href={`${fullPlatformHref}#tab=univ`}
+            className="min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors"
           >
-            <History className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full">{t.navHistory}</span>
-          </button>
+            <GraduationCap className="w-4 h-4 shrink-0" />
+            <span className="truncate max-w-full">
+              {profileLang === "ar" ? "الجامعات" : profileLang === "fr" ? "Universités" : "Universities"}
+            </span>
+          </a>
 
-          <button
-            type="button"
-            onClick={() => navigateTab("compare")}
-            aria-current={activeTab === "compare" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
-              activeTab === "compare"
-                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
-            }`}
+          <a
+            href={`${fullPlatformHref}#tab=com`}
+            className="min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors"
           >
-            <Columns2 className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full">{t.navCompare}</span>
-          </button>
+            <Users className="w-4 h-4 shrink-0" />
+            <span className="truncate max-w-full">
+              {profileLang === "ar" ? "المجتمع" : profileLang === "fr" ? "Communauté" : "Community"}
+            </span>
+          </a>
 
           <button
             type="button"
-            onClick={() => navigateTab("premium")}
-            aria-current={activeTab === "premium" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
-              activeTab === "premium"
+            onClick={() => navigateTab("profile", null)}
+            aria-current={activeTab === "profile" ? "page" : undefined}
+            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors cursor-pointer ${
+              activeTab === "profile"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/55 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
-            <Sparkles
-              className={`w-4 h-4 shrink-0 ${
-                activeTab === "premium" ? "text-[var(--gold-text)]" : "text-[var(--gold-dark)]"
-              }`}
-            />
-            <span className="truncate max-w-full">{t.navPremium}</span>
+            <UserIcon className="w-4 h-4 shrink-0" />
+            <span className="truncate max-w-full">
+              {profileLang === "ar" ? "حسابي" : profileLang === "fr" ? "Compte" : "Account"}
+            </span>
           </button>
         </div>
       </nav>

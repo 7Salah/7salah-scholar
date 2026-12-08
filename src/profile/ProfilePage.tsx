@@ -10,6 +10,7 @@ import {
   FlaskConical,
   GraduationCap,
   LogIn,
+  Settings,
   Sparkles,
   UserPlus
 } from "lucide-react";
@@ -53,17 +54,23 @@ import { ProfilePosts } from "./components/ProfilePosts";
 import { AboutBlock } from "./components/AboutBlock";
 import { EditProfileSheet } from "./components/EditProfileSheet";
 import { FollowersModal } from "./components/FollowersModal";
+import { AccountSettingsTab } from "./components/AccountSettingsTab";
 
 export interface ProfilePageProps {
   user?: User | null;
   lang?: Language;
+  darkMode?: boolean;
   history?: HistoryEntry[];
   targetHandle?: string | null;
   onChangeLang?: (next: Language) => void;
+  onToggleDarkMode?: (next?: boolean) => void;
   onOpenAuth?: () => void;
   onOpenResearchEntry?: (entry: HistoryEntry) => void;
   onBackToResearch?: () => void;
   onSelectProfileHandle?: (handle: string | null) => void;
+  onOpenTerms?: () => void;
+  onOpenPrivacy?: () => void;
+  onAccountDeleted?: () => void;
 }
 
 const EMPTY_CONNECTIONS: ConnectionsBundle = {
@@ -76,13 +83,18 @@ const EMPTY_CONNECTIONS: ConnectionsBundle = {
 export function ProfilePage({
   user = null,
   lang: controlledLang,
+  darkMode = false,
   history = [],
   targetHandle = null,
   onChangeLang,
+  onToggleDarkMode,
   onOpenAuth,
   onOpenResearchEntry,
   onBackToResearch,
-  onSelectProfileHandle
+  onSelectProfileHandle,
+  onOpenTerms,
+  onOpenPrivacy,
+  onAccountDeleted
 }: ProfilePageProps) {
   const [internalLang, setInternalLang] = useState<Language>("ar");
   const lang = controlledLang ?? internalLang;
@@ -91,6 +103,22 @@ export function ProfilePage({
   const handleLanguageChange = (next: Language) => {
     if (onChangeLang) onChangeLang(next);
     else setInternalLang(next);
+  };
+
+  const handleThemeToggle = (next?: boolean) => {
+    if (onToggleDarkMode) {
+      onToggleDarkMode(next);
+      return;
+    }
+    if (typeof document !== "undefined") {
+      const isCurrentlyDark = document.documentElement.classList.contains("dark");
+      const targetDark = typeof next === "boolean" ? next : !isCurrentlyDark;
+      document.documentElement.classList.toggle("dark", targetDark);
+      document.documentElement.setAttribute("data-theme", targetDark ? "dark" : "light");
+      try {
+        localStorage.setItem("7s_theme", targetDark ? "dark" : "light");
+      } catch {}
+    }
   };
 
   const viewerId = useMemo(() => getOrCreatePeerId(user), [user]);
@@ -209,12 +237,18 @@ export function ProfilePage({
     void refreshData();
   };
 
+  const buildShareUrl = useCallback((handleOrId: string) => {
+    if (typeof window === "undefined") return "";
+    const p = window.location.pathname || "/";
+    if (p === "/7salah-scholar" || p.startsWith("/7salah-scholar/")) {
+      return `${window.location.origin}/7salah-scholar/?tab=profile&u=${encodeURIComponent(handleOrId)}`;
+    }
+    return `${window.location.origin}/profile?u=${encodeURIComponent(handleOrId)}`;
+  }, []);
+
   const handleShareProfile = async () => {
     const targetSlug = displayedProfile.username || displayedProfile.id;
-    const shareUrl =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/profile?u=${encodeURIComponent(targetSlug)}`
-        : "";
+    const shareUrl = buildShareUrl(targetSlug);
 
     if (isOwner) {
       void saveRealProfile(user, ownerProfile);
@@ -316,10 +350,7 @@ export function ProfilePage({
   };
 
   const handleSharePost = async (post: ProfilePost) => {
-    const url =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/profile?u=${encodeURIComponent(post.authorHandle || displayedProfile.username)}`
-        : "";
+    const url = buildShareUrl(post.authorHandle || displayedProfile.username);
     try {
       if (navigator.clipboard?.writeText && url) {
         await navigator.clipboard.writeText(url);
@@ -398,14 +429,14 @@ export function ProfilePage({
 
   return (
     <div dir={copy.dir} className="w-full max-w-5xl mx-auto space-y-3.5 sm:space-y-4">
-      {/* Subtle Top Controls Bar (Back + AR/EN/FR quick pills + Guest sync nudge) */}
+      {/* Subtle Top Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-2">
           {onBackToResearch && (
             <button
               type="button"
               onClick={onBackToResearch}
-              className="min-h-[34px] px-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-card)] hover:border-[#D4AE74] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[36px] px-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-card)] hover:border-[#D4AE74] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180 text-[#C99A5B]" aria-hidden="true" />
               <span>{copy.backToResearch}</span>
@@ -413,26 +444,52 @@ export function ProfilePage({
           )}
         </div>
 
-        {/* Dedicated AR / EN / FR Selector */}
-        <div
-          role="group"
-          aria-label="Profile language"
-          className="inline-flex rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] p-0.5"
-        >
-          {(["ar", "en", "fr"] as Language[]).map((code) => (
+        <div className="flex items-center gap-2">
+          {isOwner && (
             <button
-              key={code}
               type="button"
-              onClick={() => handleLanguageChange(code)}
-              className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-extrabold uppercase transition-colors cursor-pointer ${
-                lang === code
-                  ? "bg-[#0E1546] text-[#E5C793]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              onClick={() => {
+                setActiveTab("settings");
+                window.setTimeout(() => {
+                  document
+                    .getElementById("profile-settings-section")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }, 60);
+              }}
+              aria-label={copy.openSettingsLabel}
+              title={copy.openSettingsLabel}
+              className={`min-h-[36px] px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                activeTab === "settings"
+                  ? "bg-[#0E1546] text-[#E5C793] border-[#D4AE74]"
+                  : "bg-[var(--bg-card)] border-[var(--border-card)] text-[var(--text-primary)] hover:border-[#D4AE74]"
               }`}
             >
-              {code}
+              <Settings className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+              <span className="hidden sm:inline">{copy.tabSettings}</span>
             </button>
-          ))}
+          )}
+
+          {/* Dedicated AR / EN / FR Selector */}
+          <div
+            role="group"
+            aria-label="Profile language"
+            className="inline-flex rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] p-0.5"
+          >
+            {(["ar", "en", "fr"] as Language[]).map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => handleLanguageChange(code)}
+                className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-extrabold uppercase transition-colors cursor-pointer ${
+                  lang === code
+                    ? "bg-[#0E1546] text-[#E5C793]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -544,8 +601,13 @@ export function ProfilePage({
 
       <AchievementsSection achievements={achievements} copy={copy} />
 
-      {/* 4 Profile Tabs */}
-      <ProfileTabs activeTab={activeTab} copy={copy} onChange={setActiveTab} />
+      {/* Profile Tabs (4 for visitors, 5 incl. Settings & Privacy for owner) */}
+      <ProfileTabs
+        activeTab={!isOwner && activeTab === "settings" ? "posts" : activeTab}
+        isOwner={isOwner}
+        copy={copy}
+        onChange={setActiveTab}
+      />
 
       {/* Active Tab Content */}
       <div className="transition-opacity duration-200">
@@ -809,6 +871,24 @@ export function ProfilePage({
             isOwner={isOwner}
             copy={copy}
             onEditClick={() => setEditOpen(true)}
+          />
+        )}
+
+        {activeTab === "settings" && isOwner && (
+          <AccountSettingsTab
+            user={user}
+            profile={ownerProfile}
+            lang={lang}
+            darkMode={darkMode}
+            copy={copy}
+            onChangeLang={handleLanguageChange}
+            onToggleDarkMode={handleThemeToggle}
+            onEditIdentity={() => setEditOpen(true)}
+            onOpenAuth={onOpenAuth}
+            onOpenTerms={onOpenTerms}
+            onOpenPrivacy={onOpenPrivacy}
+            onAccountDeleted={onAccountDeleted}
+            onNotify={showToast}
           />
         )}
       </div>

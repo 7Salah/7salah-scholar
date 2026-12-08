@@ -37,6 +37,34 @@ export interface ProfileCopy {
   tabResearch: string;
   tabFollowers: string;
   tabAbout: string;
+  tabSettings: string;
+  openSettingsLabel: string;
+  settingsTitle: string;
+  settingsSubtitle: string;
+  editIdentityBtn: string;
+  appearanceLabel: string;
+  lightTheme: string;
+  darkTheme: string;
+  languageLabel: string;
+  privacyTitle: string;
+  hideLeaderboardLabel: string;
+  hideLeaderboardHint: string;
+  backupTitle: string;
+  backupDesc: string;
+  exportBackupBtn: string;
+  importBackupBtn: string;
+  backupImportedToast: string;
+  backupInvalidToast: string;
+  remindersBtn: string;
+  accountSecurityTitle: string;
+  signedInAs: string;
+  signOutBtn: string;
+  deleteAccountBtn: string;
+  deleteConfirmMsg: string;
+  accountDeletedToast: string;
+  legalTitle: string;
+  termsBtn: string;
+  privacyBtn: string;
   postsTitle: string;
   emptyAcademicCta: string;
   emptyBioCta: string;
@@ -167,6 +195,34 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     tabResearch: "أبحاثي",
     tabFollowers: "المتابَعون",
     tabAbout: "حولي",
+    tabSettings: "الإعدادات والخصوصية",
+    openSettingsLabel: "إعدادات الحساب والخصوصية",
+    settingsTitle: "إعدادات الحساب والخصوصية",
+    settingsSubtitle: "إدارة الهوية الأكاديمية، المظهر، اللغة، خصوصية الظهور، ونسخ البيانات الاحتياطي.",
+    editIdentityBtn: "تعديل البيانات الأكاديمية والتخصص",
+    appearanceLabel: "المظهر العام",
+    lightTheme: "الوضع الفاتح",
+    darkTheme: "الوضع الداكن",
+    languageLabel: "لغة الواجهة",
+    privacyTitle: "الخصوصية والظهور",
+    hideLeaderboardLabel: "إخفاء ترتيبي من قائمة أبرز الباحثين",
+    hideLeaderboardHint: "عند التفعيل لن يظهر اسمك ونقاطك في الترتيب العام للباحثين.",
+    backupTitle: "النسخ الاحتياطي وتذكيرات الدراسة",
+    backupDesc: "صدّر نسخة احتياطية من حزمك، مصادر البحث المحفوظة، وتذكيراتك بصيغة JSON أو استعدها.",
+    exportBackupBtn: "تصدير نسخة احتياطية",
+    importBackupBtn: "استيراد نسخة احتياطية",
+    backupImportedToast: "تم استيراد النسخة الاحتياطية بنجاح ✓",
+    backupInvalidToast: "ملف النسخة الاحتياطية غير صالح.",
+    remindersBtn: "إدارة تذكيرات الدراسة",
+    accountSecurityTitle: "الحساب والأمان",
+    signedInAs: "مسجّل الدخول عبر",
+    signOutBtn: "تسجيل الخروج",
+    deleteAccountBtn: "حذف الحساب نهائياً",
+    deleteConfirmMsg: "سيتم حذف حسابك وإزالة بيانات جلستك. هل أنت متأكد من المتابعة؟",
+    accountDeletedToast: "تم حذف الحساب وتسجيل الخروج.",
+    legalTitle: "الشروط والسياسات",
+    termsBtn: "الشروط والأحكام",
+    privacyBtn: "سياسة الخصوصية",
     postsTitle: "منشوراتي الأكاديمية",
     emptyAcademicCta: "أكمل بيانات جامعتك وتخصصك",
     emptyBioCta: "أضف نبذة تعرّف بأبحاثك وطموحك الأكاديمي",
@@ -295,6 +351,34 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     tabResearch: "My Research",
     tabFollowers: "Connections",
     tabAbout: "About",
+    tabSettings: "Settings & Privacy",
+    openSettingsLabel: "Account & Privacy Settings",
+    settingsTitle: "Account & Privacy Settings",
+    settingsSubtitle: "Manage your academic identity, appearance, language, leaderboard visibility, and backups.",
+    editIdentityBtn: "Edit academic profile & specialty",
+    appearanceLabel: "Appearance",
+    lightTheme: "Light Mode",
+    darkTheme: "Dark Mode",
+    languageLabel: "Interface Language",
+    privacyTitle: "Privacy & Visibility",
+    hideLeaderboardLabel: "Hide my rank from the Academic Leaderboard",
+    hideLeaderboardHint: "When enabled, your profile and score will stay hidden from public rankings.",
+    backupTitle: "Backup & Study Reminders",
+    backupDesc: "Export or restore your local decks, saved papers, and study schedule as JSON.",
+    exportBackupBtn: "Export Backup",
+    importBackupBtn: "Import Backup",
+    backupImportedToast: "Backup imported successfully ✓",
+    backupInvalidToast: "Invalid backup JSON file.",
+    remindersBtn: "Manage Study Reminders",
+    accountSecurityTitle: "Account & Security",
+    signedInAs: "Signed in as",
+    signOutBtn: "Sign Out",
+    deleteAccountBtn: "Delete Account",
+    deleteConfirmMsg: "This will permanently delete your account and sign you out. Continue?",
+    accountDeletedToast: "Account deleted.",
+    legalTitle: "Terms & Policies",
+    termsBtn: "Terms of Use",
+    privacyBtn: "Privacy Policy",
     postsTitle: "Academic Posts",
     emptyAcademicCta: "Complete your university and major",
     emptyBioCta: "Write a short bio about your research focus",
@@ -423,6 +507,34 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     tabResearch: "Recherches",
     tabFollowers: "Réseau",
     tabAbout: "À propos",
+    tabSettings: "Paramètres",
+    openSettingsLabel: "Paramètres du compte et confidentialité",
+    settingsTitle: "Paramètres du compte et confidentialité",
+    settingsSubtitle: "Gérez votre identité académique, l'apparence, la langue, la confidentialité et les sauvegardes.",
+    editIdentityBtn: "Modifier le profil académique et la spécialité",
+    appearanceLabel: "Apparence",
+    lightTheme: "Mode clair",
+    darkTheme: "Mode sombre",
+    languageLabel: "Langue de l'interface",
+    privacyTitle: "Confidentialité et visibilité",
+    hideLeaderboardLabel: "Masquer mon rang du classement académique",
+    hideLeaderboardHint: "Une fois activé, votre profil et votre score n'apparaissent pas dans le classement public.",
+    backupTitle: "Sauvegarde et rappels d'étude",
+    backupDesc: "Exportez ou restaurez vos paquets, sources enregistrées et rappels au format JSON.",
+    exportBackupBtn: "Exporter la sauvegarde",
+    importBackupBtn: "Importer une sauvegarde",
+    backupImportedToast: "Sauvegarde importée avec succès ✓",
+    backupInvalidToast: "Fichier de sauvegarde invalide.",
+    remindersBtn: "Gérer les rappels d'étude",
+    accountSecurityTitle: "Compte et sécurité",
+    signedInAs: "Connecté avec",
+    signOutBtn: "Déconnexion",
+    deleteAccountBtn: "Supprimer le compte",
+    deleteConfirmMsg: "Votre compte sera définitivement supprimé. Continuer ?",
+    accountDeletedToast: "Compte supprimé.",
+    legalTitle: "Conditions et confidentialité",
+    termsBtn: "Conditions d'utilisation",
+    privacyBtn: "Politique de confidentialité",
     postsTitle: "Publications académiques",
     emptyAcademicCta: "Complétez votre université et spécialité",
     emptyBioCta: "Rédigez une courte bio sur vos recherches",

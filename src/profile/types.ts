@@ -2,7 +2,7 @@ export type Language = "ar" | "en" | "fr";
 
 export type ThemeMode = "light" | "dark";
 
-export type ProfileTab = "posts" | "research" | "followers" | "about";
+export type ProfileTab = "posts" | "research" | "followers" | "about" | "settings";
 
 export type PostKind =
   | "post"

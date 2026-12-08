@@ -7,7 +7,7 @@ function authMsg(err){const m=String((err&&err.message)||err||"").toLowerCase(),
  return (err&&err.message)||"تعذّر إكمال العملية.";}
 
 // المجتمع الأكاديمي العالمي: منشورات وتفريغات محاضرات وحزم بطاقات وطلبات تواصل ومجموعات
-const SC={blocked:new Set(),sb:null,user:null,me:null,view:"feed",kind:"",field:"",uid:null,q:""};
+const SC={blocked:new Set(),sb:null,user:null,me:null,view:"feed",kind:"",field:"",uid:null,q:"",showFilters:false,netMode:"dir"};
 window.SC=SC;
 Object.assign(T.ar,{nCom:"المجتمع"});
 Object.assign(T.en,{nCom:"Community"});
@@ -64,30 +64,36 @@ function renderCom(v){
  comBody(v);
  if(SC.view==="chat")return;
  if(window.connBanner&&SC.sb)connBanner(v);
- v.append(h("div",{class:"meta",style:"text-align:center;padding:16px"},h("a",{href:"#",onclick:e=>{e.preventDefault();typeof legalModal==="function"&&legalModal()}},sTr("الشروط وسياسة الخصوصية","Terms & Privacy","Conditions & Confidentialité"))));
 }
 
 function comNav(u){
  const unread=typeof unreadTotal==="function"?unreadTotal():0,V=SC.view||"feed";
  const reqCount=(window.Net&&Net.incomingCount)||0;
- const tile=(icon,label,on,fn,badge)=>h("button",{class:"ctile"+(on?" on":""),type:"button","aria-current":on?"page":null,onclick:fn},ic(icon),h("span",{},label),badge?h("i",{class:"cbadge"},badge>99?"99+":String(badge)):null);
- const myId=window.Net?Net.ensurePeerId():(u&&u.id);
- const tiles=[
-  tile("home",sTr("المجتمع","Feed","Fil"),V==="feed"||V==="search"||V==="post",()=>{SC.view="feed";render()}),
-  tile("user-plus",sTr("التواصل","Network","Réseau"),V==="net",()=>{SC.view="net";render()},reqCount),
-  tile("video",sTr("الغرف","Rooms","Salles"),false,()=>{go("rooms")}),
-  tile("message",sTr("المجموعات","Groups","Groupes"),V==="chats"||V==="chat",()=>{SC.view="chats";render()},unread),
-  tile("user",sTr("ملفي","Profile","Profil"),V==="prof"&&SC.uid===myId,()=>openProf(myId))
+ const isAdmin=!!(SC.me&&SC.me.is_admin);
+ const isFeed=V==="feed"||V==="search"||V==="post";
+ const isNet=V==="net"||V==="rank";
+ const isChats=V==="chats"||V==="chat";
+
+ const tabBtn=(icon,label,on,fn,badge)=>h("button",{
+  class:"ctab"+(on?" on":""),
+  type:"button",
+  "aria-current":on?"page":null,
+  onclick:fn
+ },ic(icon),h("span",{},label),badge?h("i",{class:"cbadge"},badge>99?"99+":String(badge)):null);
+
+ const tabs=[
+  tabBtn("home",sTr("المنشورات والنقاشات","Posts & Discussions","Publications"),isFeed,()=>{SC.view="feed";render()}),
+  tabBtn("users",sTr("الباحثون","Researchers","Chercheurs"),isNet,()=>{SC.view="net";render()},reqCount),
+  tabBtn("message",sTr("المجموعات والغرف","Groups & Rooms","Groupes & Salles"),isChats,()=>{SC.view="chats";render()},unread)
  ];
- if(SC.me&&SC.me.is_admin)tiles.push(tile("shield",sTr("الإدارة","Admin","Admin"),V==="admin",()=>{SC.view="admin";render()}));
- const ib=(icon,label,fn)=>h("button",{class:"ibtn",type:"button",title:label,"aria-label":label,onclick:fn},ic(icon));
- return h("nav",{class:"cnav","aria-label":sTr("المجتمع","Community","Communauté")},
-  h("div",{class:"cgrid",style:"--n:"+tiles.length},tiles),
-  h("div",{class:"cacts"},
-   h("button",{class:"cpost",type:"button",onclick:postModal},ic("plus"),sTr("نشر ومشاركة","Post & Share","Publier")),
-   u?ib("logout",sTr("خروج","Sign out","Déconnexion"),()=>SC.sb.auth.signOut()):ib("login",sTr("حساب Supabase","Sign in","Connexion"),authModal),
-   ib("globe",sTr("لغة الترجمة","Translate language","Langue"),trModal),
-   ib("trophy",sTr("التصنيف","Rankings","Classement"),()=>{SC.view="rank";render()})
+ if(isAdmin){
+  tabs.push(tabBtn("shield",sTr("الإدارة","Admin","Admin"),V==="admin",()=>{SC.view="admin";render()}));
+ }
+
+ return h("nav",{class:"cnav-bar","aria-label":sTr("المجتمع","Community","Communauté")},
+  h("div",{class:"cnav-tabs",style:"--n:"+tabs.length},tabs),
+  h("div",{class:"cnav-right"},
+   h("button",{class:"cpost-sm",type:"button",onclick:postModal},ic("plus"),h("span",{},sTr("نشر","Post","Publier")))
   )
  );
 }
@@ -104,28 +110,73 @@ function comBody(v){
  if(SC.view==="search")return searchView(v);
  if(SC.view==="chat")return chatRoom(v);
 
- v.append(searchBar());
- if(u&&typeof storiesBar==="function")v.append(storiesBar());
+ const activeCount=(SC.field?1:0)+(SC.kind?1:0);
+ const searchInp=h("input",{
+  class:"cin csearch-in",
+  type:"search",
+  placeholder:sTr("ابحث عن باحث أو تخصص أو منشور…","Search researchers, fields, or posts…","Rechercher…"),
+  value:SC.q||"",
+  enterkeyhint:"search",
+  onkeydown:e=>{
+   if(e.key==="Enter"){
+    const q=(typeof sq==="function"?sq(searchInp.value):searchInp.value.trim());
+    if(q.length<2)return toast(sTr("اكتب حرفين على الأقل","Enter at least 2 characters","Au moins 2 caractères"));
+    SC.q=q;SC.view="search";render();
+   }
+  }
+ });
 
- // Academic Field / Discipline filter bar
- if(window.Net){
-  v.append(h("div",{class:"tscroll disc-bar"},Net.DISCIPLINES.map(d=>
-   h("button",{class:"tchip"+(SC.field===d.id?" on":""),type:"button",onclick:()=>{SC.field=d.id;render()}},d[S.lang]||d.en)
-  )));
+ const filterBtn=h("button",{
+  class:"cfilter-toggle"+(SC.showFilters||activeCount?" on":""),
+  type:"button",
+  "aria-expanded":SC.showFilters?"true":"false",
+  onclick:()=>{SC.showFilters=!SC.showFilters;render()}
+ },
+  ic("sliders",{s:16}),
+  h("span",{},sTr("تصفية","Filter","Filtrer")),
+  activeCount?h("i",{class:"cfilter-count"},String(activeCount)):null
+ );
+
+ const trBtnTop=h("button",{
+  class:"ibtn",
+  type:"button",
+  title:sTr("لغة الترجمة","Translate language","Langue"),
+  "aria-label":sTr("لغة الترجمة","Translate language","Langue"),
+  onclick:trModal
+ },ic("globe"));
+
+ v.append(h("div",{class:"csearch-row"},searchInp,filterBtn,trBtnTop));
+
+ if(SC.showFilters){
+  const pick=k=>()=>{SC.kind=k;render()};
+  const TK=[
+   ["","layers",sTr("الكل","All","Tout")],
+   ["post","message",sTr("نقاشات","Discussions","Discussions")],
+   ["question","help",sTr("أسئلة علمية","Questions","Questions")],
+   ["research","file-text",sTr("أبحاث","Research","Recherches")],
+   ["deck","cards",sTr("حزم بطاقات","Flashcards","Fiches")],
+   ["transcript","headphones",sTr("تفريغ محاضرات","Transcripts","Transcriptions")],
+   ["experience","flask",sTr("تجارب","Experiments","Expériences")],
+   ["video","video",sTr("فيديو","Video","Vidéo")]
+  ];
+  const panel=h("div",{class:"cfilter-panel"},
+   u?h("div",{class:"seg",style:"margin:0 0 8px",role:"tablist"},[["foryou","sparkles",sTr("لك","For You","Pour vous")],["","layers",sTr("الكل","All","Tout")],["following","user-plus",sTr("متابَعوني","Following","Abonnements")]].map(([k,i,n])=>h("button",{role:"tab","aria-selected":SC.kind===k?"true":"false",class:SC.kind===k?"on":"",onclick:pick(k)},ic(i),n))):null,
+   window.Net?h("div",{class:"cfilter-group"},
+    h("label",{class:"cfilter-lbl"},sTr("التخصص","Discipline","Discipline")),
+    h("div",{class:"tscroll cfilter-chips"},Net.DISCIPLINES.map(d=>h("button",{class:"tchip"+(SC.field===d.id?" on":""),type:"button",onclick:()=>{SC.field=d.id;render()}},d[S.lang]||d.en)))
+   ):null,
+   h("div",{class:"cfilter-group"},
+    h("label",{class:"cfilter-lbl"},sTr("نوع المنشور","Post type","Type")),
+    h("div",{class:"tscroll cfilter-chips"},TK.map(([k,i,n])=>h("button",{class:"tchip"+(SC.kind===k?" on":""),type:"button",onclick:pick(k)},ic(i),n)))
+   ),
+   activeCount?h("div",{style:"display:flex;justify-content:flex-end;margin-top:6px"},
+    h("button",{class:"btn",type:"button",onclick:()=>{SC.field="";SC.kind="";render()}},sTr("إعادة ضبط التصفية","Reset filters","Réinitialiser"))
+   ):null
+  );
+  v.append(panel);
  }
 
- const pick=k=>()=>{SC.kind=k;render()};
- if(u)v.append(h("div",{class:"seg",role:"tablist"},[["foryou","sparkles",sTr("لك","For You","Pour vous")],["","layers",sTr("الكل","All","Tout")],["following","user-plus",sTr("متابَعوني","Following","Abonnements")]].map(([k,i,n])=>h("button",{role:"tab","aria-selected":SC.kind===k?"true":"false",class:SC.kind===k?"on":"",onclick:pick(k)},ic(i),n))));
- const TK=[
-  ["post","message",sTr("نقاشات","Discussions","Discussions")],
-  ["question","help",sTr("أسئلة علمية","Questions","Questions")],
-  ["deck","cards",sTr("حزم بطاقات","Flashcards","Fiches")],
-  ["transcript","headphones",sTr("تفريغ محاضرات","Transcripts","Transcriptions")],
-  ["research","file-text",sTr("أبحاث","Research","Recherches")],
-  ["experience","flask",sTr("تجارب","Experiments","Expériences")],
-  ["video","video",sTr("فيديو","Video","Vidéo")]
- ];
- v.append(h("div",{class:"tscroll"},(u?[]:[["","layers",sTr("الكل","All","Tout")]]).concat(TK).map(([k,i,n])=>h("button",{class:"tchip"+(SC.kind===k?" on":""),type:"button",onclick:pick(k)},ic(i),n))));
+ if(u&&typeof storiesBar==="function")v.append(storiesBar());
 
  const box=h("div",{});v.append(box);
  if(SC.kind==="foryou"&&u&&SC.sb)loadForYou(box);
@@ -137,7 +188,6 @@ function comBody(v){
 const av=(p,n)=>{
  const d=h("div",{class:"cav",style:"width:"+n+"px;height:"+n+"px;font-size:"+Math.round(n*.46)+"px"});
  if(p&&p.avatar_url&&(typeof SUPA==="undefined"||p.avatar_url.startsWith(SUPA.url+"/")||/^https:\/\//.test(p.avatar_url)))d.append(h("img",{src:p.avatar_url,alt:""}));
- else if(p&&p.authorAvatar)d.textContent=p.authorAvatar;
  else d.textContent=((p&&(p.name||p.username))||"?").slice(0,1).toUpperCase();
  return d;
 };
@@ -391,16 +441,26 @@ async function loadComments(p,box){
   try{const r=await SC.sb.from("comments").insert({post_id:p.id,user_id:SC.user.id,body:b});if(r.error)return toast(r.error.message);loadComments(p,box)}catch(_){toast(sTr("تعذر إرسال التعليق مؤقتًا.","Could not post comment.","Erreur"))}}},ic("send"))));
 }
 
-// ---- Global Network & Connection Requests Sub-view ----
+// ---- Global Network & Leaderboard Sub-view ("الباحثون") ----
 async function netView(v){
  const myId=Net.ensurePeerId();
+ const modeBar=h("div",{class:"seg net-mode-switch",role:"tablist"},
+  h("button",{role:"tab","aria-selected":SC.netMode!=="rank"?"true":"false",class:SC.netMode!=="rank"?"on":"",type:"button",onclick:()=>{SC.netMode="dir";render()}},ic("users",{s:16}),sTr("دليل الباحثين والتواصل","Directory & Connections","Annuaire")),
+  h("button",{role:"tab","aria-selected":SC.netMode==="rank"?"true":"false",class:SC.netMode==="rank"?"on":"",type:"button",onclick:()=>{SC.netMode="rank";render()}},ic("trophy",{s:16}),sTr("أبرز الباحثين والمساهمين","Academic Leaderboard","Classement"))
+ );
+ v.append(modeBar);
+
+ if(SC.netMode==="rank"){
+  if(typeof rankView==="function")return rankView(v);
+ }
+
  const box=h("div",{});v.append(box);
  box.append(h("div",{class:"msg"},"⏳"));
  const [connData,dirData]=await Promise.all([
   Net.apiGet("/api/connections?peerId="+encodeURIComponent(myId)).catch(()=>({incoming:[],outgoing:[],accepted:[]})),
   Net.apiGet("/api/directory").catch(()=>({profiles:[]}))
  ]);
- if(S.tab!=="com"||SC.view!=="net")return;
+ if(S.tab!=="com"||SC.view!=="net"||SC.netMode==="rank")return;
  box.replaceChildren();
 
  const onlineSet=new Set((Net.onlinePeers||[]).map(x=>x.peerId));
@@ -411,20 +471,7 @@ async function netView(v){
   connMap.set(otherId,c);
  });
 
- // Share My Profile banner
  const me=Net.myIdentity();
- box.append(h("div",{class:"card net-banner"},
-  h("div",{style:"display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"},
-   h("div",{},
-    h("b",{dir:"auto"},me.avatar+" "+me.name," ",h("span",{class:"meta ltr-handle"},"@"+me.username)),
-    h("div",{class:"meta"},[Net.discLabel(me.field),me.university].filter(Boolean).join(" · ")||sTr("أكمل ملفك الأكاديمي ليتعرّف عليك الباحثون","Complete your academic profile so peers can connect","Complétez votre profil"))
-   ),
-   h("div",{class:"btns",style:"margin-top:0"},
-    h("button",{class:"btn",type:"button",onclick:()=>Net.shareProfile(me)},ic("share"),sTr("مشاركة ملفي","Share Profile","Partager")),
-    h("button",{class:"btn fill",type:"button",onclick:()=>editModal(Object.assign({id:me.id,name:me.name,username:me.username,field:me.field,university:me.university,bio:me.bio},SC.me||{}))},ic("pencil"),sTr("تعديل","Edit","Modifier"))
-   )
-  )
- ));
 
  // Incoming requests
  if(incoming.length){
@@ -504,7 +551,16 @@ async function netView(v){
  paintDir();
 }
 
-function openProf(id){SC.view="prof";SC.uid=id;render();window.scrollTo(0,0)}
+function openProf(id){
+ const myId=window.Net?Net.ensurePeerId():(SC.user&&SC.user.id);
+ if(!id||id===myId||(SC.user&&id===SC.user.id)){
+  if(typeof window.unifiedProfileHref==="function"){location.assign(window.unifiedProfileHref());return}
+ }
+ if(!isUuid(id)&&typeof window.unifiedProfileHref==="function"){
+  location.assign(window.unifiedProfileHref(id));return;
+ }
+ SC.view="prof";SC.uid=id;render();window.scrollTo(0,0);
+}
 
 async function profView(v){
  const box=h("div",{});v.append(box);
@@ -563,7 +619,7 @@ async function profView(v){
   return h("button",{class:"btn fill",type:"button",onclick:async()=>{await Net.apiPost("/api/connections/request",{fromId:myId,fromName:me.name,fromHandle:me.username,fromField:me.field,fromUniversity:me.university,toId:p.id,toName:p.name,toHandle:p.username,toField:p.field});toast(sTr("أُرسل طلب التواصل ✓","Connection request sent ✓","Demande envoyée ✓"));render()}},ic("user-plus"),sTr("طلب تواصل","Connect","Se connecter"));
  })();
 
- const lvl=p.academic_level?AVC[Math.max(0,LVCODE.indexOf(p.academic_level))][0]:null;
+ const lvl=p.academic_level?(typeof window.academicLevelLabel==="function"?window.academicLevelLabel(p.academic_level):p.academic_level):null;
  const pFaculty=p.faculty||(own&&S.prof&&S.prof.faculty)||"";
  const pUnivLabel=[p.university,pFaculty].filter(Boolean).join(" — ");
  const meta=[lvl&&["cap",lvl],p.field&&["book",Net.discLabel(p.field)],pUnivLabel&&["pin",pUnivLabel]].filter(Boolean);

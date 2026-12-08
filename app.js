@@ -9,7 +9,7 @@ const T0={
  err:"Could not reach the search sources. Check your connection and open the site from its online link, not a file preview.",more:"Show more",src1:"Sources: OpenAlex · DOAJ · Crossref · Open Library · Google Books · Internet Archive",src2:"Results come from Claude and may contain errors. Verify every source before relying on it.",rm:"Remove",siteB:"Curated by the site",siteNote:"Results labelled “Site library” were hand-picked by the site’s editors and appear before index results.",aboutT:"About this site & data transparency",aboutB:["All results come directly from open indexes: OpenAlex, DOAJ and Crossref (papers), Open Library and Google Books (books), and Internet Archive (openly licensed texts), and each result shows its source. This site adds no papers of its own.","The Verify button opens the paper at its publisher (or a search for it when no link exists).","Citations (APA, MLA, Chicago) are generated automatically from index metadata and may be incomplete. Check them before use.","Arabic coverage in the index is weaker than English, so Arabic searches may return fewer results.","The site does not track users. Saved sources stay on your device only."]}
 };
 const N={
-ar:{nHome:"الرئيسية",nDecks:"حزمي",nRes:"بحث",nPlay:"تحدّي",nMe:"أنا",nLibrary:"المكتبة",
+ar:{nHome:"الرئيسية",nDecks:"حزمي",nRes:"بحث",nPlay:"تحدّي",nMe:"حسابي",nLibrary:"المكتبة",
  hi:"مرحبًا",tag:"ادرس بدليل",tagD:"بطاقات ذكية، كل بطاقة مرتبطة بمصدرها العلمي. لا معلومة بلا مرجع.",homePh:"ماذا تريد أن تدرس اليوم؟",homeGo:"ابدأ",
  qNotes:"ملاحظاتي",qFile:"ملف",qCode:"رمز تحدٍّ",qSaved:"مصادري",today:"اليوم",goalT:"هدف اليوم",cards:"بطاقة",dueNow:"بطاقة مستحقة للمراجعة",studyNow:"راجع الآن",nothingDue:"لا بطاقات مستحقة الآن. أحسنت! 🎉",
  noDecks:"لا توجد حزم بعد. اكتب موضوعًا في الأعلى لتبني أول حزمة موثّقة.",jump:"تابع من حيث توقفت",exam:"الامتحان",inDays:"بعد {n} يومًا",examToday:"اليوم!",perDay:"{n} بطاقة جديدة يوميًا",sugg:"اقتراحات",
@@ -33,7 +33,7 @@ ar:{nHome:"الرئيسية",nDecks:"حزمي",nRes:"بحث",nPlay:"تحدّي",
  ok:"حسنًا",cancel:"إلغاء",close:"إغلاق",
  how2:"من أين تأتي البطاقات؟",
  pts2:"مراجعة بطاقة +1 · اختبار +15 · إنشاء حزمة +8 · تحدٍّ +20 · اختبار كامل الدقة +25"},
-en:{nHome:"Home",nDecks:"Decks",nRes:"Research",nPlay:"Play",nMe:"Me",nLibrary:"Library",
+en:{nHome:"Home",nDecks:"Decks",nRes:"Research",nPlay:"Play",nMe:"Account",nLibrary:"Library",
  hi:"Hello",tag:"Study with proof",tagD:"Smart flashcards where every card is tied to its scholarly source. No fact without a reference.",homePh:"What do you want to study today?",homeGo:"Start",
  qNotes:"My notes",qFile:"File",qCode:"Challenge code",qSaved:"My sources",today:"Today",goalT:"Today's goal",cards:"cards",dueNow:"cards due for review",studyNow:"Review now",nothingDue:"Nothing due right now. Well done! 🎉",
  noDecks:"No decks yet. Type a topic above to build your first cited deck.",jump:"Jump back in",exam:"Exam",inDays:"in {n} days",examToday:"today!",perDay:"{n} new cards a day",sugg:"Suggestions",
@@ -59,7 +59,7 @@ en:{nHome:"Home",nDecks:"Decks",nRes:"Research",nPlay:"Play",nMe:"Me",nLibrary:"
  pts2:"Review a card +1 · Quiz +15 · Create a deck +8 · Challenge +20 · Perfect quiz +25"}};
 const T={ar:{...T0.ar,...N.ar},en:{...T0.en,...N.en}};
 T.fr={...T.en,
- nHome:"Accueil",nDecks:"Paquets",nRes:"Recherche",nPlay:"Défi",nMe:"Profil",nLibrary:"Bibliothèque",
+ nHome:"Accueil",nDecks:"Paquets",nRes:"Recherche",nPlay:"Défi",nMe:"Compte",nLibrary:"Bibliothèque",
  hi:"Bonjour",tag:"Étudier avec preuves",tagD:"Fiches intelligentes liées à leurs sources scientifiques. Aucun fait sans référence.",
  homePh:"Que voulez-vous étudier aujourd'hui ?",homeGo:"Commencer",
  qNotes:"Mes notes",qFile:"Fichier",qCode:"Code défi",qSaved:"Mes sources",today:"Aujourd'hui",goalT:"Objectif du jour",cards:"cartes",dueNow:"cartes à réviser",studyNow:"Réviser maintenant",nothingDue:"Rien à réviser pour l'instant. Bravo ! 🎉",
@@ -412,7 +412,15 @@ function modal(...kids){const m=h("div",{class:"modal",onclick:e=>{if(e.target==
 function brandLogoSvg(size){const u="l"+(brandLogoSvg.n=(brandLogoSvg.n||0)+1);const w=document.createElement("span");w.style.cssText="display:block;width:100%;height:100%";w.innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size||54}" height="${size||54}" class="l7s" role="img" aria-label="7SALAH"><defs><linearGradient id="g${u}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2F8CFF" stop-opacity="0"/><stop offset=".5" stop-color="#2F8CFF"/><stop offset="1" stop-color="#2F8CFF" stop-opacity="0"/></linearGradient><clipPath id="c${u}"><path d="M28.72 20.54 L28.87 20.73 L49.55 20.85 L67.89 20.77 L71.02 19.30 L71.21 19.11 L71.06 19.00 L28.94 19.00 L28.72 19.19Z"/><path d="M63.64 23.37 L63.45 23.22 L28.91 23.26 L28.72 23.44 L28.76 30.45 L28.91 30.64 L47.40 30.71 L55.42 30.60 L55.69 30.49 L58.44 27.66 L59.79 26.46Z"/><path d="M53.09 33.09 L28.91 33.09 L28.72 33.31 L28.76 35.05 L29.02 35.20 L49.06 35.16 L49.28 35.31 L49.25 35.54 L48.04 37.23 L45.71 41.07 L43.82 44.73 L42.96 46.61 L42.88 46.95 L42.65 47.29 L42.58 47.66 L42.01 48.79 L41.94 49.21 L41.45 50.26 L41.04 51.62 L40.85 51.92 L40.81 52.26 L40.55 52.83 L39.87 55.24 L39.64 55.73 L39.30 57.27 L39.00 58.10 L38.93 58.78 L38.74 59.15 L38.70 59.64 L38.44 60.47 L38.13 61.98 L38.06 62.81 L37.87 63.37 L37.76 64.39 L37.53 65.29 L37.49 66.16 L37.23 67.33 L37.16 68.57 L36.93 69.85 L36.63 73.43 L36.44 78.44 L36.44 80.85 L36.63 81.00 L37.87 81.04 L38.21 81.00 L38.32 80.85 L38.40 74.90 L38.66 71.24 L39.26 66.31 L39.53 65.18 L39.57 64.46 L39.83 63.41 L39.91 62.62 L40.13 61.94 L40.21 61.07 L40.47 60.32 L40.77 58.74 L41.00 58.21 L41.37 56.48 L41.64 55.91 L41.71 55.35 L42.20 54.07 L42.62 52.56 L42.84 52.18 L42.92 51.70 L44.43 47.93 L44.65 47.63 L44.73 47.25 L46.23 44.05 L47.10 42.58 L47.17 42.28 L47.63 41.64 L47.78 41.22 L48.68 39.68 L50.38 37.19 L50.49 36.89 L52.45 34.26 L53.20 33.39 L53.20 33.16Z"/><path d="M71.28 21.52 L71.06 21.49 L69.25 22.39 L66.87 23.86 L62.92 26.91 L59.23 30.38 L56.52 33.39 L53.77 36.93 L51.70 39.98 L49.25 44.24 L49.21 44.46 L48.98 44.73 L46.87 49.32 L45.67 52.41 L45.59 52.86 L45.37 53.24 L45.29 53.69 L44.43 56.22 L44.43 56.48 L44.24 56.86 L43.60 59.27 L43.48 60.06 L43.22 60.77 L43.22 61.30 L43.03 61.71 L42.88 62.81 L42.65 63.48 L42.58 64.39 L42.35 65.22 L42.28 66.23 L42.05 67.14 L41.94 68.57 L41.71 69.81 L41.68 70.91 L41.45 72.56 L41.19 77.72 L41.19 80.77 L41.26 80.92 L41.56 81.04 L46.35 81.04 L46.50 80.96 L46.80 74.33 L47.40 68.95 L47.66 67.70 L47.78 66.57 L47.93 66.12 L48.04 65.03 L48.27 64.39 L48.38 63.45 L48.57 63.00 L48.64 62.28 L48.83 61.79 L48.95 61.04 L49.13 60.62 L49.25 59.87 L49.47 59.42 L49.55 58.78 L49.77 58.29 L49.85 57.80 L50.08 57.31 L50.15 56.82 L50.38 56.40 L50.41 55.99 L50.68 55.46 L50.79 54.90 L50.98 54.63 L51.05 54.18 L51.54 53.13 L51.96 51.88 L52.15 51.62 L52.26 51.17 L53.13 49.25 L53.39 48.91 L53.77 47.93 L55.61 44.58 L57.80 41.22 L60.36 37.87 L63.26 34.74 L65.48 32.67 L67.82 30.79 L71.28 28.45 L71.36 28.23 L71.36 21.67Z"/><path d="M71.24 31.66 L71.02 31.66 L68.87 33.20 L66.95 34.78 L64.50 37.12 L61.94 39.94 L59.87 42.69 L57.72 46.04 L56.10 49.17 L55.95 49.32 L54.93 51.66 L54.71 52.00 L54.67 52.30 L54.44 52.64 L53.50 55.05 L53.43 55.46 L53.16 55.95 L53.09 56.44 L52.90 56.74 L52.86 57.08 L52.30 58.63 L52.22 59.15 L51.66 60.89 L51.62 61.38 L51.43 61.71 L50.68 65.48 L50.49 66.01 L50.45 66.69 L49.89 69.70 L49.28 75.69 L49.10 80.70 L49.13 80.89 L49.28 81.00 L51.77 81.04 L51.96 80.96 L52.07 80.74 L52.07 78.48 L52.26 73.69 L52.49 72.04 L52.56 70.57 L52.79 69.36 L52.86 68.19 L53.09 67.33 L53.16 66.35 L53.73 63.82 L53.77 63.30 L53.96 62.84 L54.18 61.64 L54.33 61.34 L54.37 60.77 L54.60 60.28 L54.63 59.87 L55.20 58.25 L55.57 56.82 L55.80 56.44 L55.88 55.91 L56.10 55.54 L57.04 53.01 L57.87 51.32 L58.02 50.83 L60.13 46.95 L61.56 44.73 L63.07 42.73 L65.18 40.24 L66.46 38.96 L69.32 36.48 L71.06 35.42 L71.36 35.05 L71.36 31.84Z"/></clipPath></defs><rect width="100" height="100" rx="22" fill="#01001F"/><g class="l7" fill="#fff"><path class="b" style="--i:0" d="M28.72 20.54 L28.87 20.73 L49.55 20.85 L67.89 20.77 L71.02 19.30 L71.21 19.11 L71.06 19.00 L28.94 19.00 L28.72 19.19Z"/><path class="b" style="--i:1" d="M63.64 23.37 L63.45 23.22 L28.91 23.26 L28.72 23.44 L28.76 30.45 L28.91 30.64 L47.40 30.71 L55.42 30.60 L55.69 30.49 L58.44 27.66 L59.79 26.46Z"/><path class="r" style="--i:2" d="M53.09 33.09 L28.91 33.09 L28.72 33.31 L28.76 35.05 L29.02 35.20 L49.06 35.16 L49.28 35.31 L49.25 35.54 L48.04 37.23 L45.71 41.07 L43.82 44.73 L42.96 46.61 L42.88 46.95 L42.65 47.29 L42.58 47.66 L42.01 48.79 L41.94 49.21 L41.45 50.26 L41.04 51.62 L40.85 51.92 L40.81 52.26 L40.55 52.83 L39.87 55.24 L39.64 55.73 L39.30 57.27 L39.00 58.10 L38.93 58.78 L38.74 59.15 L38.70 59.64 L38.44 60.47 L38.13 61.98 L38.06 62.81 L37.87 63.37 L37.76 64.39 L37.53 65.29 L37.49 66.16 L37.23 67.33 L37.16 68.57 L36.93 69.85 L36.63 73.43 L36.44 78.44 L36.44 80.85 L36.63 81.00 L37.87 81.04 L38.21 81.00 L38.32 80.85 L38.40 74.90 L38.66 71.24 L39.26 66.31 L39.53 65.18 L39.57 64.46 L39.83 63.41 L39.91 62.62 L40.13 61.94 L40.21 61.07 L40.47 60.32 L40.77 58.74 L41.00 58.21 L41.37 56.48 L41.64 55.91 L41.71 55.35 L42.20 54.07 L42.62 52.56 L42.84 52.18 L42.92 51.70 L44.43 47.93 L44.65 47.63 L44.73 47.25 L46.23 44.05 L47.10 42.58 L47.17 42.28 L47.63 41.64 L47.78 41.22 L48.68 39.68 L50.38 37.19 L50.49 36.89 L52.45 34.26 L53.20 33.39 L53.20 33.16Z"/><path class="r" style="--i:3" d="M71.28 21.52 L71.06 21.49 L69.25 22.39 L66.87 23.86 L62.92 26.91 L59.23 30.38 L56.52 33.39 L53.77 36.93 L51.70 39.98 L49.25 44.24 L49.21 44.46 L48.98 44.73 L46.87 49.32 L45.67 52.41 L45.59 52.86 L45.37 53.24 L45.29 53.69 L44.43 56.22 L44.43 56.48 L44.24 56.86 L43.60 59.27 L43.48 60.06 L43.22 60.77 L43.22 61.30 L43.03 61.71 L42.88 62.81 L42.65 63.48 L42.58 64.39 L42.35 65.22 L42.28 66.23 L42.05 67.14 L41.94 68.57 L41.71 69.81 L41.68 70.91 L41.45 72.56 L41.19 77.72 L41.19 80.77 L41.26 80.92 L41.56 81.04 L46.35 81.04 L46.50 80.96 L46.80 74.33 L47.40 68.95 L47.66 67.70 L47.78 66.57 L47.93 66.12 L48.04 65.03 L48.27 64.39 L48.38 63.45 L48.57 63.00 L48.64 62.28 L48.83 61.79 L48.95 61.04 L49.13 60.62 L49.25 59.87 L49.47 59.42 L49.55 58.78 L49.77 58.29 L49.85 57.80 L50.08 57.31 L50.15 56.82 L50.38 56.40 L50.41 55.99 L50.68 55.46 L50.79 54.90 L50.98 54.63 L51.05 54.18 L51.54 53.13 L51.96 51.88 L52.15 51.62 L52.26 51.17 L53.13 49.25 L53.39 48.91 L53.77 47.93 L55.61 44.58 L57.80 41.22 L60.36 37.87 L63.26 34.74 L65.48 32.67 L67.82 30.79 L71.28 28.45 L71.36 28.23 L71.36 21.67Z"/><path class="r" style="--i:4" d="M71.24 31.66 L71.02 31.66 L68.87 33.20 L66.95 34.78 L64.50 37.12 L61.94 39.94 L59.87 42.69 L57.72 46.04 L56.10 49.17 L55.95 49.32 L54.93 51.66 L54.71 52.00 L54.67 52.30 L54.44 52.64 L53.50 55.05 L53.43 55.46 L53.16 55.95 L53.09 56.44 L52.90 56.74 L52.86 57.08 L52.30 58.63 L52.22 59.15 L51.66 60.89 L51.62 61.38 L51.43 61.71 L50.68 65.48 L50.49 66.01 L50.45 66.69 L49.89 69.70 L49.28 75.69 L49.10 80.70 L49.13 80.89 L49.28 81.00 L51.77 81.04 L51.96 80.96 L52.07 80.74 L52.07 78.48 L52.26 73.69 L52.49 72.04 L52.56 70.57 L52.79 69.36 L52.86 68.19 L53.09 67.33 L53.16 66.35 L53.73 63.82 L53.77 63.30 L53.96 62.84 L54.18 61.64 L54.33 61.34 L54.37 60.77 L54.60 60.28 L54.63 59.87 L55.20 58.25 L55.57 56.82 L55.80 56.44 L55.88 55.91 L56.10 55.54 L57.04 53.01 L57.87 51.32 L58.02 50.83 L60.13 46.95 L61.56 44.73 L63.07 42.73 L65.18 40.24 L66.46 38.96 L69.32 36.48 L71.06 35.42 L71.36 35.05 L71.36 31.84Z"/></g><g clip-path="url(#c${u})"><rect class="gl" x="0" y="0" width="34" height="100" fill="url(#g${u})"/></g></svg>`;return w.firstElementChild}
 function newDeck(title,cards,o){o=o||{};const d={id:uid(),title:title||t("dNew"),emoji:o.emoji||EMO[Math.random()*EMO.length|0],created:Date.now(),cards:cards||[],exam:null,best:0};S.decks.unshift(d);persist();return d}
 function openDeck(id){S.deckId=id;S.tab="deck";render();window.scrollTo(0,0)}
-function go(tab){S.tab=tab;render();window.scrollTo(0,0)}
+function unifiedProfileHref(handle){
+ const p=(typeof location!=="undefined"&&location.pathname)||"/";
+ const m=p.match(/^(\/7salah-scholar)(?:\/|$)/);
+ const hStr=handle?String(handle).trim():"";
+ if(m)return m[1]+"/?tab=profile"+(hStr?"&u="+encodeURIComponent(hStr):"");
+ return "/profile"+(hStr?"?u="+encodeURIComponent(hStr):"");
+}
+window.unifiedProfileHref=unifiedProfileHref;
+function go(tab){if(tab==="me"){location.assign(unifiedProfileHref());return}S.tab=tab;render();window.scrollTo(0,0)}
 // التنقل بالسحب الأفقي بين التبويبات؛ يتجاهل الحقول والنوافذ المنبثقة والتمرير العمودي.
 (()=>{let x=0,y=0,active=false;const root=()=>document.getElementById("view");
  document.addEventListener("touchstart",e=>{if(e.touches.length!==1)return;const t=e.target;if(t.closest("input,textarea,select,button,a,[contenteditable=true],.modal,.carousel,.no-swipe"))return;x=e.touches[0].clientX;y=e.touches[0].clientY;active=true},{passive:true});
@@ -921,43 +929,43 @@ function renderPlay(v){const code=h("input",{class:"in",placeholder:t("dImpPh"),
  else v.append(h("div",{class:"card"},S.riv.slice(0,10).map(r=>h("div",{class:"row"},h("span",{dir:"auto"},(r.av||"")+" "+r.n+" · "+(r.t||"")),h("span",{},(r.mine>r.theirs?"🏆 ":r.mine===r.theirs?"🤝 ":"💪 ")+r.mine+" : "+r.theirs)))));
  v.append(h("details",{class:"card"},h("summary",{style:"font-weight:700;color:var(--blue)"},t("pHow")),h("div",{class:"meta",style:"line-height:1.8;margin-top:8px"},t("pHowT"))))}
 
-// ---------- حسابي ----------
-const AVS=[["📚"],["✏️"],["🎯"],["💡"],["🔬"],["🧠"],["🚀"],["⚡"],["🛰️"],["💎"],["👑"],["🌟"]];
-const AVC=[["ليسانس 1","#6d3f14","#d98a45","L1"],["ليسانس 2","#7d8996","#eef1f5","L2"],["ليسانس 3","#a9740a","#ffe066","L3"],["ماستر 1","#6a1b9a","#e070ff","M1"],["ماستر 2","#a50f1c","#ff5a5a","M2"],["دكتوراه","#d84a00","#ffd740","PhD"]];
-const AVMSG=["أحسنت! 👏","واصل التقدّم 🔥","أنت مبدع ✨","فخور بك 🎉"];
-let _avid=0;
-function avBadge(size,big,col,emo){const T=Math.min(Math.max((col==null?myCol():col)|0,0),5),c=AVC[T],id="g"+(++_avid),hh=Math.round(size*1.12),n=T%3+1;
- const wings=T>=3?'<path d="M8 30 L-6 18 L4 46 L8 54Z M92 30 L106 18 L96 46 L92 54Z" fill="url(#'+id+')" opacity=".9"/>':"";
- const pips=Array.from({length:n},(_,k)=>'<path d="M'+(50+(k-(n-1)/2)*14-5)+' 96 l5 -6 l5 6z" fill="#fff" opacity=".95"/>').join("");
- const b=h("div",{class:"avb"+(big?" big":"")+(T>=4?" glow":""),style:"width:"+size+"px;height:"+hh+"px;font-size:"+Math.round(size*.33)+"px"});
- b.innerHTML='<svg viewBox="-8 0 116 112" width="100%" height="100%" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+c[1]+'"/><stop offset="1" stop-color="'+c[2]+'"/></linearGradient></defs>'+wings+'<path d="M50 3 L93 19 V62 Q93 90 50 107 Q7 90 7 62 V19Z" fill="url(#'+id+')" stroke="#fff" stroke-width="3"/><circle cx="50" cy="52" r="29" fill="rgba(10,20,40,.78)"/>'+pips+'</svg>';
- b.append(h("span",{class:"avi"},emo||S.prof.av));
- if(big)b.onclick=()=>{b.classList.remove("pop");void b.offsetWidth;b.classList.add("pop");toast(AVMSG[Math.random()*AVMSG.length|0])};return b}
-function renderMe(v){const i=lvIdx(),nx=LV[i+1],cur=LV[i],pc=nx?Math.round((G.pts-cur)/(nx-cur)*100):100;
- v.append(h("div",{class:"hero"},h("div",{class:"eyebrow"},gt("eye")),h("div",{style:"display:flex;justify-content:center;margin-bottom:6px"},avBadge(64,true)),h("div",{style:"text-align:center;font-weight:700;margin-bottom:4px"},AVC[myCol()][0]),window.SC&&SC.me&&SC.me.researcher_uid?uidChip(SC.me.researcher_uid):null,h("h1",{},gt("lv")[i]),h("div",{style:"font-size:15px"},"⭐ "+G.pts+" "+gt("pts")+"  ·  🔥 "+streak()+" "+gt("streak")),
-  h("div",{class:"bar"},h("i",{style:"width:"+pc+"%"})),h("div",{style:"font-size:13px;margin-top:6px;opacity:.9"},nx?(nx-G.pts)+" "+gt("next"):gt("max"))));
+// ---------- المستوى الأكاديمي وحسابي الموحّد ----------
+const ACADEMIC_LEVELS_MAP=[
+ {code:"l1",ar:"ليسانس 1",en:"Licence 1",fr:"Licence 1",short:"L1"},
+ {code:"l2",ar:"ليسانس 2",en:"Licence 2",fr:"Licence 2",short:"L2"},
+ {code:"l3",ar:"ليسانس 3",en:"Licence 3",fr:"Licence 3",short:"L3"},
+ {code:"m1",ar:"ماستر 1",en:"Master 1",fr:"Master 1",short:"M1"},
+ {code:"m2",ar:"ماستر 2",en:"Master 2",fr:"Master 2",short:"M2"},
+ {code:"phd",ar:"دكتوراه",en:"Doctorate (PhD)",fr:"Doctorat (PhD)",short:"PhD"}
+];
+function academicLevelLabel(codeOrIdx){
+ const item=typeof codeOrIdx==="number"?ACADEMIC_LEVELS_MAP[Math.min(Math.max(codeOrIdx|0,0),5)]:ACADEMIC_LEVELS_MAP.find(x=>x.code===codeOrIdx);
+ if(!item)return "";
+ return item[S.lang]||item.ar;
+}
+window.academicLevelLabel=academicLevelLabel;
+window.ACADEMIC_LEVELS_MAP=ACADEMIC_LEVELS_MAP;
+
+function renderMe(v){
+ const i=lvIdx(),nx=LV[i+1],cur=LV[i],pc=nx?Math.round((G.pts-cur)/(nx-cur)*100):100;
+ v.append(h("div",{class:"hero"},
+  h("div",{class:"eyebrow"},gt("eye")),
+  h("h1",{},S.prof.name||gt("lv")[i]),
+  h("div",{style:"font-size:15px"},"⭐ "+G.pts+" "+gt("pts")+"  ·  🔥 "+streak()+" "+gt("streak")+"  ·  "+academicLevelLabel(myCol())),
+  h("div",{class:"bar"},h("i",{style:"width:"+pc+"%"})),
+  h("div",{style:"font-size:13px;margin-top:6px;opacity:.9"},nx?(nx-G.pts)+" "+gt("next"):gt("max"))
+ ));
  v.append(h("div",{class:"card",style:"display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"},
-  h("div",{style:"min-width:0;flex:1"},h("b",{},tr("الملف الأكاديمي المتكامل","Full Academic Profile")),h("div",{class:"meta"},tr("عرض الغلاف الجامعي، الهوية الأكاديمية، المنشورات، والمتابعين","View your campus cover, academic identity, posts, and followers"))),
-  h("a",{href:((typeof location!=="undefined"&&/^\/7salah-scholar(?:\/|$)/.test(location.pathname))?"/7salah-scholar/?tab=profile":"/profile"),class:"btn fill",style:"text-decoration:none"},ic("user",{s:16}),tr("فتح الملف الشخصي","Open Full Profile"))));
- v.append(h("div",{class:"tabs"},[["s","mS"],["r","mR"],["d","mD"]].map(([k,l])=>h("button",{class:S.me===k?"on":"",onclick:()=>{S.me=k;render()}},t(l)))));
- if(S.me==="r"){renderRem(v);return}
+  h("div",{style:"min-width:0;flex:1"},
+   h("b",{},tr("الملف الأكاديمي الموحّد وإعدادات الحساب","Unified Academic Profile & Account Settings")),
+   h("div",{class:"meta"},tr("الغلاف الجامعي، الهوية الأكاديمية، المنشورات، وإعدادات الخصوصية والبيانات","Campus cover, academic identity, posts, and account privacy settings"))
+  ),
+  h("a",{href:unifiedProfileHref(),class:"btn fill",style:"text-decoration:none"},ic("user",{s:16})," ",tr("فتح الملف الشخصي الموحّد","Open Unified Profile"))
+ ));
+ v.append(h("div",{class:"tabs"},[["r","mR"],["d","mD"]].map(([k,l])=>h("button",{class:S.me===k?"on":"",onclick:()=>{S.me=k;render()}},t(l)))));
  if(S.me==="d"){renderData(v);return}
- const nm=h("input",{class:"in",value:S.prof.name,placeholder:t("mName"),maxlength:24,oninput:e=>{S.prof.name=e.target.value;persist()}});
- v.append(h("div",{class:"card"},h("h3",{},t("mProf")),h("label",{class:"lbl",style:"margin-top:0"},t("mAv")),h("div",{style:"display:flex;justify-content:center;margin:8px 0"},avBadge(92,true)),
-  h("div",{class:"meta",style:"text-align:center"},"المس الصورة للتفاعل · اختر مستواك والرمز"),
-  h("div",{class:"meta",style:"text-align:center;font-weight:700"},"مستوى الباحث: "+AVC[myCol()][0]+(window.SC&&SC.me?(SC.me.level_verified?" ✓ موثّق":" (غير موثّق)"):" (غير موثّق — سجّل الدخول)")),
-  window.SC&&SC.user?h("div",{class:"meta",style:"text-align:center"},"اختر مستواك بحرية. التوثيق (✓) اختياري: بريد جامعي معتمد (ليسانس) أو موافقة المشرف"):null,
-  h("div",{class:"emj",style:"justify-content:center;margin:10px 0"},AVC.map((c,k)=>h("button",{class:"col lvb"+(myCol()===k?" on":""),title:c[0],style:"background:linear-gradient(135deg,"+c[1]+","+c[2]+")",onclick:()=>lvPick(k)},c[3]))),
-  h("div",{class:"emj",style:"justify-content:center"},AVS.map(([a])=>h("button",{class:"eo"+(S.prof.av===a?" on":""),onclick:()=>{S.prof.av=a;persist();render();window.syncProf&&syncProf()}},a))),
-  h("label",{class:"lbl"},t("mName")),nm,h("label",{class:"lbl"},t("mGoal")),
-  h("select",{class:"in",onchange:e=>{S.prof.goal=+e.target.value;persist();render()}},[10,20,30,50].map(n=>h("option",{value:n,selected:S.prof.goal===n?"selected":null},n)))));
- const wk=weekXp(),mx=Math.max(10,...wk.map(x=>x.v)),dn=T0[S.lang].dn;
- v.append(h("div",{class:"card"},h("h3",{},t("mWeek")),h("div",{class:"wk"},wk.map(x=>h("div",{},h("span",{},x.v||""),h("i",{style:"height:"+Math.max(3,Math.round(x.v/mx*80))+"px"}),h("span",{},dn[x.d.getDay()]))))));
- const k=dkey(new Date()),dd=G.daily[k]||{};
- v.append(h("div",{class:"card"},h("h3",{},gt("today")),Object.keys(ACT).map(a=>h("div",{class:"row"},h("span",{},gt("act")[a]),h("span",{},(dd[a]||0)+"/"+ACT[a].cap)))));
- v.append(h("div",{class:"note",style:"font-weight:700;color:var(--blue)"},gt("badgesT")+" ("+Object.keys(G.badges).length+"/"+BD.length+")"));
- v.append(h("div",{class:"bgrid"},BD.map(b=>{const on=!!G.badges[b.id];return h("div",{class:"bd"+(on?"":" lock")},h("b",{},on?ie(b.ic):ic("lock")),h("div",{style:"font-weight:700;font-size:14px"},b[S.lang][0]),h("span",{},b[S.lang][1]))})));
- v.append(h("div",{class:"card"},h("h3",{},gt("how")),h("div",{class:"meta"},gt("howT")),h("div",{class:"meta"},gt("priv"))))}
+ renderRem(v);
+}
 function renderData(v){
  const file=h("input",{type:"file",accept:"application/json,.json",style:"display:none",onchange:e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const o=JSON.parse(r.result);if(!o||typeof o!=="object"||Array.isArray(o))throw 0;let n=0;const okv=k=>{if(k==="7s_lang"||k==="7s_tour"||k==="7s_instx")return true;try{JSON.parse(o[k]);return true}catch(e){return false}};
@@ -1383,23 +1391,52 @@ if(window.ScholarAuth&&typeof window.ScholarAuth.onChange==="function"){
   window.ScholarAuth.initBackground();
  }
 }
-const VIEWS={home:renderHome,decks:renderDecks,deck:renderDeck,study:renderStudy,library:renderLibrary,res:renderResearch,play:renderPlay,quiz:renderQuiz,me:renderMe,help:renderHelp};
+const VIEWS={home:renderHome,decks:renderDecks,deck:renderDeck,study:renderStudy,library:renderLibrary,res:renderResearch,play:renderPlay,quiz:renderQuiz,me:renderMe,rem:renderRem,data:renderData,help:renderHelp};
+function renderFooter(){
+ const ft=$("app-footer");if(!ft)return;
+ if(document.body.classList.contains("focus")||document.body.classList.contains("inchat")){ft.hidden=true;return}
+ ft.hidden=false;
+ const arF=S.lang==="ar",frF=S.lang==="fr";
+ ft.replaceChildren(
+  h("span",{},"7Salah Scholar"),
+  h("span",{"aria-hidden":"true"},"·"),
+  h("a",{href:"#legal",onclick:e=>{e.preventDefault();typeof legalModal==="function"&&legalModal()}},arF?"الشروط والأحكام":frF?"Conditions d'utilisation":"Terms of Use"),
+  h("span",{"aria-hidden":"true"},"·"),
+  h("a",{href:"#privacy",onclick:e=>{e.preventDefault();typeof legalModal==="function"&&legalModal()}},arF?"سياسة الخصوصية":frF?"Politique de confidentialité":"Privacy Policy")
+ );
+}
 function render(){
  document.documentElement.lang=S.lang;document.documentElement.dir=S.lang==="ar"?"rtl":"ltr";
  $("lang").textContent=S.lang==="ar"?"EN":S.lang==="en"?"FR":"ع";$("lang").setAttribute("aria-label",({ar:"Language: English",en:"Langue : français",fr:"اللغة: العربية"})[S.lang]);$("help").setAttribute("aria-label",S.lang==="ar"?"مساعدة":S.lang==="fr"?"Aide":"Help");
  if(window.ScholarTheme&&ScholarTheme.sync)ScholarTheme.sync();
  document.body.classList.remove("focus","inchat");if(S.tab!=="quiz")stopTimer();
  buildTabs();updChip();syncAuthBtn();updInst();
- const v=$("view");v.replaceChildren();(VIEWS[S.tab]||renderHome)(v)}
+ const v=$("view");v.replaceChildren();(VIEWS[S.tab]||renderHome)(v);renderFooter()}
 $("lang").onclick=()=>{S.lang=S.lang==="ar"?"en":S.lang==="en"?"fr":"ar";persist();render()};
-$("gchip").onclick=()=>{S.me="s";go("me")};
+$("gchip").onclick=()=>{location.assign(unifiedProfileHref())};
 $("help").onclick=()=>go("help");
-if($("auth-btn"))$("auth-btn").onclick=openScholarAccountModal;
+if($("auth-btn"))$("auth-btn").onclick=()=>{
+ const user=window.ScholarAuth&&window.ScholarAuth.getUser();
+ if(user){location.assign(unifiedProfileHref());return}
+ openScholarAccountModal();
+};
 window.openScholarAccountModal=openScholarAccountModal;
 window.addEventListener("hashchange",handleHash);
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 setInterval(checkRem,15000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkRem()});
-try{const go0=new URLSearchParams(location.search).get("go");if(go0==="study"&&dueTotal())setTimeout(()=>startStudy(null),50);else if(go0==="search")S.tab="res"}catch(e){}
+try{
+ const params0=new URLSearchParams(location.search);
+ const go0=params0.get("go");
+ if(go0==="study"&&dueTotal())setTimeout(()=>startStudy(null),50);
+ else if(go0==="search")S.tab="res";
+ else if(go0&&VIEWS[go0])S.tab=go0;
+ const hashTab=(location.hash||"").match(/^#tab=([a-z0-9_-]+)/i);
+ if(hashTab&&hashTab[1]){
+  const target=hashTab[1].toLowerCase();
+  if(target==="me"||target==="profile"){location.replace(unifiedProfileHref())}
+  else{S.tab=target}
+ }
+}catch(e){}
 const hasCode=/^#([cd]|u|room)=/.test(location.hash);
 render();handleHash();
 try{if(hasCode){}else if(localStorage.getItem("7s_tour")!=="5")setTimeout(()=>tour(0),700);else{const n=dueTotal();if(n&&S.tab==="home")setTimeout(()=>toast("🧠 "+n+" "+t("dueNow")),600)}}catch(e){}
