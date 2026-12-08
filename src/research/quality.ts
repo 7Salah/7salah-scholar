@@ -45,13 +45,20 @@ export function clampSummaryLines(summary: string, maxLines = 5): string {
  * - Ensures summary stays within 5 lines max
  */
 export function validateBriefQuality(brief: ResearchBrief): ResearchBrief {
+  if (!brief || typeof brief !== "object") {
+    throw new Error("Invalid research brief payload");
+  }
   let removedUnlinked = brief.qualityReport?.removedUnlinkedFindingsCount ?? 0;
   let truncatedQuotes = brief.qualityReport?.truncatedQuotesCount ?? 0;
 
-  const themes = (brief.themes || [])
+  const themes = (Array.isArray(brief.themes) ? brief.themes : [])
     .map((th) => {
-      const validFindings = (th.findings || []).filter((f) => {
-        const validSources = (f.sources || []).filter((s) => isValidHttpUrl(s.url));
+      if (!th || typeof th !== "object") return null;
+      const validFindings = (Array.isArray(th.findings) ? th.findings : []).filter((f) => {
+        if (!f || typeof f !== "object") return false;
+        const validSources = (Array.isArray(f.sources) ? f.sources : []).filter((s) =>
+          Boolean(s && isValidHttpUrl(s.url))
+        );
         if (validSources.length === 0) {
           removedUnlinked++;
           return false;
@@ -63,10 +70,22 @@ export function validateBriefQuality(brief: ResearchBrief): ResearchBrief {
     })
     .filter((th): th is NonNullable<typeof th> => Boolean(th));
 
-  const communityThemes = (brief.community?.themes || [])
+  const rawCommunity = brief.community && typeof brief.community === "object"
+    ? brief.community
+    : {
+        enabled: false,
+        platforms: [],
+        comingSoonPlatforms: [],
+        fewPostsNote: "",
+        themes: [],
+        realityCheck: []
+      };
+
+  const communityThemes = (Array.isArray(rawCommunity.themes) ? rawCommunity.themes : [])
     .map((ct) => {
-      const items = (ct.items || [])
-        .filter((item) => isValidHttpUrl(item.url))
+      if (!ct || typeof ct !== "object") return null;
+      const items = (Array.isArray(ct.items) ? ct.items : [])
+        .filter((item) => Boolean(item && isValidHttpUrl(item.url)))
         .map((item) => {
           const checked = trimQuoteWords(item.quote, 14);
           if (checked.truncated) truncatedQuotes++;
@@ -77,16 +96,28 @@ export function validateBriefQuality(brief: ResearchBrief): ResearchBrief {
     })
     .filter((ct): ct is NonNullable<typeof ct> => Boolean(ct));
 
-  const sources = (brief.sources || []).filter((s) => isValidHttpUrl(s.url));
+  const sources = (Array.isArray(brief.sources) ? brief.sources : []).filter((s) =>
+    Boolean(s && isValidHttpUrl(s.url))
+  );
 
   return {
     ...brief,
     summary: clampSummaryLines(brief.summary, 5),
     themes,
+    contradictions: Array.isArray(brief.contradictions) ? brief.contradictions : [],
+    notFoundAndLimits: Array.isArray(brief.notFoundAndLimits) ? brief.notFoundAndLimits : [],
+    researchGaps: Array.isArray(brief.researchGaps) ? brief.researchGaps : [],
+    suggestedKeywords: Array.isArray(brief.suggestedKeywords) ? brief.suggestedKeywords : [],
     sources,
     community: {
-      ...brief.community,
-      themes: communityThemes
+      enabled: Boolean(rawCommunity.enabled),
+      platforms: Array.isArray(rawCommunity.platforms) ? rawCommunity.platforms : [],
+      comingSoonPlatforms: Array.isArray(rawCommunity.comingSoonPlatforms)
+        ? rawCommunity.comingSoonPlatforms
+        : [],
+      fewPostsNote: rawCommunity.fewPostsNote || "",
+      themes: communityThemes,
+      realityCheck: Array.isArray(rawCommunity.realityCheck) ? rawCommunity.realityCheck : []
     },
     qualityReport: {
       removedUnlinkedFindingsCount: removedUnlinked,
@@ -200,7 +231,12 @@ export function loadHistory(): HistoryEntry[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((e) => e && e.brief && typeof e.brief.id === "string");
+    return parsed
+      .filter((e) => e && e.brief && typeof e.brief === "object" && typeof e.brief.id === "string")
+      .map((e) => ({
+        ...e,
+        brief: validateBriefQuality(e.brief as ResearchBrief)
+      }));
   } catch {
     return [];
   }
@@ -217,14 +253,17 @@ function persistHistory(entries: HistoryEntry[]): HistoryEntry[] {
 }
 
 export function saveEntryToHistory(entry: HistoryEntry): HistoryEntry[] {
+  if (!entry || !entry.brief || typeof entry.brief.id !== "string") {
+    return loadHistory();
+  }
   const current = loadHistory();
-  const filtered = current.filter((item) => item.brief.id !== entry.brief.id);
+  const filtered = current.filter((item) => item?.brief?.id !== entry.brief.id);
   return persistHistory([entry, ...filtered]);
 }
 
 export function deleteHistoryEntry(briefId: string): HistoryEntry[] {
   const current = loadHistory();
-  return persistHistory(current.filter((item) => item.brief.id !== briefId));
+  return persistHistory(current.filter((item) => item?.brief?.id !== briefId));
 }
 
 export function clearAllHistory(): HistoryEntry[] {

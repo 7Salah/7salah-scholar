@@ -64,9 +64,13 @@ export const CompareView: React.FC<CompareViewProps> = ({
           uiLang
         )
       ]);
-      const latestQuota = resB.quota || resA.quota;
+      const latestQuota = resB?.quota || resA?.quota;
       if (latestQuota && onQuotaUpdate) {
         onQuotaUpdate(latestQuota);
+      }
+      if (!resA?.brief || !resB?.brief) {
+        setError(t.genericError);
+        return;
       }
       setBriefA(resA.brief);
       setBriefB(resB.brief);
@@ -240,18 +244,18 @@ export const CompareView: React.FC<CompareViewProps> = ({
                 {t.compareOrPickSaved}
               </span>
               <div className="flex flex-wrap gap-2">
-                {history.slice(0, 6).map((entry) => (
+                {history.filter((entry) => Boolean(entry?.brief?.id)).slice(0, 6).map((entry) => (
                   <button
                     key={entry.brief.id}
                     type="button"
                     onClick={() => {
                       if (!briefA || (briefA && briefB)) {
                         setBriefA(entry.brief);
-                        setTopicA(entry.brief.topic);
+                        setTopicA(entry.brief.topic || "");
                         if (briefA && briefB) setBriefB(null);
                       } else {
                         setBriefB(entry.brief);
-                        setTopicB(entry.brief.topic);
+                        setTopicB(entry.brief.topic || "");
                       }
                     }}
                     className="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--gold)] truncate max-w-[230px]"

@@ -769,7 +769,7 @@ function renderHome(v){const q=queueFor(),nDue=q.due.length+q.fresh.length,done=
     ic("sparkles",{s:17}),
     h("span",{},S.lang==="ar"?"افتح المساعد البحثي الذكي (تحليل PDF · مراجع APA/MLA · خطط بحث)":S.lang==="fr"?"Ouvrir l'Assistant IA (PDF · Références · Plans)":"Open AI Research Assistant (PDF Analyzer · APA/MLA · Outlines)")
    ),
-   h("a",{href:"/research",class:"hero-ai-cta",style:"text-decoration:none"},
+   h("a",{href:((typeof location!=="undefined"&&/^\/7salah-scholar(?:\/|$)/.test(location.pathname))?"/7salah-scholar/?tab=research":"/research"),class:"hero-ai-cta",style:"text-decoration:none"},
     ic("book",{s:16}),
     h("span",{},S.lang==="ar"?"ملخصات البحث والمقارنة":S.lang==="fr"?"Synthèses de recherche IA":"AI Research Briefs & Compare")
    )
@@ -938,7 +938,7 @@ function renderMe(v){const i=lvIdx(),nx=LV[i+1],cur=LV[i],pc=nx?Math.round((G.pt
   h("div",{class:"bar"},h("i",{style:"width:"+pc+"%"})),h("div",{style:"font-size:13px;margin-top:6px;opacity:.9"},nx?(nx-G.pts)+" "+gt("next"):gt("max"))));
  v.append(h("div",{class:"card",style:"display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"},
   h("div",{style:"min-width:0;flex:1"},h("b",{},tr("الملف الأكاديمي المتكامل","Full Academic Profile")),h("div",{class:"meta"},tr("عرض الغلاف الجامعي، الهوية الأكاديمية، المنشورات، والمتابعين","View your campus cover, academic identity, posts, and followers"))),
-  h("a",{href:"/profile",class:"btn fill",style:"text-decoration:none"},ic("user",{s:16}),tr("فتح الملف الشخصي","Open Full Profile"))));
+  h("a",{href:((typeof location!=="undefined"&&/^\/7salah-scholar(?:\/|$)/.test(location.pathname))?"/7salah-scholar/?tab=profile":"/profile"),class:"btn fill",style:"text-decoration:none"},ic("user",{s:16}),tr("فتح الملف الشخصي","Open Full Profile"))));
  v.append(h("div",{class:"tabs"},[["s","mS"],["r","mR"],["d","mD"]].map(([k,l])=>h("button",{class:S.me===k?"on":"",onclick:()=>{S.me=k;render()}},t(l)))));
  if(S.me==="r"){renderRem(v);return}
  if(S.me==="d"){renderData(v);return}

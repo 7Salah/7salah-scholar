@@ -21,14 +21,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const t = getStrings(uiLang);
   const [filter, setFilter] = useState("");
 
+  const safeHistory = (Array.isArray(history) ? history : []).filter((h) => Boolean(h?.brief?.id));
   const normalizedFilter = filter.trim().toLowerCase();
   const visible = normalizedFilter
-    ? history.filter(
+    ? safeHistory.filter(
         (h) =>
-          h.brief.topic.toLowerCase().includes(normalizedFilter) ||
-          h.brief.summary.toLowerCase().includes(normalizedFilter)
+          (h.brief.topic || "").toLowerCase().includes(normalizedFilter) ||
+          (h.brief.summary || "").toLowerCase().includes(normalizedFilter)
       )
-    : history;
+    : safeHistory;
 
   return (
     <section className="research-card p-4 sm:p-6 space-y-4">
@@ -43,7 +44,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </p>
         </div>
 
-        {history.length > 0 && (
+        {safeHistory.length > 0 && (
           <button
             type="button"
             onClick={onClearAll}
@@ -55,7 +56,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         )}
       </div>
 
-      {history.length > 0 && (
+      {safeHistory.length > 0 && (
         <input
           type="search"
           value={filter}
@@ -93,7 +94,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     </span>
                     <span>·</span>
                     <span className="tabular-nums">
-                      {b.sources.length} {t.sourcesPanelTitle}
+                      {(b.sources || []).length} {t.sourcesPanelTitle}
                     </span>
                   </div>
                   <h3 className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">

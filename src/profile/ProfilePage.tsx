@@ -594,7 +594,7 @@ export function ProfilePage({
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {history.map((entry) => (
+                {history.filter((entry) => Boolean(entry?.brief?.id)).map((entry) => (
                   <article
                     key={entry.brief.id}
                     className="profile-card p-4 sm:p-5 flex flex-col justify-between gap-3"
@@ -602,7 +602,7 @@ export function ProfilePage({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
                         <span className="px-2 py-0.5 rounded-full bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--tag-text)]">
-                          {entry.brief.sources.length} {copy.sourcesCountWord}
+                          {(entry.brief.sources || []).length} {copy.sourcesCountWord}
                         </span>
                         {entry.studyPlan && (
                           <span className="px-2 py-0.5 rounded-full bg-[var(--status-ok-bg)] text-[var(--status-ok)]">

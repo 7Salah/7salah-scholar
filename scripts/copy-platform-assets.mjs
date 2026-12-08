@@ -82,4 +82,10 @@ for (const relPath of [...PUBLIC_ROOT_FILES, ...PUBLIC_DATA_FILES]) {
   copiedCount++;
 }
 
-console.log(`[copy-platform-assets] Copied ${copiedCount} platform assets into dist/.`);
+const distIndex = path.join(distDir, "index.html");
+if (fs.existsSync(distIndex)) {
+  fs.copyFileSync(distIndex, path.join(distDir, "404.html"));
+}
+fs.writeFileSync(path.join(distDir, ".nojekyll"), "", "utf8");
+
+console.log(`[copy-platform-assets] Copied ${copiedCount} platform assets into dist/ (+ 404.html & .nojekyll).`);

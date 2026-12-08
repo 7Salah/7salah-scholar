@@ -2,7 +2,9 @@ import { getFreshIdToken } from "../lib/firebase";
 import { getStrings } from "./i18n";
 import { validateBriefQuality } from "./quality";
 import {
+  AcademicSource,
   AdminMetrics,
+  ALL_PLATFORMS,
   BriefLanguage,
   ExplanationLevel,
   FeedbackRating,
@@ -13,11 +15,37 @@ import {
   QuotaStatus,
   ResearchBrief,
   ResearchRequestPayload,
-  StudyPlan
+  StudyPlan,
+  TimeWindow
 } from "./types";
 
 const STARTUP_API_TIMEOUT_MS = 8000;
 const RESEARCH_API_TIMEOUT_MS = 45000;
+
+const API_BASE = (() => {
+  try {
+    const raw = (import.meta as any)?.env?.VITE_API_BASE || "";
+    return String(raw).trim().replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+})();
+
+function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  return API_BASE ? `${API_BASE}${path}` : path;
+}
+
+function isStaticHostingEnv(): boolean {
+  if (typeof window === "undefined") return false;
+  const host = window.location.hostname || "";
+  return (
+    window.location.protocol === "file:" ||
+    /\.github\.io$/i.test(host) ||
+    /\.pages\.dev$/i.test(host) ||
+    /\.netlify\.app$/i.test(host)
+  );
+}
 
 export class FriendlyResearchError extends Error {
   code?: string;
@@ -63,7 +91,7 @@ async function requestJson<T>(
 
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetch(resolveApiUrl(url), {
       method,
       headers,
       signal: controller?.signal,
@@ -86,7 +114,10 @@ async function requestJson<T>(
 
   let data: any = null;
   try {
-    data = await response.json();
+    const contentType = response.headers.get("content-type") || "";
+    if (/json/i.test(contentType) || response.status !== 204) {
+      data = await response.json();
+    }
   } catch {
     data = null;
   }
@@ -97,24 +128,316 @@ async function requestJson<T>(
     throw new FriendlyResearchError(serverMessage, response.status, data?.code, data?.quota);
   }
 
+  if (!data || typeof data !== "object") {
+    throw new FriendlyResearchError(
+      lang === "ar"
+        ? "استجابة غير صالحة من الخادم."
+        : "Invalid or empty response from server.",
+      response.status || 502,
+      "INVALID_JSON_RESPONSE"
+    );
+  }
+
   return data as T;
+}
+
+function reconstructAbstract(inverted: Record<string, number[]> | null | undefined): string {
+  if (!inverted || typeof inverted !== "object") return "";
+  const words: string[] = [];
+  for (const [token, positions] of Object.entries(inverted)) {
+    if (!Array.isArray(positions)) continue;
+    for (const pos of positions) {
+      if (typeof pos === "number" && pos >= 0 && pos < 500) {
+        words[pos] = token;
+      }
+    }
+  }
+  return words.filter(Boolean).join(" ").trim();
+}
+
+function computeCutoffIso(timeWindow: TimeWindow): string | null {
+  if (timeWindow === "any") return null;
+  const days = timeWindow === "7d" ? 7 : timeWindow === "30d" ? 30 : 90;
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+async function fetchStaticScholarlyFallback(
+  payload: ResearchRequestPayload,
+  uiLang: BriefLanguage
+): Promise<{ brief: ResearchBrief; quota?: QuotaStatus }> {
+  const topic = payload.topic.trim();
+  const cutoff = computeCutoffIso(payload.timeWindow);
+  const resolvedLang: BriefLanguage =
+    payload.lang === "ar" || payload.lang === "en"
+      ? payload.lang
+      : /[\u0600-\u06FF]/.test(topic)
+        ? "ar"
+        : uiLang;
+
+  const openAlexParams = new URLSearchParams({
+    search: topic,
+    "per-page": "8"
+  });
+  if (cutoff) {
+    openAlexParams.set("filter", `from_publication_date:${cutoff}`);
+  }
+
+  const crossrefParams = new URLSearchParams({
+    query: topic,
+    rows: "6",
+    select: "DOI,title,author,issued,container-title,URL,abstract,is-referenced-by-count"
+  });
+
+  const [oaRes, crRes] = await Promise.allSettled([
+    fetch(`https://api.openalex.org/works?${openAlexParams.toString()}`).then((r) =>
+      r.ok ? r.json() : null
+    ),
+    fetch(`https://api.crossref.org/works?${crossrefParams.toString()}`).then((r) =>
+      r.ok ? r.json() : null
+    )
+  ]);
+
+  const sources: AcademicSource[] = [];
+  const abstractsBySourceId = new Map<string, string>();
+  const seenUrls = new Set<string>();
+  const providerCounts: Record<string, number> = {
+    OpenAlex: 0,
+    Crossref: 0
+  };
+
+  if (oaRes.status === "fulfilled" && Array.isArray(oaRes.value?.results)) {
+    for (const w of oaRes.value.results) {
+      const doiRaw = typeof w?.doi === "string" ? w.doi : "";
+      const url =
+        w?.primary_location?.landing_page_url ||
+        doiRaw ||
+        (typeof w?.id === "string" ? w.id : "");
+      if (!url || !/^https?:\/\//i.test(url) || seenUrls.has(url)) continue;
+      seenUrls.add(url);
+      providerCounts.OpenAlex++;
+      const id = `S${sources.length + 1}`;
+      const venue =
+        w?.primary_location?.source?.display_name || "OpenAlex";
+      const isPreprint =
+        w?.type === "preprint" || /\barxiv\b|biorxiv|medrxiv|ssrn|preprint/i.test(`${venue} ${url}`);
+      const authors = Array.isArray(w?.authorships)
+        ? w.authorships
+            .map((a: any) => a?.author?.display_name)
+            .filter(Boolean)
+            .slice(0, 4)
+        : [];
+      const abs = reconstructAbstract(w?.abstract_inverted_index);
+      if (abs) abstractsBySourceId.set(id, abs);
+      sources.push({
+        id,
+        title: String(w?.title || w?.display_name || topic).trim(),
+        site: String(venue).trim(),
+        url,
+        date: w?.publication_date || (w?.publication_year ? String(w.publication_year) : ""),
+        authors,
+        doi: doiRaw ? doiRaw.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "") : undefined,
+        citationCount: Number(w?.cited_by_count || 0),
+        providers: ["OpenAlex"],
+        credibility: isPreprint ? "preprint" : "peer_reviewed",
+        isPreprint
+      });
+    }
+  }
+
+  if (crRes.status === "fulfilled" && Array.isArray(crRes.value?.message?.items)) {
+    for (const item of crRes.value.message.items) {
+      const doi = typeof item?.DOI === "string" ? item.DOI.trim() : "";
+      const url =
+        item?.URL || (doi ? `https://doi.org/${doi}` : "");
+      if (!url || !/^https?:\/\//i.test(url) || seenUrls.has(url)) continue;
+      seenUrls.add(url);
+      providerCounts.Crossref++;
+      const id = `S${sources.length + 1}`;
+      const title = Array.isArray(item?.title) && item.title[0] ? String(item.title[0]).trim() : topic;
+      const venue =
+        (Array.isArray(item?.["container-title"]) && item["container-title"][0]) || "Crossref";
+      const isPreprint = /\barxiv\b|biorxiv|medrxiv|ssrn|preprint/i.test(`${venue} ${url}`);
+      const dateParts = item?.issued?.["date-parts"]?.[0];
+      const dateStr = Array.isArray(dateParts) ? dateParts.join("-") : "";
+      const authors = Array.isArray(item?.author)
+        ? item.author
+            .map((a: any) => [a?.given, a?.family].filter(Boolean).join(" ").trim())
+            .filter(Boolean)
+            .slice(0, 4)
+        : [];
+      const rawAbs = typeof item?.abstract === "string" ? item.abstract.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "";
+      if (rawAbs) abstractsBySourceId.set(id, rawAbs);
+      sources.push({
+        id,
+        title,
+        site: String(venue).trim(),
+        url,
+        date: dateStr,
+        authors,
+        doi: doi || undefined,
+        citationCount: Number(item?.["is-referenced-by-count"] || 0),
+        providers: ["Crossref"],
+        credibility: isPreprint ? "preprint" : "peer_reviewed",
+        isPreprint
+      });
+      if (sources.length >= 12) break;
+    }
+  }
+
+  if (sources.length === 0) {
+    const emptyBrief: ResearchBrief = {
+      id: `brief_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      topic,
+      englishQueryUsed: topic,
+      resolvedTopicNote: "",
+      language: resolvedLang,
+      timeWindow: payload.timeWindow,
+      level: payload.level,
+      createdAt: new Date().toISOString(),
+      summary:
+        resolvedLang === "ar"
+          ? "لم يُعثر على مراجع علمية مطابقة لهذا الموضوع في OpenAlex أو Crossref ضمن النطاق المحدد."
+          : "Not found: no matching scholarly records were returned by OpenAlex or Crossref for this query.",
+      themes: [],
+      contradictions: [],
+      notFoundAndLimits: [
+        resolvedLang === "ar"
+          ? "جرّب كلمات مفتاحية إنجليزية أو أوسع نطاقاً زمنياً."
+          : "Try broader keywords or an expanded time window."
+      ],
+      researchGaps: [],
+      suggestedKeywords: [topic],
+      sources: [],
+      providerCounts,
+      community: {
+        enabled: payload.includeCommunity,
+        platforms: [],
+        comingSoonPlatforms: [...ALL_PLATFORMS],
+        fewPostsNote:
+          resolvedLang === "ar"
+            ? "يتطلب تحليل ملخصات الفيديو الخادم الخلفي."
+            : "Community video synthesis requires the backend API server.",
+        themes: [],
+        realityCheck: []
+      },
+      qualityReport: {
+        removedUnlinkedFindingsCount: 0,
+        truncatedQuotesCount: 0
+      }
+    };
+    return { brief: validateBriefQuality(emptyBrief) };
+  }
+
+  const findings = sources.slice(0, 6).map((src) => {
+    const abs = abstractsBySourceId.get(src.id) || "";
+    const snippet = abs ? abs.slice(0, 260) + (abs.length > 260 ? "..." : "") : "";
+    return {
+      claim: src.title,
+      explanation:
+        snippet ||
+        (resolvedLang === "ar"
+          ? `مرجع منشور في ${src.site}${src.date ? ` (${src.date})` : ""}${src.citationCount ? ` · الاستشهادات: ${src.citationCount}` : ""}.`
+          : `Published in ${src.site}${src.date ? ` (${src.date})` : ""}${src.citationCount ? ` · Citations: ${src.citationCount}` : ""}.`),
+      strength: "Single source – verify" as const,
+      sources: [src]
+    };
+  });
+
+  const brief: ResearchBrief = {
+    id: `brief_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    topic,
+    englishQueryUsed: topic,
+    resolvedTopicNote:
+      resolvedLang === "ar"
+        ? "تم جلب المراجع العلمية مباشرة من فهارس OpenAlex وCrossref (وضع الاستضافة الثابتة)."
+        : "Scholarly records retrieved directly from OpenAlex and Crossref (static hosting mode).",
+    language: resolvedLang,
+    timeWindow: payload.timeWindow,
+    level: payload.level,
+    createdAt: new Date().toISOString(),
+    summary:
+      resolvedLang === "ar"
+        ? `تم العثور على ${sources.length} مراجع علمية حقيقية متعلقة بموضوع "${topic}" من OpenAlex وCrossref.\nيمكنك فتح الروابط الموثقة أدناه لقراءة الأوراق الكاملة والتحقق من الاستشهادات.`
+        : `Retrieved ${sources.length} real scholarly sources related to "${topic}" from OpenAlex and Crossref.\nOpen the verified source links below to inspect full abstracts, DOIs, and citations.`,
+    themes: [
+      {
+        themeTitle:
+          resolvedLang === "ar" ? "الأوراق والدراسات المسترجعة" : "Retrieved Scholarly Papers",
+        findings
+      }
+    ],
+    contradictions: [],
+    notFoundAndLimits: [
+      resolvedLang === "ar"
+        ? "يعمل التلخيص بالذكاء الاصطناعي المتقدم عند تشغيل الخادم الخلفي؛ في النسخة الثابتة تُعرض المراجع المسترجعة مباشرة مع روابطها."
+        : "AI cross-paper synthesis requires the backend API server; static hosting displays live retrieved scholarly records and direct DOIs."
+    ],
+    researchGaps: [],
+    suggestedKeywords: [topic],
+    sources,
+    providerCounts,
+    community: {
+      enabled: payload.includeCommunity,
+      platforms: [],
+      comingSoonPlatforms: [...ALL_PLATFORMS],
+      fewPostsNote:
+        resolvedLang === "ar"
+          ? "ملخصات مجتمع YouTube تتطلب اتصال الخادم الخلفي."
+          : "YouTube community summaries require the backend API server.",
+      themes: [],
+      realityCheck: []
+    },
+    qualityReport: {
+      removedUnlinkedFindingsCount: 0,
+      truncatedQuotesCount: 0
+    }
+  };
+
+  return { brief: validateBriefQuality(brief) };
 }
 
 export async function fetchResearchBrief(
   payload: ResearchRequestPayload,
   uiLang: BriefLanguage
 ): Promise<{ brief: ResearchBrief; quota?: QuotaStatus }> {
-  const res = await requestJson<{ brief: ResearchBrief; quota?: QuotaStatus }>(
-    "/api/research/brief",
-    "POST",
-    payload,
-    uiLang,
-    RESEARCH_API_TIMEOUT_MS
-  );
-  return {
-    brief: validateBriefQuality(res.brief),
-    quota: res.quota
-  };
+  try {
+    const res = await requestJson<{ brief?: ResearchBrief | null; quota?: QuotaStatus }>(
+      "/api/research/brief",
+      "POST",
+      payload,
+      uiLang,
+      RESEARCH_API_TIMEOUT_MS
+    );
+
+    if (!res || !res.brief || typeof res.brief !== "object") {
+      throw new FriendlyResearchError(
+        uiLang === "ar"
+          ? "لم يُعد الخادم بيانات بحث صالحة. يرجى المحاولة مرة أخرى."
+          : "Server did not return a valid research brief. Please try again.",
+        502,
+        "EMPTY_BRIEF_RESPONSE"
+      );
+    }
+
+    return {
+      brief: validateBriefQuality(res.brief),
+      quota: res.quota
+    };
+  } catch (err: any) {
+    const isMissingStaticApi =
+      !API_BASE &&
+      (err?.code === "INVALID_JSON_RESPONSE" ||
+        err?.status === 404 ||
+        err?.status === 405 ||
+        (isStaticHostingEnv() && err?.status === 0));
+
+    if (isMissingStaticApi) {
+      return fetchStaticScholarlyFallback(payload, uiLang);
+    }
+    throw err;
+  }
 }
 
 export async function rewriteBriefLevel(

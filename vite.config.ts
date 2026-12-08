@@ -4,11 +4,11 @@ import tailwindcss from "@tailwindcss/vite";
 
 const platformRoot = fileURLToPath(new URL(".", import.meta.url));
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   root: platformRoot,
   plugins: [tailwindcss()],
-  // Serve assets from root so /admin, /admin/, and any client route resolve /assets/* cleanly.
-  base: "/",
+  // Dev server runs at "/", while production builds target GitHub Pages "/7salah-scholar/" (or VITE_BASE_PATH).
+  base: command === "build" ? (process.env.VITE_BASE_PATH || "/7salah-scholar/") : "/",
   server: {
     host: "0.0.0.0",
     port: 3000,
@@ -39,4 +39,4 @@ export default defineConfig({
       }
     }
   }
-});
+}));

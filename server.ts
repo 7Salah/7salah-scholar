@@ -1498,18 +1498,29 @@ async function startServer() {
     res.status(404).json({ error: "API endpoint not found" });
   });
 
-  const isViteOrAssetPath = (reqPath: string) =>
-    reqPath === "/api" ||
-    reqPath.startsWith("/api/") ||
-    reqPath.startsWith("/assets/") ||
-    reqPath.startsWith("/institution-media/") ||
-    reqPath.startsWith("/@") ||
-    reqPath.startsWith("/src/") ||
-    reqPath.startsWith("/node_modules/") ||
-    /\.[a-z0-9]{1,8}$/i.test(reqPath);
+  const stripDeployBase = (reqPath: string) => {
+    const p = reqPath || "/";
+    if (p === "/7salah-scholar") return "/";
+    if (p.startsWith("/7salah-scholar/")) return p.slice("/7salah-scholar".length) || "/";
+    return p;
+  };
+
+  const isViteOrAssetPath = (reqPath: string) => {
+    const p = stripDeployBase(reqPath);
+    return (
+      p === "/api" ||
+      p.startsWith("/api/") ||
+      p.startsWith("/assets/") ||
+      p.startsWith("/institution-media/") ||
+      p.startsWith("/@") ||
+      p.startsWith("/src/") ||
+      p.startsWith("/node_modules/") ||
+      /\.[a-z0-9]{1,8}$/i.test(p)
+    );
+  };
 
   const isReactAppRoute = (reqPath: string) => {
-    const clean = (reqPath || "/").replace(/\/+$/, "") || "/";
+    const clean = stripDeployBase(reqPath).replace(/\/+$/, "") || "/";
     return (
       clean === "/research" ||
       clean === "/compare" ||
@@ -1524,7 +1535,7 @@ async function startServer() {
   };
 
   const isFullPlatformRoute = (reqPath: string) => {
-    const clean = (reqPath || "/").replace(/\/+$/, "") || "/";
+    const clean = stripDeployBase(reqPath).replace(/\/+$/, "") || "/";
     return (
       clean === "/" ||
       clean === "/app" ||
@@ -1614,8 +1625,8 @@ async function startServer() {
     const rootPlatformHtml = path.join(__dirname, "legacy-platform.html");
     const gzipCache = new Map<string, Buffer>();
 
-    app.get("/assets/{*assetPath}", (req, res, next) => {
-      const rel = String(req.path || "").replace(/^\/assets\//, "");
+    const serveGzippedAsset = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      const rel = stripDeployBase(String(req.path || "")).replace(/^\/assets\//, "");
       if (!rel || rel.includes("..")) return next();
       const target = path.resolve(distAssetsDir, rel);
       if (!target.startsWith(distAssetsDir + path.sep)) return next();
@@ -1649,18 +1660,21 @@ async function startServer() {
       } catch {
         next();
       }
-    });
+    };
 
-    app.use(
-      express.static(distDir, {
-        index: false,
-        setHeaders: (res, filePath) => {
-          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
-            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-          }
+    app.get("/assets/{*assetPath}", serveGzippedAsset);
+    app.get("/7salah-scholar/assets/{*assetPath}", serveGzippedAsset);
+
+    const staticDistOpts = {
+      index: false as const,
+      setHeaders: (res: express.Response, filePath: string) => {
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         }
-      })
-    );
+      }
+    };
+    app.use("/7salah-scholar", express.static(distDir, staticDistOpts));
+    app.use(express.static(distDir, staticDistOpts));
     app.use(
       express.static(path.join(__dirname, "public"), {
         setHeaders: (res, filePath) => {

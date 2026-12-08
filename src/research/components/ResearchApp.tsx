@@ -112,8 +112,26 @@ const DEFAULT_GUEST_QUOTA: QuotaStatus = {
   resetAtUtc: ""
 };
 
+function activeBasePrefix(): string {
+  if (typeof window !== "undefined") {
+    const p = window.location.pathname;
+    if (p === "/7salah-scholar" || p.startsWith("/7salah-scholar/")) {
+      return "/7salah-scholar";
+    }
+  }
+  return "";
+}
+
+function stripBasePrefix(pathname: string): string {
+  let p = pathname || "/";
+  if (p === "/7salah-scholar" || p.startsWith("/7salah-scholar/")) {
+    p = p.slice("/7salah-scholar".length) || "/";
+  }
+  return p.replace(/\/+$/, "") || "/";
+}
+
 function tabFromPathname(pathname: string): ActiveTab {
-  const clean = pathname.replace(/\/+$/, "") || "/";
+  const clean = stripBasePrefix(pathname);
   if (clean === "/admin") return "admin";
   if (clean === "/profile" || clean.startsWith("/profile/")) return "profile";
   if (clean === "/compare") return "compare";
@@ -124,12 +142,31 @@ function tabFromPathname(pathname: string): ActiveTab {
   return "research";
 }
 
+function tabFromLocation(): ActiveTab {
+  if (typeof window === "undefined") return "research";
+  const params = new URLSearchParams(window.location.search);
+  const qTab = params.get("tab")?.trim().toLowerCase();
+  if (
+    qTab === "admin" ||
+    qTab === "profile" ||
+    qTab === "compare" ||
+    qTab === "history" ||
+    qTab === "premium" ||
+    qTab === "terms" ||
+    qTab === "privacy" ||
+    qTab === "research"
+  ) {
+    return qTab;
+  }
+  return tabFromPathname(window.location.pathname);
+}
+
 function profileHandleFromLocation(): string | null {
   if (typeof window === "undefined") return null;
   const params = new URLSearchParams(window.location.search);
   const queryHandle = params.get("u")?.trim();
   if (queryHandle) return queryHandle;
-  const clean = window.location.pathname.replace(/\/+$/, "");
+  const clean = stripBasePrefix(window.location.pathname);
   if (clean.startsWith("/profile/")) {
     const seg = decodeURIComponent(clean.slice("/profile/".length)).trim();
     return seg || null;
@@ -138,23 +175,24 @@ function profileHandleFromLocation(): string | null {
 }
 
 function pathForTab(tab: ActiveTab, handle?: string | null): string {
+  const prefix = activeBasePrefix();
   switch (tab) {
     case "admin":
-      return "/admin";
+      return `${prefix}/admin`;
     case "profile":
-      return handle ? `/profile?u=${encodeURIComponent(handle)}` : "/profile";
+      return handle ? `${prefix}/profile?u=${encodeURIComponent(handle)}` : `${prefix}/profile`;
     case "compare":
-      return "/compare";
+      return `${prefix}/compare`;
     case "history":
-      return "/history";
+      return `${prefix}/history`;
     case "premium":
-      return "/premium";
+      return `${prefix}/premium`;
     case "terms":
-      return "/terms";
+      return `${prefix}/terms`;
     case "privacy":
-      return "/privacy";
+      return `${prefix}/privacy`;
     default:
-      return "/research";
+      return `${prefix}/research`;
   }
 }
 
@@ -168,9 +206,10 @@ export const ResearchApp: React.FC = () => {
   const [uiLang, setUiLang] = useState<BriefLanguage>("ar");
   const [profileLang, setProfileLang] = useState<ProfileLanguage>("ar");
   const [darkMode, setDarkMode] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
-    typeof window !== "undefined" ? tabFromPathname(window.location.pathname) : "research"
-  );
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => tabFromLocation());
+  const fullPlatformHref = activeBasePrefix()
+    ? `${activeBasePrefix()}/legacy-platform.html`
+    : "/";
   const [profileHandle, setProfileHandle] = useState<string | null>(() =>
     profileHandleFromLocation()
   );
@@ -240,7 +279,7 @@ export const ResearchApp: React.FC = () => {
 
   useEffect(() => {
     const onPop = () => {
-      setActiveTab(tabFromPathname(window.location.pathname));
+      setActiveTab(tabFromLocation());
       setProfileHandle(profileHandleFromLocation());
     };
     window.addEventListener("popstate", onPop);
@@ -355,6 +394,7 @@ export const ResearchApp: React.FC = () => {
     nextFollowUps: FollowUpMessage[],
     nextPlan: StudyPlan | null
   ) => {
+    if (!brief || typeof brief !== "object" || !brief.id) return;
     const entry: HistoryEntry = {
       brief,
       levelCache: nextCache,
@@ -385,7 +425,7 @@ export const ResearchApp: React.FC = () => {
     setBriefDailyLimitHit(false);
 
     try {
-      const { brief, quota: nextQuota } = await fetchResearchBrief(
+      const result = await fetchResearchBrief(
         {
           topic: queryTopic,
           timeWindow,
@@ -397,7 +437,11 @@ export const ResearchApp: React.FC = () => {
         uiLang
       );
 
-      if (nextQuota) setQuota(nextQuota);
+      if (result?.quota) setQuota(result.quota);
+      const brief = result?.brief;
+      if (!brief || typeof brief !== "object") {
+        throw new Error(t.genericError);
+      }
 
       const initialCache: Partial<Record<ExplanationLevel, LevelVariant>> = {
         [brief.level]: {
@@ -509,11 +553,12 @@ export const ResearchApp: React.FC = () => {
   };
 
   const handleOpenHistoryEntry = (entry: HistoryEntry) => {
+    if (!entry || !entry.brief) return;
     setCurrentBrief(entry.brief);
-    setTopic(entry.brief.topic);
-    setTimeWindow(entry.brief.timeWindow);
-    setLevel(entry.brief.level);
-    setActiveLevel(entry.brief.level);
+    setTopic(entry.brief.topic || "");
+    setTimeWindow(entry.brief.timeWindow || "any");
+    setLevel(entry.brief.level || "student");
+    setActiveLevel(entry.brief.level || "student");
     setLevelCache(entry.levelCache || {});
     setFollowUps(entry.followUps || []);
     setStudyPlan(entry.studyPlan || null);
@@ -547,7 +592,7 @@ export const ResearchApp: React.FC = () => {
           {/* Zone 1: Brand + Full Platform Link */}
           <div className="flex items-center gap-1.5 shrink-0">
             <a
-              href="/"
+              href={fullPlatformHref}
               title={t.navFullPlatform}
               aria-label={t.navFullPlatform}
               className="md:hidden min-h-[36px] w-[36px] rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center justify-center shrink-0 transition-colors"
@@ -574,7 +619,7 @@ export const ResearchApp: React.FC = () => {
             className="hidden md:flex items-center gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--border-card)]"
           >
             <a
-              href="/"
+              href={fullPlatformHref}
               className="min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
             >
               <Home className="w-3.5 h-3.5 text-[var(--gold-dark)]" />

@@ -62,14 +62,21 @@
     return b;
   }
 
+  function portalHref(tab){
+    var p=(typeof location!=="undefined"&&location.pathname)||"/";
+    var m=p.match(/^(\/7salah-scholar)(?:\/|$)/);
+    if(m)return m[1]+"/?tab="+encodeURIComponent(tab);
+    return "/"+tab;
+  }
+
   var PORTAL_LINKS=[
     {
-      href:"/research",
+      tab:"research",
       icon:"sparkles",
       label:{ar:"ملخصات البحث الذكية",en:"AI Research Briefs",fr:"Synthèses IA"}
     },
     {
-      href:"/profile",
+      tab:"profile",
       icon:"user",
       label:{ar:"الملف الأكاديمي المتكامل",en:"Academic Profile",fr:"Profil académique"}
     }
@@ -80,7 +87,7 @@
     var b=h("button",{
       type:"button",
       class:clsName||"",
-      onclick:function(){closeSheet();window.location.assign(item.href);}
+      onclick:function(){closeSheet();window.location.assign(portalHref(item.tab));}
     });
     b.innerHTML=svgHtml;
     b.append(h("span",{},item.label[l]||item.label.en));

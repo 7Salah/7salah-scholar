@@ -175,7 +175,8 @@ async function generateStructuredJson(
         contents,
         config: cfg
       });
-      return JSON.parse((response.text || "{}").trim());
+      const parsed = JSON.parse((response.text || "{}").trim());
+      return parsed && typeof parsed === "object" ? parsed : {};
     } catch (err: any) {
       lastErr = err;
       const status = Number(err?.status || 0);
