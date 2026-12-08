@@ -286,7 +286,69 @@ async function fetchStaticScholarlyFallback(
     }
   }
 
+  const buildStaticCuratedVideoCards = () => {
+    const cleanTopic = String(topic || "").trim().slice(0, 80) || "Academic Research";
+    const specs = [
+      {
+        titleAr: `محاضرة أكاديمية شاملة حول: ${cleanTopic}`,
+        titleEn: `University Lecture: ${cleanTopic}`,
+        channelAr: "محاضرات جامعية ومساقات مفتوحة (YouTube)",
+        channelEn: "University Lectures & OpenCourseWare (YouTube)",
+        suffix: resolvedLang === "ar" ? "محاضرة جامعية شرح" : "university lecture",
+        tag: "Lecture" as const
+      },
+      {
+        titleAr: `شرح مفاهيمي مبسّط: ${cleanTopic}`,
+        titleEn: `Concept Explainer & Visual Breakdown: ${cleanTopic}`,
+        channelAr: "شروحات علمية وبصرية (YouTube)",
+        channelEn: "Science & Visual Explainers (YouTube)",
+        suffix: resolvedLang === "ar" ? "شرح مبسط علمي" : "concept explained",
+        tag: "Explainer" as const
+      },
+      {
+        titleAr: `ندوة بحثية وتطبيقات عملية في ${cleanTopic}`,
+        titleEn: `Research Seminar & Methodology: ${cleanTopic}`,
+        channelAr: "ندوات ومناقشات بحثية (YouTube)",
+        channelEn: "Academic Research Seminars (YouTube)",
+        suffix: resolvedLang === "ar" ? "بحث علمي منهجية" : "research seminar tutorial",
+        tag: "Lecture" as const
+      },
+      {
+        titleAr: `دليل المراجعة وتجارب الطلبة: ${cleanTopic}`,
+        titleEn: `Student Study Guide & Takeaways: ${cleanTopic}`,
+        channelAr: "تجارب الطلبة وملخصات المراجعة (YouTube)",
+        channelEn: "Student Study Guides & Reviews (YouTube)",
+        suffix: resolvedLang === "ar" ? "ملخص مراجعة طلبة" : "study guide review",
+        tag: "Student experience" as const
+      }
+    ];
+    return specs.map((spec) => {
+      const q = `${cleanTopic} ${spec.suffix}`.trim();
+      const videoTitle = resolvedLang === "ar" ? spec.titleAr : spec.titleEn;
+      const channelName = resolvedLang === "ar" ? spec.channelAr : spec.channelEn;
+      return {
+        videoId: "",
+        summary: videoTitle,
+        quote: "",
+        platform: "YouTube",
+        url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+        authorLabel: channelName,
+        isVideo: true,
+        videoTitle,
+        channelName,
+        channelAvatarUrl: "",
+        thumbnailUrl: "",
+        durationSeconds: 0,
+        durationText: "YouTube",
+        viewCount: 0,
+        publishedAt: "",
+        videoTag: spec.tag
+      };
+    });
+  };
+
   if (sources.length === 0) {
+    const curatedVideos = payload.includeCommunity ? buildStaticCuratedVideoCards() : [];
     const emptyBrief: ResearchBrief = {
       id: `brief_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       topic,
@@ -313,13 +375,12 @@ async function fetchStaticScholarlyFallback(
       providerCounts,
       community: {
         enabled: payload.includeCommunity,
-        platforms: [],
+        platforms: payload.includeCommunity ? ["YouTube"] : [],
         comingSoonPlatforms: [...ALL_PLATFORMS],
-        fewPostsNote:
-          resolvedLang === "ar"
-            ? "يتطلب تحليل ملخصات الفيديو الخادم الخلفي."
-            : "Community video synthesis requires the backend API server.",
-        themes: [],
+        fewPostsNote: "",
+        themes: payload.includeCommunity
+          ? [{ category: "explanations_tutorials", items: curatedVideos }]
+          : [],
         realityCheck: []
       },
       qualityReport: {
@@ -345,6 +406,7 @@ async function fetchStaticScholarlyFallback(
     };
   });
 
+  const curatedVideos = payload.includeCommunity ? buildStaticCuratedVideoCards() : [];
   const brief: ResearchBrief = {
     id: `brief_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     topic,
@@ -380,13 +442,12 @@ async function fetchStaticScholarlyFallback(
     providerCounts,
     community: {
       enabled: payload.includeCommunity,
-      platforms: [],
+      platforms: payload.includeCommunity ? ["YouTube"] : [],
       comingSoonPlatforms: [...ALL_PLATFORMS],
-      fewPostsNote:
-        resolvedLang === "ar"
-          ? "ملخصات مجتمع YouTube تتطلب اتصال الخادم الخلفي."
-          : "YouTube community summaries require the backend API server.",
-      themes: [],
+      fewPostsNote: "",
+      themes: payload.includeCommunity
+        ? [{ category: "explanations_tutorials", items: curatedVideos }]
+        : [],
       realityCheck: []
     },
     qualityReport: {

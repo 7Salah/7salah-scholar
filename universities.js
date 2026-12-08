@@ -75,11 +75,334 @@
     if (!p) return "";
     if (/^https?:\/\//i.test(p)) return p;
     const clean = p.replace(/^\/+/, "");
-    if (clean.startsWith("institution-media/")) {
+    if (clean.startsWith("institution-media/") || clean.startsWith("campus-covers/")) {
       return clean;
     }
     if (p.startsWith("/")) return p;
     return "/" + clean;
+  }
+
+  function defaultCampusCoverFor(inst) {
+    if (!inst) return "campus-covers/oran-mediterranean.jpg";
+    const t = inst.institutionType || "";
+    if (t === "national_higher_school") return "campus-covers/oran-polytech-campus.jpg";
+    if (t === "higher_normal_school") return "campus-covers/oxford-heritage.jpg";
+    if (inst.region === "east") return "campus-covers/biomed-research.jpg";
+    if (inst.region === "west") return "campus-covers/oran-belgaid-campus.jpg";
+    if (inst.region === "south") return "campus-covers/oran-mediterranean.jpg";
+    return "campus-covers/polytech-lab.jpg";
+  }
+
+  function resolveInstCoords(item, isGlobal) {
+    if (!item) return null;
+    const table = !isGlobal && global.SA_UNIV_ENRICHMENTS && global.SA_UNIV_ENRICHMENTS[item.slug];
+    if (Array.isArray(item.coords) && item.coords.length === 2) {
+      return { lat: Number(item.coords[0]), lng: Number(item.coords[1]), isExact: true };
+    }
+    if (table && Array.isArray(table.coords) && table.coords.length === 2) {
+      return { lat: Number(table.coords[0]), lng: Number(table.coords[1]), isExact: true };
+    }
+    const wCoords = !isGlobal && global.SA_WILAYA_COORDS && global.SA_WILAYA_COORDS[String(item.wilayaCode || "").padStart(2, "0")];
+    if (Array.isArray(wCoords) && wCoords.length === 2) {
+      return { lat: Number(wCoords[0]), lng: Number(wCoords[1]), isExact: false };
+    }
+    return { lat: 36.7538, lng: 3.0588, isExact: false };
+  }
+
+  function resolveInstLocation(item, isGlobal) {
+    if (!item) return { label: "", coords: null, mapQuery: "", mapUrl: "" };
+    const table = !isGlobal && global.SA_UNIV_ENRICHMENTS && global.SA_UNIV_ENRICHMENTS[item.slug];
+    const coords = resolveInstCoords(item, isGlobal);
+    let campus = "";
+    let city = "";
+    if (isGlobal) {
+      campus = S.lang === "ar" ? (item.campusAr || item.cityAr) : S.lang === "fr" ? (item.campusFr || item.cityFr) : (item.campusEn || item.cityEn);
+      city = S.lang === "ar" ? (item.cityAr + "، " + item.countryAr) : S.lang === "fr" ? (item.cityFr + ", " + item.countryFr) : (item.cityEn + ", " + item.countryEn);
+    } else {
+      campus = table
+        ? (S.lang === "ar" ? table.campusAr : S.lang === "fr" ? table.campusFr : table.campusEn)
+        : (S.lang === "ar" ? (item.communeAr || item.cityAr || "") : (item.communeFr || item.cityFr || ""));
+      city = wilayaLabel(item) + (item.wilayaCode ? " (" + item.wilayaCode + ")" : "");
+    }
+    const label = campus && city && !normClient(campus).includes(normClient(wilayaLabel(item) || item.cityEn || ""))
+      ? campus + " · " + city
+      : (campus || city);
+    const mapQuery = (table && table.mapQuery)
+      || item.mapQuery
+      || (isGlobal
+        ? [item.nameEn, item.cityEn, item.countryEn].filter(Boolean).join(", ")
+        : [item.nameFr || item.nameAr, item.cityFr || item.wilayaFr || "", "Algeria"].filter(Boolean).join(", "));
+    const mapDest = coords && coords.isExact ? (coords.lat.toFixed(5) + "," + coords.lng.toFixed(5)) : mapQuery;
+    const mapUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(mapDest);
+    return { label, campus, city, coords, mapQuery, mapUrl };
+  }
+
+  function resolveInstSocials(item, isGlobal) {
+    if (!item) return {};
+    const table = !isGlobal && global.SA_UNIV_ENRICHMENTS && global.SA_UNIV_ENRICHMENTS[item.slug];
+    const srcSocial = item.social || (table && table.social) || {};
+    const searchName = encodeURIComponent(
+      isGlobal
+        ? (item.nameEn || item.nameAr || item.shortName || "")
+        : (item.nameFr || item.nameAr || item.shortName || "")
+    );
+    return {
+      website: item.officialWebsite || "",
+      facebook: srcSocial.facebook || ("https://www.facebook.com/search/pages/?q=" + searchName),
+      linkedin: srcSocial.linkedin || ("https://www.linkedin.com/search/results/schools/?keywords=" + searchName),
+      x: srcSocial.x || ("https://x.com/search?q=" + searchName),
+      youtube: srcSocial.youtube || ("https://www.youtube.com/results?search_query=" + searchName)
+    };
+  }
+
+  function calcDistanceKm(lat1, lng1, lat2, lng2) {
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+      + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+
+  function formatDistance(km) {
+    if (km == null || Number.isNaN(km)) return "";
+    if (km < 1) {
+      const m = Math.max(10, Math.round(km * 1000));
+      return m + " " + tr3("متر", "m", "m");
+    }
+    return km.toFixed(km < 20 ? 1 : 0) + " " + tr3("كم", "km", "km");
+  }
+
+  function buildLocationLine(item, isGlobal) {
+    const loc = resolveInstLocation(item, isGlobal);
+    const coordStr = loc.coords
+      ? (loc.coords.lat.toFixed(3) + "°, " + loc.coords.lng.toFixed(3) + "°")
+      : "";
+    return h("div", { class: "univ-loc-line" },
+      ic("pin", { s: 13 }),
+      h("span", { class: "univ-loc-text", dir: "auto" }, loc.label),
+      coordStr ? h("span", { class: "univ-coord-badge tabular-nums", dir: "ltr" }, coordStr) : null
+    );
+  }
+
+  function buildSocialRow(item, isGlobal, labeled) {
+    const s = resolveInstSocials(item, isGlobal);
+    const links = [
+      s.website ? { cls: "is-web", icon: "globe", label: tr3("الموقع الرسمي", "Website", "Site web"), href: s.website } : null,
+      { cls: "is-fb", icon: "facebook", label: "Facebook", href: s.facebook },
+      { cls: "is-li", icon: "linkedin", label: "LinkedIn", href: s.linkedin },
+      { cls: "is-x", icon: "twitter-x", label: "X", href: s.x },
+      { cls: "is-yt", icon: "youtube", label: "YouTube", href: s.youtube }
+    ].filter(Boolean);
+
+    return h("div", { class: "univ-social-row" + (labeled ? " is-labeled" : "") },
+      links.map((lk) => h("a", {
+        class: "univ-social-btn " + lk.cls,
+        href: lk.href,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        title: lk.label,
+        "aria-label": lk.label,
+        onclick: (e) => e.stopPropagation()
+      },
+        ic(lk.icon, { s: labeled ? 14 : 13 }),
+        labeled ? h("span", {}, lk.label) : null
+      ))
+    );
+  }
+
+  function openWhereIsMyUniversityModal(item, isGlobal) {
+    const titleName = isGlobal ? globalInstName(item) : instName(item);
+    const loc = resolveInstLocation(item, isGlobal);
+    const destStr = loc.coords && loc.coords.isExact
+      ? (loc.coords.lat.toFixed(6) + "," + loc.coords.lng.toFixed(6))
+      : loc.mapQuery;
+
+    let userCoords = null;
+    let travelMode = "driving";
+
+    const statusBox = h("div", { class: "univ-wf-status" },
+      h("span", { class: "meta" }, tr3("جاري تحديد موقعك الحالي لحساب المسافة والمسار…", "Detecting your GPS location to calculate distance & route…", "Localisation GPS en cours…"))
+    );
+    const dirLink = h("a", {
+      class: "btn fill univ-wf-go",
+      href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(destStr) + "&travelmode=driving",
+      target: "_blank",
+      rel: "noopener noreferrer"
+    }, ic("navigation", { s: 15 }), " ", tr3("ابدأ التوجيه في خرائط Google", "Start Google Maps Directions", "Démarrer l'itinéraire Google Maps"));
+
+    function refreshDirectionsHref() {
+      let url = "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(destStr) + "&travelmode=" + encodeURIComponent(travelMode);
+      if (userCoords) {
+        url += "&origin=" + encodeURIComponent(userCoords.lat.toFixed(6) + "," + userCoords.lng.toFixed(6));
+      }
+      dirLink.setAttribute("href", url);
+    }
+
+    function paintStatus(kind, msg, distKm) {
+      statusBox.replaceChildren(
+        h("div", { class: "univ-wf-badge " + kind },
+          ic(kind === "ok" ? "check-circle" : "navigation", { s: 15 }),
+          h("span", { dir: "auto" }, msg)
+        ),
+        distKm != null ? h("div", { class: "univ-wf-metrics" },
+          h("div", { class: "univ-wf-metric" },
+            h("small", {}, tr3("المسافة التقريبية", "Straight-line distance", "Distance directe")),
+            h("b", { class: "tabular-nums" }, formatDistance(distKm))
+          ),
+          h("div", { class: "univ-wf-metric" },
+            h("small", {}, tr3("الوقت التقديري", "Estimated time", "Durée estimée")),
+            h("b", { class: "tabular-nums" }, (() => {
+              const speedKmh = travelMode === "walking" ? 4.5 : travelMode === "transit" ? 28 : 42;
+              const mins = Math.max(2, Math.round((distKm / speedKmh) * 60));
+              if (mins >= 60) {
+                const hrs = Math.floor(mins / 60);
+                const rem = mins % 60;
+                return hrs + " " + tr3("سا", "h", "h") + (rem ? " " + rem + " " + tr3("د", "m", "min") : "");
+              }
+              return mins + " " + tr3("دقيقة", "min", "min");
+            })())
+          )
+        ) : null
+      );
+    }
+
+    function detectLocation() {
+      if (!navigator.geolocation) {
+        paintStatus("warn", tr3(
+          "المتصفح لا يدعم تحديد الموقع التلقائي، يمكنك فتح مسار خرائط Google مباشرة.",
+          "Geolocation is not supported in this browser; Google Maps route is ready below.",
+          "Géolocalisation non prise en charge ; l'itinéraire Google Maps reste prêt ci-dessous."
+        ), null);
+        return;
+      }
+      paintStatus("loading", tr3("جاري التقاط إحداثيات موقعك الحالي…", "Acquiring current GPS coordinates…", "Acquisition des coordonnées GPS…"), null);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          const dist = loc.coords ? calcDistanceKm(userCoords.lat, userCoords.lng, loc.coords.lat, loc.coords.lng) : null;
+          paintStatus("ok",
+            tr3("تم تحديد موقعك: ", "Your location: ", "Votre position : ") + userCoords.lat.toFixed(4) + "°, " + userCoords.lng.toFixed(4) + "°",
+            dist
+          );
+          refreshDirectionsHref();
+        },
+        () => {
+          paintStatus("warn", tr3(
+            "تعذّر الوصول إلى موقعك الحالي (تأكد من السماح بصلاحية الموقع). سيفتح زر التوجيه من موقعك داخل خرائط Google.",
+            "Location access unavailable or denied. Google Maps will automatically use your device position when opened.",
+            "Accès à la position refusé. Google Maps utilisera votre position automatiquement."
+          ), null);
+          refreshDirectionsHref();
+        },
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+      );
+    }
+
+    const modeBar = h("div", { class: "univ-wf-modes", role: "tablist" });
+    const modes = [
+      ["driving", tr3("بالسيارة", "Driving", "Voiture")],
+      ["transit", tr3("نقل عمومي", "Transit", "Transport")],
+      ["walking", tr3("مشياً", "Walking", "À pied")]
+    ];
+    function paintModes() {
+      modeBar.replaceChildren(...modes.map(([k, lbl]) => h("button", {
+        type: "button",
+        role: "tab",
+        "aria-selected": travelMode === k ? "true" : "false",
+        class: "univ-type-tab" + (travelMode === k ? " on" : ""),
+        onclick: () => {
+          travelMode = k;
+          paintModes();
+          refreshDirectionsHref();
+          if (userCoords && loc.coords) {
+            const dist = calcDistanceKm(userCoords.lat, userCoords.lng, loc.coords.lat, loc.coords.lng);
+            paintStatus("ok",
+              tr3("تم تحديد موقعك: ", "Your location: ", "Votre position : ") + userCoords.lat.toFixed(4) + "°, " + userCoords.lng.toFixed(4) + "°",
+              dist
+            );
+          }
+        }
+      }, lbl)));
+    }
+    paintModes();
+
+    const body = h("div", { class: "univ-wayfinder-modal" },
+      h("div", { class: "univ-wf-dest" },
+        h("div", { class: "univ-wf-dest-title" }, ic("pin", { s: 16 }), " ", h("b", { dir: "auto" }, titleName)),
+        h("div", { class: "meta", dir: "auto" }, loc.label),
+        loc.coords ? h("div", { class: "univ-wf-coords tabular-nums", dir: "ltr" },
+          (loc.coords.isExact ? tr3("إحداثيات الحرم الدقيقة: ", "Campus GPS: ", "GPS campus : ") : tr3("إحداثيات الولاية التقريبية: ", "Area GPS: ", "GPS région : "))
+          + loc.coords.lat.toFixed(5) + ", " + loc.coords.lng.toFixed(5)
+        ) : null
+      ),
+      statusBox,
+      h("div", { class: "lbl", style: "margin:4px 0 0" }, tr3("وسيلة التنقل إلى الجامعة:", "Travel Mode:", "Mode de transport :")),
+      modeBar
+    );
+
+    const m = modal(
+      h("h3", {}, ic("navigation", { s: 18 }), " ", tr3("أين جامعتي؟ دليل الوصول للطالب", "Where is My University? Wayfinder", "Où est mon université ?")),
+      body,
+      h("div", { class: "acts" },
+        dirLink,
+        h("button", { class: "btn", type: "button", onclick: detectLocation }, ic("compass", { s: 14 }), " ", tr3("تحديث موقعي", "Retry GPS", "Actualiser GPS")),
+        h("a", { class: "btn", href: loc.mapUrl, target: "_blank", rel: "noopener noreferrer" }, ic("map", { s: 14 }), " ", tr3("عرض الخريطة", "View Map", "Carte")),
+        h("button", {
+          class: "btn",
+          type: "button",
+          onclick: () => {
+            const copyVal = titleName + " — " + loc.label + (loc.coords ? " (" + loc.coords.lat.toFixed(5) + ", " + loc.coords.lng.toFixed(5) + ")" : "");
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(copyVal).then(() => toast(tr3("تم نسخ موقع الجامعة ✓", "Location copied ✓", "Position copiée ✓"))).catch(() => {});
+            }
+          }
+        }, ic("clipboard", { s: 14 }), " ", tr3("نسخ الموقع", "Copy", "Copier")),
+        h("button", { class: "btn", type: "button", onclick: () => m.remove() }, t("close"))
+      )
+    );
+    detectLocation();
+  }
+
+  function enrichInstStudentMeta(inst) {
+    if (!inst) return {};
+    const table = (global.SA_UNIV_ENRICHMENTS && global.SA_UNIV_ENRICHMENTS[inst.slug]) || null;
+    const coverPath = (table && table.coverPath) || inst.coverPath || defaultCampusCoverFor(inst);
+    const facNames = Array.isArray(inst.faculties) && inst.faculties.length
+      ? inst.faculties.map((f) => (S.lang === "ar" ? (f.nameAr || f.nameFr) : (f.nameFr || f.nameAr))).filter(Boolean)
+      : [];
+    const majors = facNames.length
+      ? facNames
+      : (table ? (S.lang === "ar" ? table.majorsAr : S.lang === "fr" ? table.majorsFr : table.majorsEn) : []);
+    const distinction = table
+      ? (S.lang === "ar" ? table.distinctionAr : S.lang === "fr" ? table.distinctionFr : table.distinctionEn)
+      : (S.lang === "ar" ? (inst.descriptionAr || "") : (inst.descriptionFr || ""));
+    const achievements = table
+      ? (S.lang === "ar" ? table.achievementsAr : S.lang === "fr" ? table.achievementsFr : table.achievementsEn)
+      : "";
+    const loc = resolveInstLocation(inst, false);
+    return {
+      isOran: String(inst.wilayaCode || "") === "31",
+      coverPath,
+      majors: (majors || []).slice(0, 4),
+      distinction,
+      achievements,
+      mapUrl: loc.mapUrl,
+      location: loc
+    };
+  }
+
+  function sortWithOranPriority(list) {
+    return (list || []).slice().sort((a, b) => {
+      const aOran = String(a.wilayaCode || "") === "31" ? 1 : 0;
+      const bOran = String(b.wilayaCode || "") === "31" ? 1 : 0;
+      if (bOran !== aOran) return bOran - aOran;
+      if (Boolean(b.isFeatured) !== Boolean(a.isFeatured)) return b.isFeatured ? 1 : -1;
+      const wc = String(a.wilayaCode || "").localeCompare(String(b.wilayaCode || ""));
+      if (wc !== 0) return wc;
+      return String(a.nameAr || "").localeCompare(String(b.nameAr || ""), "ar");
+    });
   }
 
   function initialsOf(inst) {
@@ -93,6 +416,9 @@
 
   // Shared API state (populated from /api/institutions with automatic static JSON fallback)
   const US = {
+    scope: "national", // "national" | "global"
+    globalCountry: "",
+    globalQ: "",
     all: null,
     facets: null,
     geo: null,
@@ -156,6 +482,9 @@
       joined: Boolean(row.joined || joinedSet.has(row.slug) || (S.prof && S.prof.institutionSlug === row.slug))
     }));
     list.sort((a, b) => {
+      const aOran = String(a.wilayaCode || "") === "31" ? 1 : 0;
+      const bOran = String(b.wilayaCode || "") === "31" ? 1 : 0;
+      if (bOran !== aOran) return bOran - aOran;
       if (Boolean(b.isFeatured) !== Boolean(a.isFeatured)) return b.isFeatured ? 1 : -1;
       const wc = String(a.wilayaCode || "").localeCompare(String(b.wilayaCode || ""));
       if (wc !== 0) return wc;
@@ -404,30 +733,71 @@
     return wrap;
   }
 
-  // Reusable Cover Banner (authentic campus image OR clean architectural elevation — zero fabricated photo)
+  function appendArchFallback(box, titleText, codeText, shortText) {
+    box.classList.add("is-fallback");
+    if (box.querySelector(".univ-cover-arch")) return;
+    box.append(
+      h("div", { class: "univ-cover-arch" },
+        h("div", { class: "univ-arch-top" },
+          h("span", { class: "univ-arch-short", dir: "ltr" }, shortText || ""),
+          h("span", { class: "univ-arch-code", dir: "ltr" }, codeText || "DZ")
+        ),
+        h("div", { class: "univ-arch-name", dir: "auto" }, titleText || "")
+      )
+    );
+  }
+
+  // Reusable Cover Banner (authentic campus image with tiered fallback + university name & symbol)
   function coverNode(inst, heightClass) {
+    const meta = enrichInstStudentMeta(inst);
+    const primaryCover = meta.coverPath || inst.coverPath || "";
+    const altCover = defaultCampusCoverFor(inst);
     const box = h("div", { class: "univ-cover " + (heightClass || "") + " reg-" + (inst.region || "center") });
-    if (inst.coverPath) {
+    if (primaryCover) {
       const img = h("img", {
-        src: resolveMediaSrc(inst.coverPath),
+        src: resolveMediaSrc(primaryCover),
         alt: instName(inst),
         loading: "lazy",
         referrerpolicy: "no-referrer",
         onerror: (e) => {
-          e.target.remove();
-          box.classList.add("is-fallback");
+          const el = e.target;
+          if (!el.dataset.fbStep && altCover && altCover !== primaryCover) {
+            el.dataset.fbStep = "1";
+            el.src = resolveMediaSrc(altCover);
+            return;
+          }
+          el.remove();
+          appendArchFallback(box, instName(inst), inst.wilayaCode || "DZ", inst.shortName || initialsOf(inst));
         }
       });
       box.append(img);
     } else {
-      box.classList.add("is-fallback");
-      box.append(
-        h("div", { class: "univ-cover-arch" },
-          h("span", { class: "univ-arch-code" }, inst.wilayaCode || "DZ"),
-          h("span", { class: "univ-arch-short", dir: "ltr" }, inst.shortName || initialsOf(inst))
-        )
-      );
+      appendArchFallback(box, instName(inst), inst.wilayaCode || "DZ", inst.shortName || initialsOf(inst));
     }
+    return box;
+  }
+
+  function globalCoverNode(g, heightClass) {
+    const primaryCover = g.coverPath || "campus-covers/oxford-heritage.jpg";
+    const fallbackCover = "campus-covers/oran-mediterranean.jpg";
+    const box = h("div", { class: "univ-cover " + (heightClass || "") + " reg-center" });
+    const img = h("img", {
+      src: resolveMediaSrc(primaryCover),
+      alt: globalInstName(g),
+      loading: "lazy",
+      referrerpolicy: "no-referrer",
+      onerror: (e) => {
+        const el = e.target;
+        if (!el.dataset.fbStep && primaryCover !== fallbackCover) {
+          el.dataset.fbStep = "1";
+          el.src = resolveMediaSrc(fallbackCover);
+          return;
+        }
+        el.remove();
+        appendArchFallback(box, globalInstName(g), g.countryCode || "UNI", g.shortName || "GU");
+      }
+    });
+    box.append(img);
     return box;
   }
 
@@ -577,6 +947,7 @@
   function institutionCard(inst, compact) {
     const isMine = S.prof && (S.prof.institutionId === inst.id || S.prof.institutionSlug === inst.slug || normClient(S.prof.university) === normClient(inst.nameAr));
     const secondary = instSecondaryName(inst);
+    const extra = enrichInstStudentMeta(inst);
     const metaParts = [
       typeLabel(inst.institutionType),
       wilayaLabel(inst) + " (" + inst.wilayaCode + ")",
@@ -585,66 +956,313 @@
     ].filter(Boolean).join(" · ");
 
     return h("article", {
-      class: "univ-card" + (compact ? " is-compact" : "") + (isMine ? " is-mine" : ""),
+      class: "univ-card" + (compact ? " is-compact" : "") + (isMine ? " is-mine" : "") + (extra.isOran ? " is-oran" : ""),
       "data-slug": inst.slug
     },
       h("div", { class: "univ-card-media", onclick: () => openInstitutionProfile(inst.slug) },
         coverNode(inst, compact ? "is-compact" : ""),
+        extra.isOran ? h("span", { class: "univ-priority-pill" }, tr3("وهران · أولوية", "Oran Priority", "Oran · Priorité")) : null,
         h("div", { class: "univ-card-crest" }, logoNode(inst, compact ? 42 : 48))
       ),
       h("div", { class: "univ-card-body" },
         h("div", { class: "univ-card-meta-line" }, metaParts),
         h("h3", { class: "univ-card-title", dir: "auto", onclick: () => openInstitutionProfile(inst.slug) }, instName(inst)),
         secondary ? h("div", { class: "univ-card-sub", dir: "auto" }, secondary) : null,
+        buildLocationLine(inst, false),
+        !compact && extra.distinction ? h("p", { class: "univ-card-highlight", dir: "auto" }, extra.distinction) : null,
+        !compact && extra.achievements ? h("div", { class: "univ-card-achieve", dir: "auto" }, ic("award", { s: 13 }), " ", extra.achievements) : null,
+        !compact && extra.majors.length ? h("div", { class: "univ-card-majors" }, extra.majors.slice(0, 3).map((mj) =>
+          h("span", { class: "univ-major-tag", dir: "auto" }, mj)
+        )) : null,
         inst.historicalType === "university_center_2024"
           ? h("div", { class: "univ-card-note" }, tr3("مرقّاة من مركز جامعي إلى جامعة", "Promoted from University Center", "Promue en université"))
           : null,
+        buildSocialRow(inst, false, false),
         h("div", { class: "univ-card-foot" },
           h("button", {
             class: "btn fill",
             type: "button",
             onclick: () => openInstitutionProfile(inst.slug)
-          }, tr3("الملف المؤسسي", "View Profile", "Voir le profil")),
+          }, tr3("التفاصيل", "Details", "Détails")),
           h("button", {
             class: isMine ? "btn univ-btn-selected" : "btn",
             type: "button",
             onclick: (e) => { e.stopPropagation(); setAsMyUniversity(inst); }
-          }, isMine ? tr3("✓ جامعتي", "✓ My University", "✓ Mon université") : tr3("تعيين كجامعتي", "Set Mine", "Définir")),
-          inst.officialWebsite ? h("a", {
-            class: "btn",
-            href: inst.officialWebsite,
-            target: "_blank",
-            rel: "noopener noreferrer",
-            title: inst.officialWebsite,
-            onclick: (e) => e.stopPropagation()
-          }, ic("globe", { s: 14 })) : null
+          }, isMine ? tr3("✓ جامعتي", "✓ My Univ", "✓ Mon univ.") : tr3("تعيين كجامعتي", "Set Mine", "Définir")),
+          h("button", {
+            class: "btn univ-wayfinder-btn",
+            type: "button",
+            title: tr3("أين جامعتي؟ المسافة والاتجاهات GPS", "Where is My University? GPS Directions", "Où est mon université ?"),
+            onclick: (e) => { e.stopPropagation(); openWhereIsMyUniversityModal(inst, false); }
+          }, ic("navigation", { s: 13 }), " ", tr3("أين جامعتي؟", "Directions", "Itinéraire"))
         )
       )
     );
   }
 
-  // ==================== Complete National Directory View ====================
+  // ==================== Global Universities View Helpers ====================
+  function globalInstName(g) {
+    return S.lang === "ar" ? (g.nameAr || g.nameEn) : S.lang === "fr" ? (g.nameFr || g.nameEn) : (g.nameEn || g.nameAr);
+  }
+  function globalCountryLabel(c) {
+    return S.lang === "ar" ? c.ar : S.lang === "fr" ? c.fr : c.en;
+  }
+  function globalDistinction(g) {
+    return S.lang === "ar" ? g.distinctionAr : S.lang === "fr" ? g.distinctionFr : g.distinctionEn;
+  }
+  function globalAchievements(g) {
+    return S.lang === "ar" ? g.achievementsAr : S.lang === "fr" ? g.achievementsFr : g.achievementsEn;
+  }
+  function globalMajors(g) {
+    return (S.lang === "ar" ? g.majorsAr : S.lang === "fr" ? g.majorsFr : g.majorsEn) || [];
+  }
+  function openGlobalUniversityModal(g) {
+    const loc = resolveInstLocation(g, true);
+    const majors = globalMajors(g);
+    const body = h("div", { class: "univ-global-modal" },
+      globalCoverNode(g, "is-profile-banner"),
+      h("div", { class: "univ-card-meta-line" },
+        (S.lang === "ar" ? g.countryAr : S.lang === "fr" ? g.countryFr : g.countryEn) +
+        " · " +
+        (S.lang === "ar" ? g.cityAr : S.lang === "fr" ? g.cityFr : g.cityEn) +
+        (g.establishedYear ? " · " + tr3("تأسست " + g.establishedYear, "Est. " + g.establishedYear, "Fondée en " + g.establishedYear) : "")
+      ),
+      buildLocationLine(g, true),
+      h("div", { class: "univ-global-block" },
+        h("b", {}, tr3("بماذا تتميز", "What Sets It Apart", "Points distinctifs")),
+        h("p", { dir: "auto" }, globalDistinction(g))
+      ),
+      h("div", { class: "univ-global-block" },
+        h("b", {}, ic("award", { s: 14 }), " ", tr3("أبرز الإنجازات العلمية", "Scientific Achievements", "Réalisations scientifiques")),
+        h("p", { dir: "auto" }, globalAchievements(g))
+      ),
+      majors.length ? h("div", { class: "univ-global-block" },
+        h("b", {}, tr3("أبرز التخصصات", "Key Majors & Fields", "Filières principales")),
+        h("div", { class: "univ-card-majors", style: "margin-top:6px" }, majors.map((mj) =>
+          h("span", { class: "univ-major-tag", dir: "auto" }, mj)
+        ))
+      ) : null,
+      h("div", { class: "univ-global-block" },
+        h("b", {}, ic("globe", { s: 14 }), " ", tr3("الموقع والحسابات الرسمية", "Official Website & Social Channels", "Site & Réseaux officiels")),
+        buildSocialRow(g, true, true)
+      )
+    );
+
+    const m = modal(
+      h("h3", { dir: "auto" }, globalInstName(g)),
+      body,
+      h("div", { class: "acts" },
+        h("button", {
+          class: "btn univ-wayfinder-btn",
+          type: "button",
+          onclick: () => openWhereIsMyUniversityModal(g, true)
+        }, ic("navigation", { s: 14 }), " ", tr3("أين جامعتي؟ / الاتجاهات", "Where is it? Directions", "Itinéraire")),
+        h("a", { class: "btn", href: loc.mapUrl, target: "_blank", rel: "noopener noreferrer" }, ic("pin", { s: 14 }), " ", tr3("الخريطة", "Map", "Carte")),
+        h("button", {
+          class: "btn fill",
+          type: "button",
+          onclick: () => {
+            m.remove();
+            S.q = g.shortName || g.nameEn;
+            S.sub = "res";
+            go("res");
+            if (typeof doSearch === "function") doSearch();
+          }
+        }, ic("search", { s: 14 }), " ", tr3("بحث الأبحاث", "Search Papers", "Rechercher")),
+        h("button", { class: "btn", type: "button", onclick: () => m.remove() }, t("close"))
+      )
+    );
+  }
+
+  function renderGlobalUniversitiesPane(body) {
+    const countries = Array.isArray(global.SA_GLOBAL_COUNTRIES) ? global.SA_GLOBAL_COUNTRIES : [];
+    const list = Array.isArray(global.SA_GLOBAL_UNIVERSITIES) ? global.SA_GLOBAL_UNIVERSITIES : [];
+
+    const searchIn = h("input", {
+      class: "cin univ-search-in",
+      type: "search",
+      value: US.globalQ,
+      placeholder: tr3("ابحث عن جامعة عالمية أو دولة أو تخصص (مثال: MIT، أكسفورد، السوربون، الذكاء الاصطناعي…)", "Search global university, country, city, or major (e.g. MIT, Oxford, Sorbonne…)", "Rechercher une université mondiale, un pays ou un domaine…")
+    });
+
+    const countryCounts = new Map();
+    list.forEach((g) => countryCounts.set(g.countryCode, (countryCounts.get(g.countryCode) || 0) + 1));
+
+    const resetGlobalBtn = h("button", {
+      class: "btn",
+      type: "button",
+      style: (US.globalQ || US.globalCountry) ? "" : "display:none",
+      onclick: () => {
+        US.globalQ = "";
+        US.globalCountry = "";
+        searchIn.value = "";
+        paintGlobal();
+      }
+    }, tr3("إعادة ضبط", "Reset", "Réinitialiser"));
+
+    const countryTabs = h("div", { class: "univ-type-tabs", role: "tablist" });
+    const dynamicGlobal = h("div", { class: "univ-dynamic" });
+
+    body.append(
+      h("div", { class: "card univ-filters" },
+        h("div", { class: "univ-filter-row" }, searchIn, resetGlobalBtn),
+        countryTabs
+      ),
+      dynamicGlobal
+    );
+
+    function paintCountryTabs() {
+      countryTabs.replaceChildren(
+        h("button", {
+          type: "button",
+          role: "tab",
+          "aria-selected": US.globalCountry === "" ? "true" : "false",
+          class: "univ-type-tab" + (US.globalCountry === "" ? " on" : ""),
+          onclick: () => { US.globalCountry = ""; paintGlobal(); }
+        }, tr3("كل الدول", "All Countries", "Tous pays") + " ", h("span", { class: "tabular-nums" }, "(" + list.length + ")")),
+        ...countries.map((c) => h("button", {
+          type: "button",
+          role: "tab",
+          "aria-selected": US.globalCountry === c.code ? "true" : "false",
+          class: "univ-type-tab" + (US.globalCountry === c.code ? " on" : ""),
+          onclick: () => { US.globalCountry = c.code; paintGlobal(); }
+        }, globalCountryLabel(c) + " ", h("span", { class: "tabular-nums" }, "(" + (countryCounts.get(c.code) || 0) + ")")))
+      );
+    }
+
+    function paintGlobal() {
+      paintCountryTabs();
+      resetGlobalBtn.style.display = (US.globalQ || US.globalCountry) ? "" : "none";
+      const qn = normClient(US.globalQ);
+      const matches = list.filter((g) => {
+        if (US.globalCountry && g.countryCode !== US.globalCountry) return false;
+        if (!qn) return true;
+        const hay = normClient([
+          g.nameAr, g.nameEn, g.nameFr, g.shortName,
+          g.countryAr, g.countryEn, g.countryFr,
+          g.cityAr, g.cityEn,
+          g.distinctionAr, g.distinctionEn,
+          ...(g.majorsAr || []), ...(g.majorsEn || []), ...(g.majorsFr || [])
+        ].join(" "));
+        return qn.split(" ").every((tk) => hay.includes(tk));
+      });
+
+      const cards = matches.map((g) => {
+        const majors = globalMajors(g);
+        const cityDisplay = S.lang === "ar" ? (g.cityAr + " · " + g.countryAr) : S.lang === "fr" ? (g.cityFr + " · " + g.countryFr) : (g.cityEn + " · " + g.countryEn);
+        return h("article", { class: "univ-card is-global" },
+          h("div", { class: "univ-card-media", onclick: () => openGlobalUniversityModal(g) },
+            globalCoverNode(g, ""),
+            h("span", { class: "univ-priority-pill is-global" }, g.shortName || g.countryCode),
+            h("div", { class: "univ-card-crest" },
+              h("div", { class: "univ-logo-box", style: "width:46px;height:46px" },
+                h("span", { class: "univ-mono", dir: "ltr" }, (g.shortName || "GU").slice(0, 4).toUpperCase())
+              )
+            )
+          ),
+          h("div", { class: "univ-card-body" },
+            h("div", { class: "univ-card-meta-line" }, cityDisplay + (g.establishedYear ? " · " + g.establishedYear : "")),
+            h("h3", { class: "univ-card-title", dir: "auto", onclick: () => openGlobalUniversityModal(g) }, globalInstName(g)),
+            h("div", { class: "univ-card-sub", dir: "ltr" }, g.nameEn !== globalInstName(g) ? g.nameEn : (g.nameAr || "")),
+            buildLocationLine(g, true),
+            h("p", { class: "univ-card-highlight", dir: "auto" }, globalDistinction(g)),
+            h("div", { class: "univ-card-achieve", dir: "auto" }, ic("award", { s: 13 }), " ", globalAchievements(g)),
+            majors.length ? h("div", { class: "univ-card-majors" }, majors.slice(0, 3).map((mj) =>
+              h("span", { class: "univ-major-tag", dir: "auto" }, mj)
+            )) : null,
+            buildSocialRow(g, true, false),
+            h("div", { class: "univ-card-foot" },
+              h("button", { class: "btn fill", type: "button", onclick: () => openGlobalUniversityModal(g) }, tr3("التفاصيل", "Details", "Détails")),
+              h("button", {
+                class: "btn",
+                type: "button",
+                onclick: () => { S.q = g.shortName || g.nameEn; S.sub = "res"; go("res"); if (typeof doSearch === "function") doSearch(); }
+              }, ic("search", { s: 13 }), " ", tr3("بحث علمي", "Research", "Recherche")),
+              h("button", {
+                class: "btn univ-wayfinder-btn",
+                type: "button",
+                onclick: (e) => { e.stopPropagation(); openWhereIsMyUniversityModal(g, true); }
+              }, ic("navigation", { s: 13 }), " ", tr3("الاتجاهات", "Directions", "Itinéraire"))
+            )
+          )
+        );
+      });
+
+      dynamicGlobal.replaceChildren(
+        h("section", { class: "univ-section" },
+          h("div", { class: "univ-section-head" },
+            h("div", {},
+              h("h2", {},
+                tr3("دليل الجامعات العالمية المرموقة", "Renowned Global Universities", "Grandes universités mondiales"),
+                " ",
+                h("span", { class: "tabular-nums univ-count-inline" }, "(" + matches.length + " / " + list.length + ")")
+              ),
+              h("p", { class: "meta" }, tr3("استكشف أشهر الجامعات في 8 دول وأقاليم علمية مع أبرز التخصصات والإنجازات والمواقع الجغرافية.", "Explore leading universities across 8 major academic regions with distinctions, achievements, majors, and maps.", "Explorez les universités de référence dans 8 pays avec leurs filières, réalisations et cartes."))
+            )
+          ),
+          matches.length
+            ? h("div", { class: "univ-grid" }, cards)
+            : h("div", { class: "card univ-empty" },
+                h("b", {}, tr3("لا توجد جامعة مطابقة للبحث", "No matching universities", "Aucune université trouvée")),
+                h("p", { class: "meta" }, tr3("جرّب تغيير دولة الفلتر أو البحث باسم الجامعة أو التخصص.", "Try adjusting the country filter or search keywords.", "Essayez un autre pays ou mot-clé."))
+              )
+        )
+      );
+    }
+
+    searchIn.addEventListener("input", (e) => { US.globalQ = e.target.value; paintGlobal(); });
+    paintGlobal();
+  }
+
+  // ==================== Complete National & Global Directory View ====================
   async function renderUniversitiesView(v) {
     v.replaceChildren();
+    const isGlobal = US.scope === "global";
 
     const headerBand = h("section", { class: "hero univ-hero" },
       h("div", { class: "univ-hero-top" },
         h("div", { class: "univ-hero-copy" },
-          h("div", { class: "eyebrow" }, tr3("الشبكة الوطنية للتعليم العالي · MESRS الجزائر", "NATIONAL HIGHER EDUCATION DIRECTORY · ALGERIA", "RÉSEAU NATIONAL MESRS · ALGÉRIE")),
-          h("h1", {}, tr3("دليل الجامعات والمؤسسات الجامعية الجزائرية", "Algerian Higher Education Directory", "Annuaire des Universités Algériennes")),
-          h("p", {}, tr3(
-            "الدليل الوطني الشامل لجميع الجامعات والمراكز الجامعية والمدارس الوطنية العليا والمدارس العليا للأساتذة في الجزائر.",
-            "Complete verified directory of every Algerian University, University Center, National Higher School, and Higher Normal School.",
-            "Répertoire officiel complet des universités, centres universitaires, écoles nationales supérieures et ENS d'Algérie."
-          ))
+          h("div", { class: "eyebrow" }, isGlobal
+            ? tr3("الدليل الأكاديمي الدولي · أبرز الجامعات العالمية", "GLOBAL HIGHER EDUCATION DIRECTORY", "ANNUAIRE MONDIAL DES UNIVERSITÉS")
+            : tr3("الشبكة الوطنية للتعليم العالي · MESRS الجزائر", "NATIONAL HIGHER EDUCATION DIRECTORY · ALGERIA", "RÉSEAU NATIONAL MESRS · ALGÉRIE")),
+          h("h1", {}, isGlobal
+            ? tr3("دليل الجامعات العالمية والبحث الدولي", "Global Universities Directory", "Annuaire des Universités Mondiales")
+            : tr3("دليل الجامعات والمؤسسات الجامعية", "Higher Education Directory", "Annuaire des Universités")),
+          h("p", {}, isGlobal
+            ? tr3(
+                "تصفّح نخبة الجامعات العالمية مصنّفة حسب الدولة مع أهم الإنجازات العلمية والتخصصات والخرائط.",
+                "Browse top international universities filtered by country with key scientific achievements, majors, and maps.",
+                "Parcourez les grandes universités internationales par pays avec leurs spécialités et localisations."
+              )
+            : tr3(
+                "الدليل الوطني الشامل لجميع الجامعات والمراكز الجامعية والمدارس العليا في الجزائر مع أولوية لقطب وهران.",
+                "Complete verified directory of Algerian universities, university centers, and higher schools with Oran featured first.",
+                "Répertoire complet des universités et écoles supérieures d'Algérie, avec priorité pour le pôle d'Oran."
+              ))
         ),
         h("div", { class: "univ-hero-actions" },
-          h("button", {
+          !isGlobal ? h("button", {
             class: "btn univ-admin-btn",
             type: "button",
             onclick: () => openUniversitiesAdminModal()
-          }, ic("shield", { s: 15 }), " ", tr3("إدارة الدليل", "Manage Directory", "Gérer l'annuaire"))
+          }, ic("shield", { s: 15 }), " ", tr3("إدارة الدليل", "Manage Directory", "Gérer l'annuaire")) : null
         )
+      ),
+      h("div", { class: "univ-scope-switch", role: "tablist" },
+        h("button", {
+          type: "button",
+          role: "tab",
+          "aria-selected": !isGlobal ? "true" : "false",
+          class: "univ-scope-btn" + (!isGlobal ? " on" : ""),
+          onclick: () => { if (US.scope !== "national") { US.scope = "national"; render(); } }
+        }, ic("cap", { s: 15 }), " ", tr3("الجامعات الوطنية", "National Universities", "Universités nationales")),
+        h("button", {
+          type: "button",
+          role: "tab",
+          "aria-selected": isGlobal ? "true" : "false",
+          class: "univ-scope-btn" + (isGlobal ? " on" : ""),
+          onclick: () => { if (US.scope !== "global") { US.scope = "global"; render(); } }
+        }, ic("globe", { s: 15 }), " ", tr3("الجامعات العالمية", "Global Universities", "Universités mondiales"))
       )
     );
     v.append(headerBand);
@@ -652,10 +1270,15 @@
     const body = h("div", { class: "univ-shell" });
     v.append(body);
 
+    if (isGlobal) {
+      renderGlobalUniversitiesPane(body);
+      return;
+    }
+
     if (!US.all) {
       body.append(h("div", { class: "card univ-loading" }, tr3("جارٍ تحميل المؤسسات الجامعية…", "Loading national directory…", "Chargement de l'annuaire…")));
       await fetchDirectory(false);
-      if (S.tab !== "univ") return;
+      if (S.tab !== "univ" || US.scope !== "national") return;
       body.replaceChildren();
     }
 
@@ -820,19 +1443,38 @@
     function paintGrid() {
       syncResetBtn();
       dynamicZone.replaceChildren();
-      const filtered = filterLocal(all);
+      const filtered = sortWithOranPriority(filterLocal(all));
       const isDefaultUnfiltered = !US.q && !US.type && !US.region && !US.wilaya && !US.commune && !US.featuredOnly;
 
-      // 1) Featured Major Universities Section (strictly supplementary — NEVER hides the full directory!)
+      // 1) Oran Priority Spotlight (Wilaya 31 — all 8 Oran universities & higher schools first)
       if (isDefaultUnfiltered) {
-        const featuredList = all.filter((x) => x.isFeatured);
+        const oranList = sortWithOranPriority(all.filter((x) => String(x.wilayaCode || "") === "31"));
+        if (oranList.length) {
+          dynamicZone.append(
+            h("section", { class: "univ-section" },
+              h("div", { class: "univ-section-head" },
+                h("div", {},
+                  h("h2", {},
+                    tr3("مقترح أولاً · القطب الجامعي لوهران (31)", "Priority · Oran Higher Education Hub (31)", "Priorité · Pôle universitaire d'Oran (31)"),
+                    " ",
+                    h("span", { class: "tabular-nums univ-count-inline" }, "(" + oranList.length + ")")
+                  ),
+                  h("p", { class: "meta" }, tr3("تظهر جامعات ومعاهد ومدارس وهران العليا في الصدارة لسهولة الوصول إليها.", "Oran universities and specialized higher schools prioritized at the top.", "Les universités et grandes écoles d'Oran mises en avant."))
+                )
+              ),
+              h("div", { class: "univ-featured-grid" }, oranList.map((x) => institutionCard(x, false)))
+            )
+          );
+        }
+
+        const featuredList = all.filter((x) => x.isFeatured && String(x.wilayaCode || "") !== "31");
         if (featuredList.length) {
           dynamicZone.append(
             h("section", { class: "univ-section" },
               h("div", { class: "univ-section-head" },
                 h("div", {},
-                  h("h2", {}, tr3("مؤسسات جامعية بارزة", "Featured Major Universities", "Universités majeures à la une")),
-                  h("p", { class: "meta" }, tr3("نماذج بارزة من الشبكة الوطنية — الدليل الوطني الكامل معروض بالكامل أدناه.", "Highlighted institutions — the complete national directory follows directly below.", "Établissements phares — l'annuaire complet suit ci-dessous."))
+                  h("h2", {}, tr3("مؤسسات جامعية وطنية بارزة", "Featured National Universities", "Universités nationales à la une")),
+                  h("p", { class: "meta" }, tr3("نماذج بارزة من الشبكة الوطنية — والدليل الوطني الكامل معروض بالكامل أدناه.", "Highlighted institutions — the complete national directory follows directly below.", "Établissements phares — l'annuaire complet suit ci-dessous."))
                 )
               ),
               h("div", { class: "univ-featured-grid" }, featuredList.slice(0, 8).map((x) => institutionCard(x, true)))
@@ -983,6 +1625,7 @@
     const inst = data.institution;
     const isMine = S.prof && (S.prof.institutionId === inst.id || S.prof.institutionSlug === inst.slug || normClient(S.prof.university) === normClient(inst.nameAr));
 
+    const instExtra = enrichInstStudentMeta(inst);
     // Profile Header Card (Cover + Logo Crest + Bilingual Names + Actions)
     const profileHero = h("section", { class: "card univ-profile-hero" },
       coverNode(inst, "is-profile-banner"),
@@ -1000,10 +1643,16 @@
           instSecondaryName(inst) ? h("div", { class: "univ-profile-alt", dir: "auto" }, instSecondaryName(inst)) : null,
           inst.historicalType === "university_center_2024"
             ? h("div", { class: "univ-card-note" }, tr3("ملاحظة رسمية: رُقّي من مركز جامعي إلى جامعة سنة 2025.", "Official note: Promoted from University Center to University (2025).", "Note officielle : Promue de centre universitaire au rang d'université (2025)."))
-            : null
+            : null,
+          buildLocationLine(inst, false)
         )
       ),
-      h("p", { class: "univ-profile-desc", dir: "auto" }, S.lang === "ar" ? inst.descriptionAr : inst.descriptionFr),
+      h("p", { class: "univ-profile-desc", dir: "auto" }, (S.lang === "ar" ? inst.descriptionAr : inst.descriptionFr) || instExtra.distinction || ""),
+      instExtra.achievements ? h("div", { class: "univ-card-achieve", style: "margin:0 18px 12px", dir: "auto" }, ic("award", { s: 14 }), " ", instExtra.achievements) : null,
+      h("div", { class: "univ-profile-social" },
+        h("span", { class: "univ-profile-social-lbl" }, tr3("القنوات الرسمية:", "Official Channels:", "Réseaux officiels :")),
+        buildSocialRow(inst, false, true)
+      ),
       h("div", { class: "univ-profile-actions" },
         h("button", {
           class: isMine ? "btn univ-btn-selected" : "btn fill",
@@ -1017,12 +1666,17 @@
         }, inst.joined
           ? tr3("✓ عضو (" + (inst.memberCount || 0) + ") · مغادرة", "✓ Member (" + (inst.memberCount || 0) + ") · Leave", "✓ Membre (" + (inst.memberCount || 0) + ")")
           : tr3("انضم إلى مجتمع المؤسسة (" + (inst.memberCount || 0) + ")", "Join Campus Community (" + (inst.memberCount || 0) + ")", "Rejoindre (" + (inst.memberCount || 0) + ")")),
-        inst.officialWebsite ? h("a", {
+        h("button", {
+          class: "btn univ-wayfinder-btn",
+          type: "button",
+          onclick: () => openWhereIsMyUniversityModal(inst, false)
+        }, ic("navigation", { s: 15 }), " ", tr3("أين جامعتي؟ / الاتجاهات GPS", "Where is My Univ? GPS", "Où est mon univ. ?")),
+        instExtra.mapUrl ? h("a", {
           class: "btn",
-          href: inst.officialWebsite,
+          href: instExtra.mapUrl,
           target: "_blank",
           rel: "noopener noreferrer"
-        }, ic("globe", { s: 15 }), " ", tr3("الموقع الرسمي", "Official Website", "Site officiel")) : null,
+        }, ic("pin", { s: 15 }), " ", tr3("خرائط Google", "Google Maps", "Carte")) : null,
         h("button", {
           class: "btn",
           type: "button",
@@ -1148,26 +1802,39 @@
       ))
     ));
 
-    // 4. Campus Gallery (authentic photos only)
+    // 4. Campus Gallery (authentic photos with curated fallback)
+    const metaGalleryCover = enrichInstStudentMeta(inst).coverPath;
     const gallery = Array.isArray(inst.galleryPaths) && inst.galleryPaths.length
       ? inst.galleryPaths
-      : (inst.coverPath ? [inst.coverPath] : []);
+      : (inst.coverPath ? [inst.coverPath] : metaGalleryCover ? [metaGalleryCover] : []);
     if (gallery.length) {
       out.append(h("div", { class: "card" },
         h("h3", {}, tr3("معرض الصور الموثّقة للحرم الجامعي", "Authentic Campus Gallery", "Galerie du campus")),
-        h("div", { class: "univ-gallery-grid" }, gallery.map((src) =>
-          h("button", {
+        h("div", { class: "univ-gallery-grid" }, gallery.map((src) => {
+          const fallbackSrc = defaultCampusCoverFor(inst);
+          return h("button", {
             type: "button",
             class: "univ-gallery-thumb",
             onclick: () => {
               const m = modal(
                 h("h3", { dir: "auto" }, instName(inst)),
-                h("img", { src: resolveMediaSrc(src), alt: instName(inst), style: "width:100%;max-height:70vh;object-fit:contain;border-radius:12px" }),
+                h("img", {
+                  src: resolveMediaSrc(src),
+                  alt: instName(inst),
+                  style: "width:100%;max-height:70vh;object-fit:contain;border-radius:12px",
+                  onerror: (e) => { if (!e.target.dataset.fb) { e.target.dataset.fb = "1"; e.target.src = resolveMediaSrc(fallbackSrc); } }
+                }),
                 h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => m.remove() }, t("close")))
               );
             }
-          }, h("img", { src: resolveMediaSrc(src), alt: instName(inst), loading: "lazy", referrerpolicy: "no-referrer" }))
-        ))
+          }, h("img", {
+            src: resolveMediaSrc(src),
+            alt: instName(inst),
+            loading: "lazy",
+            referrerpolicy: "no-referrer",
+            onerror: (e) => { if (!e.target.dataset.fb) { e.target.dataset.fb = "1"; e.target.src = resolveMediaSrc(fallbackSrc); } }
+          }));
+        }))
       ));
     }
   }

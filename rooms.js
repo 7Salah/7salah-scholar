@@ -1434,6 +1434,12 @@
    if(!RM.active||RM.active.room.id!==msg.roomId)return;
    if(!RM.active.messages.some(x=>x.id===msg.message.id)){
     RM.active.messages.push(msg.message);
+    const myId=Net.ensurePeerId();
+    const isFromOther=msg.message&&msg.message.peerId!==myId;
+    if(isFromOther&&(!RM.active.chatOpen||RM.active.subTab!=="chat")){
+     RM.active.unreadChat=(RM.active.unreadChat||0)+1;
+     paintRoomControls();
+    }
     paintRoomChat();
    }
   });
@@ -1782,7 +1788,13 @@
    screenStream:null,
    pcs:new Map(),
    remoteStreams:new Map(),
-   subTab:"stage"
+   subTab:"chat",
+   chatOpen:true,
+   chatBottom:false,
+   unreadChat:0,
+   layoutMode:"grid",
+   spotlightId:null,
+   expanded:false
   };
   S.tab="rooms";
   Net.sendHello();
@@ -1795,6 +1807,7 @@
  function leaveStudyRoom(silent){
   const A=RM.active;if(!A)return;
   RM.active=null;
+  document.body.classList.remove("inroom-active");
   Net.send({type:"room:leave",roomId:A.room.id});
   for(const pc of A.pcs.values()){try{pc.close()}catch(e){}}
   A.pcs.clear();A.remoteStreams.clear();
@@ -1845,15 +1858,85 @@
  }
 
  // ---- Paint Sub-regions of Active Room without tearing down <video> elements ----
+ function toggleRoomExpand(){
+  const A=RM.active;if(!A)return;
+  A.expanded=!A.expanded;
+  const ws=document.getElementById("rm-workspace");
+  if(ws)ws.classList.toggle("is-expanded",A.expanded);
+  if(A.expanded&&ws&&ws.requestFullscreen&&!document.fullscreenElement){
+   ws.requestFullscreen().catch(()=>{});
+  }else if(!A.expanded&&document.fullscreenElement){
+   document.exitFullscreen().catch(()=>{});
+  }
+  paintRoomControls();
+ }
+
+ function toggleRoomChatDrawer(){
+  const A=RM.active;if(!A)return;
+  A.chatOpen=!A.chatOpen;
+  if(A.chatOpen){
+   A.subTab="chat";
+   A.unreadChat=0;
+  }
+  const ws=document.getElementById("rm-workspace");
+  if(ws)ws.classList.toggle("is-chat-hidden",!A.chatOpen);
+  paintRoomControls();
+  if(A.chatOpen){
+   const panes=ws?ws.querySelectorAll(".rm-pane"):[];
+   if(panes.length>=2){
+    panes[0].classList.remove("show");
+    panes[1].classList.add("show");
+   }
+   paintRoomChat();
+  }
+ }
+
+ function toggleRoomChatPosition(){
+  const A=RM.active;if(!A)return;
+  A.chatBottom=!A.chatBottom;
+  const ws=document.getElementById("rm-workspace");
+  if(ws)ws.classList.toggle("is-chat-bottom",A.chatBottom);
+  const posBtn=document.getElementById("rm-chat-pos-btn");
+  if(posBtn){
+   posBtn.title=A.chatBottom?rTr("نقل بجانب الفيديو","Move beside video","Placer à côté"):rTr("وضع أسفل الفيديو","Move below video","Placer en dessous");
+  }
+ }
+
+ function toggleRoomLayout(){
+  const A=RM.active;if(!A)return;
+  A.layoutMode=A.layoutMode==="spotlight"?"grid":"spotlight";
+  paintVideoGrid();
+  paintRoomControls();
+ }
+
  function paintVideoGrid(){
   const grid=document.getElementById("rm-vgrid");
   const A=RM.active;if(!grid||!A)return;
   const myId=Net.ensurePeerId(),me=Net.myIdentity();
-  const tiles=[];
+  const entries=[
+   {id:myId,name:me.name,stream:A.screenStream||A.localStream,media:{mic:A.mic,cam:A.cam,screen:A.screen,avatar:me.avatar},isMe:true},
+   ...(A.participants||[]).filter(p=>p.peerId!==myId).map(p=>({
+    id:p.peerId,name:p.name||p.handle,stream:A.remoteStreams.get(p.peerId)||null,media:p,isMe:false
+   }))
+  ];
 
-  const mkTile=(id,name,stream,media,isMe)=>{
+  const mkTile=(entry,isSpot)=>{
+   const {id,name,stream,media,isMe}=entry;
    const hasVideo=stream&&stream.getVideoTracks().some(t=>t.enabled!==false&&t.readyState==="live");
-   const box=h("div",{class:"rm-tile"+(media.screen?" screening":"")+(isMe?" me":"")});
+   const box=h("div",{
+    class:"rm-tile"+(media.screen?" screening":"")+(isMe?" me":"")+(isSpot?" is-spotlight":""),
+    title:rTr("انقر للتركيز على هذا المشارك","Click to spotlight participant","Cliquer pour mettre en avant"),
+    onclick:()=>{
+     if(A.layoutMode==="spotlight"&&A.spotlightId===id){
+      A.layoutMode="grid";
+      A.spotlightId=null;
+     }else{
+      A.layoutMode="spotlight";
+      A.spotlightId=id;
+     }
+     paintVideoGrid();paintRoomControls();
+    }
+   });
    if(stream){
     const vidEl=h("video",{autoplay:"",playsinline:""});
     vidEl.muted=!!isMe;
@@ -1863,37 +1946,60 @@
    if(!hasVideo){
     box.append(h("div",{class:"rm-avatar"},h("span",{},isMe?me.avatar:(media.avatar||"🎓")),h("b",{dir:"auto"},name)));
    }
+   const flags=[];
+   if(media.screen)flags.push(ic("monitor",{s:14}));
+   flags.push(ic(media.mic?"mic":"mic-off",{s:14}));
+   flags.push(ic(media.cam?"camera":"camera-off",{s:14}));
    box.append(h("div",{class:"rm-tile-bar"},
     h("span",{dir:"auto"},name+(isMe?" ("+rTr("أنت","You","Vous")+")":"")),
-    h("span",{class:"rm-tile-flags"},
-     media.screen?ic("monitor",{s:14}):null,
-     ic(media.mic?"mic":"mic-off",{s:14}),
-     ic(media.cam?"camera":"camera-off",{s:14})
-    )
+    h("span",{class:"rm-tile-flags"},...flags)
    ));
    return box;
   };
 
-  tiles.push(mkTile(myId,me.name,A.screenStream||A.localStream,{mic:A.mic,cam:A.cam,screen:A.screen,avatar:me.avatar},true));
-  (A.participants||[]).filter(p=>p.peerId!==myId).forEach(p=>{
-   tiles.push(mkTile(p.peerId,p.name||p.handle,A.remoteStreams.get(p.peerId)||null,p,false));
-  });
-  grid.replaceChildren(...tiles);
+  grid.classList.toggle("is-single",entries.length<=1);
+  grid.classList.toggle("is-spotlight",A.layoutMode==="spotlight"&&entries.length>1);
+
+  if(A.layoutMode==="spotlight"&&entries.length>1){
+   let mainEntry=entries.find(e=>e.id===A.spotlightId)||entries.find(e=>e.media.screen)||entries.find(e=>!e.isMe)||entries[0];
+   const others=entries.filter(e=>e.id!==mainEntry.id);
+   const mainTile=mkTile(mainEntry,true);
+   const strip=others.length?h("div",{class:"rm-strip"},...others.map(e=>mkTile(e,false))):null;
+   grid.replaceChildren(...[mainTile,strip].filter(Boolean));
+  }else{
+   grid.replaceChildren(...entries.map(e=>mkTile(e,entries.length===1)));
+  }
  }
 
  function paintRoomControls(){
   const bar=document.getElementById("rm-controls");
   const A=RM.active;if(!bar||!A)return;
   const canScreen=Boolean(navigator.mediaDevices&&typeof navigator.mediaDevices.getDisplayMedia==="function");
-  bar.replaceChildren(
+  const unread=A.unreadChat||0;
+  const chatBtn=h("button",{
+   class:"rm-cbtn"+(A.chatOpen?" gold-on":""),
+   type:"button",
+   onclick:toggleRoomChatDrawer,
+   title:rTr("إظهار / إخفاء الدردشة الفورية","Show / Hide Live Chat","Afficher / Masquer le chat")
+  },
+   ic("message"),
+   h("span",{},A.chatOpen?rTr("إخفاء الدردشة","Hide Chat","Masquer chat"):rTr("إظهار الدردشة","Show Chat","Chat")),
+   unread>0&&!A.chatOpen?h("span",{class:"rm-cbtn-badge"},String(unread>99?"99+":unread)):null
+  );
+
+  const items=[
    h("button",{class:"rm-cbtn"+(A.mic?"":" off"),type:"button",onclick:toggleRoomMic,title:rTr("الميكروفون","Microphone","Micro")},ic(A.mic?"mic":"mic-off"),h("span",{},A.mic?rTr("صوت","Mic","Micro"):rTr("صامت","Muted","Muet"))),
    h("button",{class:"rm-cbtn"+(A.cam?"":" off"),type:"button",onclick:toggleRoomCam,title:rTr("الكاميرا","Camera","Caméra")},ic(A.cam?"camera":"camera-off"),h("span",{},rTr("فيديو","Video","Vidéo"))),
    canScreen?h("button",{class:"rm-cbtn"+(A.screen?" gold-on":""),type:"button",onclick:toggleRoomScreen,title:rTr("مشاركة الشاشة","Share Screen","Partager l'écran")},ic(A.screen?"monitor-off":"monitor"),h("span",{},A.screen?rTr("إيقاف الشاشة","Stop Share","Arrêter"):rTr("مشاركة الشاشة","Share Screen","Écran"))):null,
+   h("button",{class:"rm-cbtn"+(A.layoutMode==="spotlight"?" gold-on":""),type:"button",onclick:toggleRoomLayout,title:rTr("تركيز على المتحدث / عرض الشبكة","Speaker Focus / Grid View","Focus / Grille")},ic("grid"),h("span",{},A.layoutMode==="spotlight"?rTr("عرض الشبكة","Grid View","Grille"):rTr("تركيز على المتحدث","Speaker Focus","Focus"))),
+   h("button",{class:"rm-cbtn"+(A.expanded?" gold-on":""),type:"button",onclick:toggleRoomExpand,title:rTr("ملء الشاشة / توسيع نافذة الفيديو","Fullscreen / Expand Video","Plein écran / Agrandir")},ic(A.expanded?"minimize":"expand"),h("span",{},A.expanded?rTr("إنهاء التوسيع","Exit Fullscreen","Réduire"):rTr("ملء الشاشة / توسيع","Fullscreen / Expand","Plein écran"))),
+   chatBtn,
    h("button",{class:"rm-cbtn"+(FT.running?" gold-on":""),type:"button",onclick:()=>openFocusTimerModal(true),title:rTr("مؤقت التركيز","Focus Timer","Minuteur")},ic("clock"),h("span",{},rTr("مؤقت التركيز","Focus Timer","Minuteur"))),
    h("button",{class:"rm-cbtn",type:"button",onclick:openShareMaterialModal,title:rTr("مشاركة بطاقات أو ورقة","Share Cards/Paper","Partager")},ic("cards"),h("span",{},rTr("بطاقات/بحث","Material","Contenu"))),
    h("button",{class:"rm-cbtn",type:"button",onclick:()=>copyRoomInvite(A.room),title:rTr("نسخ الدعوة","Copy Invite","Inviter")},ic("link"),h("span",{},rTr("دعوة","Invite","Inviter"))),
    h("button",{class:"rm-cbtn red",type:"button",onclick:()=>leaveStudyRoom(false),title:rTr("مغادرة الغرفة","Leave Room","Quitter")},ic("phone"),h("span",{},rTr("مغادرة","Leave","Quitter")))
-  );
+  ].filter(Boolean);
+  bar.replaceChildren(...items);
  }
 
  function paintSharedStage(){
@@ -1921,68 +2027,81 @@
     Net.send({type:"study:sync",roomId:A.room.id,item:next});
     paintSharedStage();
    };
-   box.replaceChildren(
-    h("div",{class:"rm-stage-card"},
-     h("div",{class:"rm-stage-head"},
-      h("b",{dir:"auto"},(item.emoji||"📘")+" "+item.title),
-      h("span",{class:"meta"},(idx+1)+" / "+item.cards.length)
-     ),
-     h("div",{class:"rm-flash-q",dir:"auto"},String(card.q||"").replace("_____","＿＿＿")),
-     item.revealed?h("div",{class:"rm-flash-a",dir:"auto"},card.a):null,
-     card.src&&card.src.t?h("div",{class:"meta",dir:"auto"},"📖 "+card.src.t+(card.src.d?" · DOI: "+card.src.d:"")):null,
-     h("div",{class:"btns"},
-      h("button",{class:"btn",type:"button",disabled:idx<=0,onclick:()=>syncDeck(idx-1,false)},rTr("السابق","Prev","Préc.")),
-      h("button",{class:"btn fill",type:"button",onclick:()=>syncDeck(idx,!item.revealed)},item.revealed?rTr("إخفاء الجواب","Hide Answer","Masquer"):rTr("أظهر الإجابة للجميع","Reveal for All","Révéler")),
-      h("button",{class:"btn",type:"button",disabled:idx>=item.cards.length-1,onclick:()=>syncDeck(idx+1,false)},rTr("التالي","Next","Suiv.")),
-      h("button",{class:"btn",type:"button",onclick:()=>{
-       const created=newDeck(item.title,item.cards.map(c=>Object.assign({},c,{id:uid(),sr:undefined})),{emoji:item.emoji||"📘"});
-       toast(rTr("أُضيفت الحزمة إلى حزمي ✓","Saved deck to My Decks ✓","Paquet enregistré ✓"));
-      }},ic("download"),rTr("حفظ لحزمي","Save Deck","Enregistrer"))
-     )
+   const parts=[
+    h("div",{class:"rm-stage-head"},
+     h("b",{dir:"auto"},(item.emoji||"📘")+" "+item.title),
+     h("span",{class:"meta"},(idx+1)+" / "+item.cards.length)
+    ),
+    h("div",{class:"rm-flash-q",dir:"auto"},String(card.q||"").replace("_____","＿＿＿")),
+    item.revealed?h("div",{class:"rm-flash-a",dir:"auto"},card.a):null,
+    card.src&&card.src.t?h("div",{class:"meta",dir:"auto"},"📖 "+card.src.t+(card.src.d?" · DOI: "+card.src.d:"")):null,
+    h("div",{class:"btns"},
+     h("button",{class:"btn",type:"button",disabled:idx<=0,onclick:()=>syncDeck(idx-1,false)},rTr("السابق","Prev","Préc.")),
+     h("button",{class:"btn fill",type:"button",onclick:()=>syncDeck(idx,!item.revealed)},item.revealed?rTr("إخفاء الجواب","Hide Answer","Masquer"):rTr("أظهر الإجابة للجميع","Reveal for All","Révéler")),
+     h("button",{class:"btn",type:"button",disabled:idx>=item.cards.length-1,onclick:()=>syncDeck(idx+1,false)},rTr("التالي","Next","Suiv.")),
+     h("button",{class:"btn",type:"button",onclick:()=>{
+      newDeck(item.title,item.cards.map(c=>Object.assign({},c,{id:uid(),sr:undefined})),{emoji:item.emoji||"📘"});
+      toast(rTr("أُضيفت الحزمة إلى حزمي ✓","Saved deck to My Decks ✓","Paquet enregistré ✓"));
+     }},ic("download"),rTr("حفظ لحزمي","Save Deck","Enregistrer"))
     )
-   );
+   ].filter(Boolean);
+   box.replaceChildren(h("div",{class:"rm-stage-card"},...parts));
    return;
   }
 
   if(item.kind==="transcript"){
    const segs=Array.isArray(item.segments)?item.segments:[];
    const pts=Array.isArray(item.summaryPoints)?item.summaryPoints:[];
-   box.replaceChildren(
-    h("div",{class:"rm-stage-card"},
-     h("div",{class:"rm-stage-head"},
-      h("b",{dir:"auto"},"🎙️ "+(item.title||rTr("تفريغ محاضرة","Lecture Transcript","Transcription"))),
-      item.confidence!=null?h("span",{class:"badge g"},item.confidence+"% "+rTr("موثوقية","Confidence","Confiance")):null
-     ),
-     pts.length?h("ul",{class:"rm-tr-pts",dir:"auto"},pts.slice(0,5).map(pt=>h("li",{},pt))):null,
-     segs.length?h("div",{class:"rm-tr-segs"},segs.slice(0,15).map(sg=>h("p",{dir:"auto"},
-      sg.t!=null?h("span",{class:"lec-t"},pad(Math.floor(sg.t/60))+":"+pad(Math.floor(sg.t%60))):null," ",sg.text
-     ))):h("div",{class:"pbody",dir:"auto"},item.text||""),
-     Array.isArray(item.cards)&&item.cards.length?h("div",{class:"btns"},
-      h("button",{class:"btn fill",type:"button",onclick:()=>{
-       newDeck(item.title||"Lecture",item.cards.map(c=>({id:uid(),t:"q",q:c.q,a:c.a,src:{t:item.title,own:1}})),{emoji:"🎙️"});
-       toast(rTr("تم حفظ بطاقات المحاضرة ✓","Lecture cards saved ✓","Cartes enregistrées ✓"));
-      }},ic("cards"),rTr("حفظ البطاقات ("+item.cards.length+")","Save Cards ("+item.cards.length+")","Enregistrer"))
-     ):null
-    )
-   );
+   const parts=[
+    h("div",{class:"rm-stage-head"},
+     h("b",{dir:"auto"},"🎙️ "+(item.title||rTr("تفريغ محاضرة","Lecture Transcript","Transcription"))),
+     item.confidence!=null?h("span",{class:"badge g"},item.confidence+"% "+rTr("موثوقية","Confidence","Confiance")):null
+    ),
+    pts.length?h("ul",{class:"rm-tr-pts",dir:"auto"},pts.slice(0,5).map(pt=>h("li",{},pt))):null,
+    segs.length?h("div",{class:"rm-tr-segs"},segs.slice(0,15).map(sg=>h("p",{dir:"auto"},
+     sg.t!=null?h("span",{class:"lec-t"},pad(Math.floor(sg.t/60))+":"+pad(Math.floor(sg.t%60))):"", " ",sg.text
+    ))):h("div",{class:"pbody",dir:"auto"},item.text||""),
+    Array.isArray(item.cards)&&item.cards.length?h("div",{class:"btns"},
+     h("button",{class:"btn fill",type:"button",onclick:()=>{
+      newDeck(item.title||"Lecture",item.cards.map(c=>({id:uid(),t:"q",q:c.q,a:c.a,src:{t:item.title,own:1}})),{emoji:"🎙️"});
+      toast(rTr("تم حفظ بطاقات المحاضرة ✓","Lecture cards saved ✓","Cartes enregistrées ✓"));
+     }},ic("cards"),rTr("حفظ البطاقات ("+item.cards.length+")","Save Cards ("+item.cards.length+")","Enregistrer"))
+    ):null
+   ].filter(Boolean);
+   box.replaceChildren(h("div",{class:"rm-stage-card"},...parts));
    return;
   }
 
   // Research paper
-  box.replaceChildren(
-   h("div",{class:"rm-stage-card"},
-    h("div",{class:"rm-stage-head"},
-     h("b",{dir:"auto"},"📄 "+(item.title||"")),
-     item.year?h("span",{class:"meta"},String(item.year)):null
-    ),
-    item.authors&&item.authors.length?h("div",{class:"meta",dir:"auto"},item.authors.slice(0,5).join(", ")):null,
-    item.citation?h("div",{class:"cite",dir:"auto"},item.citation):null,
-    item.abs?h("div",{class:"pbody",dir:"auto",style:"margin-top:8px"},item.abs):null,
-    item.doi||item.url?h("div",{class:"btns"},
-     h("a",{class:"btn",href:item.doi?"https://doi.org/"+encodeURI(item.doi):item.url,target:"_blank",rel:"noopener noreferrer"},ic("link"),rTr("تحقّق من المصدر","Verify Source","Vérifier"))
-    ):null
-   )
-  );
+  const paperParts=[
+   h("div",{class:"rm-stage-head"},
+    h("b",{dir:"auto"},"📄 "+(item.title||"")),
+    item.year?h("span",{class:"meta"},String(item.year)):null
+   ),
+   item.authors&&item.authors.length?h("div",{class:"meta",dir:"auto"},item.authors.slice(0,5).join(", ")):null,
+   item.citation?h("div",{class:"cite",dir:"auto"},item.citation):null,
+   item.abs?h("div",{class:"pbody",dir:"auto",style:"margin-top:8px"},item.abs):null,
+   item.doi||item.url?h("div",{class:"btns"},
+    h("a",{class:"btn",href:item.doi?"https://doi.org/"+encodeURI(item.doi):item.url,target:"_blank",rel:"noopener noreferrer"},ic("link"),rTr("تحقّق من المصدر","Verify Source","Vérifier"))
+   ):null
+  ].filter(Boolean);
+  box.replaceChildren(h("div",{class:"rm-stage-card"},...paperParts));
+ }
+
+ function formatRoomMessageBody(rawText){
+  const str=String(rawText||"");
+  const urlRe=/(https?:\/\/[^\s<>"{}|\\^`[\]]+)/gi;
+  const parts=str.split(urlRe);
+  const frag=document.createDocumentFragment();
+  for(const part of parts){
+   if(!part)continue;
+   if(/^https?:\/\//i.test(part)){
+    frag.appendChild(h("a",{class:"rm-msg-link",href:part,target:"_blank",rel:"noopener noreferrer",dir:"ltr"},part));
+   }else{
+    frag.appendChild(document.createTextNode(part));
+   }
+  }
+  return frag;
  }
 
  function paintRoomChat(){
@@ -1995,9 +2114,11 @@
   }
   log.replaceChildren(...A.messages.map(m=>{
    const me=m.peerId===myId;
+   const bodyEl=h("div",{class:"rm-msg-b",dir:"auto"});
+   bodyEl.appendChild(formatRoomMessageBody(m.text));
    return h("div",{class:"rm-msg"+(me?" me":"")},
     h("div",{class:"rm-msg-h"},h("b",{dir:"auto"},m.name||m.handle),h("small",{},new Date(m.createdAt).toLocaleTimeString(S.lang,{hour:"2-digit",minute:"2-digit"}))),
-    h("div",{class:"rm-msg-b",dir:"auto"},m.text)
+    bodyEl
    );
   }));
   log.scrollTop=log.scrollHeight;
@@ -2008,6 +2129,7 @@
  }
 
  function renderActiveRoom(v){
+  document.body.classList.add("inroom-active");
   const A=RM.active,room=A.room;
   const timerPill=h("button",{
    type:"button",
@@ -2038,37 +2160,91 @@
   const stage=h("div",{class:"rm-stage",id:"rm-stage"});
   const chatLog=h("div",{class:"rm-chatlog",id:"rm-chatlog"});
   const chatInp=h("input",{class:"cin",placeholder:rTr("اكتب رسالة أو اقتباسًا في الغرفة…","Message or share a citation…","Écrire un message…"),maxlength:"1500",enterkeyhint:"send"});
-  const sendChat=()=>{
-   const txt=chatInp.value.trim();if(!txt)return;
-   chatInp.value="";
+  const sendChatText=(txt)=>{
+   const clean=String(txt||"").trim();if(!clean)return;
    const msgId=uid();
    const me=Net.myIdentity();
-   const entry={id:msgId,roomId:room.id,peerId:me.id,name:me.name,handle:me.username,text:txt,createdAt:Date.now()};
-   const sent=Net.send({type:"chat:send",roomId:room.id,id:msgId,text:txt});
+   const entry={id:msgId,roomId:room.id,peerId:me.id,name:me.name,handle:me.username,text:clean,createdAt:Date.now()};
+   const sent=Net.send({type:"chat:send",roomId:room.id,id:msgId,text:clean});
    if(!sent||!Net.wsConnected){
     RM.active.messages.push(entry);
     LS.set("7s_room_msgs_"+room.id,RM.active.messages.slice(-100));
     paintRoomChat();
    }
   };
+  const sendChat=()=>{
+   const txt=chatInp.value.trim();if(!txt)return;
+   chatInp.value="";
+   sendChatText(txt);
+  };
   chatInp.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)sendChat()};
+
+  const openShareLinkNoteModal=()=>{
+   const urlIn=h("input",{class:"cin",type:"url",dir:"ltr",placeholder:"https://doi.org/... / https://..."});
+   const noteIn=h("textarea",{class:"cta",rows:"3",placeholder:rTr("أضف ملاحظة أكاديمية أو سؤالاً للنقاش…","Add a study note or discussion point…","Ajoutez une note académique…")});
+   const m=modal(
+    h("h3",{},ic("link")," ",rTr("مشاركة رابط أو ملاحظة في الجلسة","Share Link or Note in Session","Partager un lien ou une note")),
+    h("label",{class:"lbl"},rTr("الرابط (اختياري)","URL (optional)","Lien (optionnel)")),urlIn,
+    h("label",{class:"lbl"},rTr("الملاحظة أو الملخص","Academic Note","Note académique")),noteIn,
+    h("div",{class:"acts"},
+     h("button",{class:"btn fill",type:"button",onclick:()=>{
+      const u=urlIn.value.trim();
+      const n=noteIn.value.trim();
+      if(!u&&!n)return;
+      const lines=[];
+      if(n)lines.push("📝 "+n);
+      if(u)lines.push("🔗 "+(/^https?:\/\//i.test(u)?u:"https://"+u));
+      sendChatText(lines.join("\n"));
+      m.remove();
+     }},ic("send")," ",rTr("إرسال للمحادثة","Send to Chat","Envoyer")),
+     h("button",{class:"btn",type:"button",onclick:()=>m.remove()},t("cancel"))
+    )
+   );
+  };
+
   const chatWrap=h("div",{class:"rm-chatwrap"},
    chatLog,
+   h("div",{class:"rm-chat-quick"},
+    h("button",{class:"rm-chat-qbtn",type:"button",onclick:openShareLinkNoteModal},ic("link",{s:13})," ",rTr("مشاركة رابط / ملاحظة","Share Link / Note","Lien / Note"))
+   ),
    h("div",{class:"ccomp"},chatInp,h("button",{class:"sendb",type:"button","aria-label":rTr("إرسال","Send","Envoyer"),onclick:sendChat},ic("send")))
   );
 
+  const sideHead=h("div",{class:"rm-side-head"},
+   h("span",{class:"rm-side-title"},ic("message",{s:14})," ",rTr("الدردشة والمادة","Live Chat & Board","Chat & Tableau")),
+   h("div",{class:"rm-side-tools"},
+    h("button",{
+     id:"rm-chat-pos-btn",
+     class:"rm-side-tbtn rm-desktop-only",
+     type:"button",
+     title:A.chatBottom?rTr("نقل بجانب الفيديو","Move beside video","Placer à côté"):rTr("وضع أسفل الفيديو","Move below video","Placer en dessous"),
+     onclick:toggleRoomChatPosition
+    },ic("sidebar",{s:13})),
+    h("button",{
+     class:"rm-side-tbtn",
+     type:"button",
+     title:rTr("طي الدردشة لتوسيع الفيديو","Collapse chat to expand video","Réduire le chat"),
+     onclick:toggleRoomChatDrawer
+    },ic("chevron-down",{s:13})," ",rTr("طي","Collapse","Réduire"))
+   )
+  );
+
   const subTabs=h("div",{class:"tabs rm-subtabs"},
-   h("button",{class:A.subTab==="stage"?"on":"",type:"button",onclick:()=>{A.subTab="stage";render()}},ic("cards")," ",rTr("المادة المشتركة","Shared Board","Tableau")),
-   h("button",{class:A.subTab==="chat"?"on":"",type:"button",onclick:()=>{A.subTab="chat";render()}},ic("message")," ",rTr("الدردشة الفورية","Room Chat","Discussion")+(A.messages.length?" ("+A.messages.length+")":""))
+   h("button",{class:A.subTab==="chat"?"on":"",type:"button",onclick:()=>{A.subTab="chat";A.unreadChat=0;render()}},ic("message")," ",rTr("الدردشة الفورية","Room Chat","Discussion")+(A.messages.length?" ("+A.messages.length+")":"")),
+   h("button",{class:A.subTab==="stage"?"on":"",type:"button",onclick:()=>{A.subTab="stage";render()}},ic("cards")," ",rTr("المادة المشتركة","Shared Board","Tableau"))
   );
 
   const side=h("div",{class:"rm-side"},
+   sideHead,
    subTabs,
    h("div",{class:"rm-pane"+(A.subTab==="stage"?" show":"")},stage),
    h("div",{class:"rm-pane"+(A.subTab==="chat"?" show":"")},chatWrap)
   );
 
-  const layout=h("div",{class:"rm-workspace"},
+  const layout=h("div",{
+   id:"rm-workspace",
+   class:"rm-workspace"+(A.chatOpen?"":" is-chat-hidden")+(A.chatBottom?" is-chat-bottom":"")+(A.expanded?" is-expanded":"")
+  },
    h("div",{class:"rm-main"},vgrid,controls),
    side
   );

@@ -104,7 +104,15 @@ const P={
  save:"<path d='M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z'/><path d='M17 21v-8H7v8M7 3v5h8'/>",
  mail:"<rect x='2' y='4' width='20' height='16' rx='2'/><path d='m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7'/>",
  cloud:"<path d='M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z'/>",
- sliders:"<path d='M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4'/>"
+ sliders:"<path d='M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4'/>",
+ expand:"<path d='M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'/>",
+ minimize:"<path d='M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7'/>",
+ facebook:"<path d='M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z'/>",
+ linkedin:"<path d='M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z'/><rect x='2' y='9' width='4' height='12'/><circle cx='4' cy='4' r='2'/>",
+ "twitter-x":"<path d='M4 4l11.7 16h4.3L8.3 4z'/><path d='M4 20l6.8-6.8'/><path d='M20 4l-6.8 6.8'/>",
+ youtube:"<rect x='2' y='5' width='20' height='14' rx='4'/><path d='m10 9 5 3-5 3z'/>",
+ navigation:"<polygon points='3 11 22 2 13 21 11 13 3 11'/>",
+ sidebar:"<rect x='3' y='3' width='18' height='18' rx='2'/><path d='M15 3v18'/>"
 };
 const A={},ALIAS={"arrow-start":"arrow-left"};
 const NS="http://www.w3.org/2000/svg";
@@ -128,7 +136,7 @@ const strip=s=>String(s).replace(RE,"").replace(/^\s+/,"");
 // ie(emoji): أيقونة إن كان الرمز واجهة، وإلا الرمز نفسه (لشارات الإنجازات ونحوها)
 const ie=e=>{const k=String(e||"").replace(/[\uFE0E\uFE0F]/g,"");return M[k]?ic(M[k]):e};
 // iconize: يستعمله h() لتحويل نص إلى عقدة نصية، أو إلى أجزاء (نص + أيقونات) إن احتوى رمزًا وظيفيًا
-function iconize(str,tag,at){str=String(str);RE.lastIndex=0;if(!RE.test(str))return document.createTextNode(str);
+function iconize(str,tag,at){if(str===null||str===undefined||str===false)return document.createTextNode("");str=String(str);RE.lastIndex=0;if(!RE.test(str))return document.createTextNode(str);
  at=at||{};
  if(tag==="option"||tag==="textarea"||tag==="title")return document.createTextNode(strip(str));
  if(at.dir==="auto")return document.createTextNode(str);                     // محتوى كتبه المستخدمون يبقى كما كُتب

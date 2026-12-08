@@ -884,6 +884,7 @@ export function ProfilePage({
             onChangeLang={handleLanguageChange}
             onToggleDarkMode={handleThemeToggle}
             onEditIdentity={() => setEditOpen(true)}
+            onSaveProfile={handleSaveProfile}
             onOpenAuth={onOpenAuth}
             onOpenTerms={onOpenTerms}
             onOpenPrivacy={onOpenPrivacy}

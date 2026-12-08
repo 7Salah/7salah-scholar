@@ -1409,7 +1409,7 @@ function render(){
  document.documentElement.lang=S.lang;document.documentElement.dir=S.lang==="ar"?"rtl":"ltr";
  $("lang").textContent=S.lang==="ar"?"EN":S.lang==="en"?"FR":"ع";$("lang").setAttribute("aria-label",({ar:"Language: English",en:"Langue : français",fr:"اللغة: العربية"})[S.lang]);$("help").setAttribute("aria-label",S.lang==="ar"?"مساعدة":S.lang==="fr"?"Aide":"Help");
  if(window.ScholarTheme&&ScholarTheme.sync)ScholarTheme.sync();
- document.body.classList.remove("focus","inchat");if(S.tab!=="quiz")stopTimer();
+ document.body.classList.remove("focus","inchat","inroom-active");if(S.tab!=="quiz")stopTimer();
  buildTabs();updChip();syncAuthBtn();updInst();
  const v=$("view");v.replaceChildren();(VIEWS[S.tab]||renderHome)(v);renderFooter()}
 $("lang").onclick=()=>{S.lang=S.lang==="ar"?"en":S.lang==="en"?"fr":"ar";persist();render()};

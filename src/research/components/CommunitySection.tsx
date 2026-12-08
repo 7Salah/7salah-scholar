@@ -141,100 +141,140 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
             const fallbackThumb = vid
               ? `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/hqdefault.jpg`
               : "";
-            const thumbSrc = item.thumbnailUrl || fallbackThumb;
+            const rawBase = import.meta.env.BASE_URL || "/";
+            const assetBase = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+            const curatedThumbs = [
+              `${assetBase}campus-covers/polytech-lab.jpg`,
+              `${assetBase}campus-covers/biomed-research.jpg`,
+              `${assetBase}campus-covers/oran-mediterranean.jpg`,
+              `${assetBase}campus-covers/oxford-heritage.jpg`
+            ];
+            const curatedThumb = curatedThumbs[i % curatedThumbs.length];
+            const thumbSrc = item.thumbnailUrl || fallbackThumb || curatedThumb;
             const viewsLabel =
-              typeof item.viewCount === "number"
+              typeof item.viewCount === "number" && item.viewCount > 0
                 ? formatViewCount(item.viewCount, uiLang)
                 : "";
             const ageLabel = formatRelativeAge(item.publishedAt, uiLang);
             const metaParts = [item.channelName, viewsLabel, ageLabel].filter(Boolean);
             const channelInitial = (item.channelName || "Y").trim().charAt(0).toUpperCase();
 
+            const cardBody = (
+              <>
+                {/* 16:9 Thumbnail with Duration / YouTube Badge */}
+                <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-[var(--navy-deep)] border border-[var(--border-card)]">
+                  {thumbSrc ? (
+                    <img
+                      src={thumbSrc}
+                      alt={item.videoTitle || item.summary}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => {
+                        if (fallbackThumb && e.currentTarget.src !== fallbackThumb) {
+                          e.currentTarget.src = fallbackThumb;
+                        } else if (e.currentTarget.src !== curatedThumb) {
+                          e.currentTarget.src = curatedThumb;
+                        }
+                      }}
+                      className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-[var(--gold)]">
+                      <Play className="w-10 h-10" />
+                    </div>
+                  )}
+
+                  {!vid && (
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
+                  )}
+
+                  {/* Subtle Play Hover Affordance */}
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                    <span
+                      className={`w-11 h-11 rounded-full bg-black/75 text-white flex items-center justify-center transition-opacity ${
+                        vid ? "opacity-0 group-hover:opacity-100" : "opacity-90 group-hover:opacity-100"
+                      }`}
+                    >
+                      {vid ? (
+                        <Play className="w-5 h-5 fill-current ms-0.5" />
+                      ) : (
+                        <ExternalLink className="w-4 h-4" />
+                      )}
+                    </span>
+                  </div>
+
+                  {item.durationText && (
+                    <span
+                      dir="ltr"
+                      className="absolute end-2 bottom-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[11px] font-bold text-white tabular-nums leading-tight"
+                    >
+                      {item.durationText}
+                    </span>
+                  )}
+                </div>
+
+                {/* Channel Avatar + Title (max 2 lines) + Channel · Views · Age */}
+                <div className="flex items-start gap-3 w-full">
+                  {item.channelAvatarUrl ? (
+                    <img
+                      src={item.channelAvatarUrl}
+                      alt={item.channelName || "Channel"}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-9 h-9 rounded-full object-cover shrink-0 bg-[var(--bg-surface)] border border-[var(--border-card)]"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="w-9 h-9 rounded-full shrink-0 bg-[var(--navy-accent)] text-[var(--gold)] border border-[var(--gold)]/35 flex items-center justify-center text-xs font-extrabold"
+                    >
+                      {channelInitial}
+                    </span>
+                  )}
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h4 className="text-sm font-bold text-[var(--text-primary)] leading-snug line-clamp-2 group-hover:text-[var(--gold-text)] transition-colors">
+                      {item.videoTitle || item.summary}
+                    </h4>
+
+                    {metaParts.length > 0 && (
+                      <p className="text-xs text-[var(--text-secondary)] leading-snug line-clamp-2">
+                        {metaParts.map((part, idx) => (
+                          <React.Fragment key={idx}>
+                            {idx > 0 && <span aria-hidden="true"> · </span>}
+                            <span className="tabular-nums">{part}</span>
+                          </React.Fragment>
+                        ))}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </>
+            );
+
             return (
               <article
                 key={`${item.url}_${i}`}
                 className="flex flex-col gap-2.5"
               >
-                <button
-                  type="button"
-                  onClick={() => setActiveVideo(item)}
-                  className="group text-start flex flex-col gap-3 rounded-xl focus:outline-none"
-                >
-                  {/* 16:9 Thumbnail with Duration Badge */}
-                  <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-[var(--navy-deep)] border border-[var(--border-card)]">
-                    {thumbSrc ? (
-                      <img
-                        src={thumbSrc}
-                        alt={item.videoTitle || item.summary}
-                        loading="lazy"
-                        decoding="async"
-                        onError={(e) => {
-                          if (fallbackThumb && e.currentTarget.src !== fallbackThumb) {
-                            e.currentTarget.src = fallbackThumb;
-                          }
-                        }}
-                        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-[var(--gold)]">
-                        <Play className="w-10 h-10" />
-                      </div>
-                    )}
-
-                    {/* Subtle Play Hover Affordance */}
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
-                      <span className="w-11 h-11 rounded-full bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Play className="w-5 h-5 fill-current ms-0.5" />
-                      </span>
-                    </div>
-
-                    {item.durationText && (
-                      <span
-                        dir="ltr"
-                        className="absolute end-2 bottom-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[11px] font-bold text-white tabular-nums leading-tight"
-                      >
-                        {item.durationText}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Channel Avatar + Title (max 2 lines) + Channel · Views · Age */}
-                  <div className="flex items-start gap-3 w-full">
-                    {item.channelAvatarUrl ? (
-                      <img
-                        src={item.channelAvatarUrl}
-                        alt={item.channelName || "Channel"}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-9 h-9 rounded-full object-cover shrink-0 bg-[var(--bg-surface)] border border-[var(--border-card)]"
-                      />
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="w-9 h-9 rounded-full shrink-0 bg-[var(--navy-accent)] text-[var(--gold)] border border-[var(--gold)]/35 flex items-center justify-center text-xs font-extrabold"
-                      >
-                        {channelInitial}
-                      </span>
-                    )}
-
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <h4 className="text-sm font-bold text-[var(--text-primary)] leading-snug line-clamp-2 group-hover:text-[var(--gold-text)] transition-colors">
-                        {item.videoTitle || item.summary}
-                      </h4>
-
-                      {metaParts.length > 0 && (
-                        <p className="text-xs text-[var(--text-secondary)] leading-snug line-clamp-2">
-                          {metaParts.map((part, idx) => (
-                            <React.Fragment key={idx}>
-                              {idx > 0 && <span aria-hidden="true"> · </span>}
-                              <span className="tabular-nums">{part}</span>
-                            </React.Fragment>
-                          ))}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </button>
+                {vid ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveVideo(item)}
+                    className="group text-start flex flex-col gap-3 rounded-xl focus:outline-none"
+                  >
+                    {cardBody}
+                  </button>
+                ) : (
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group text-start flex flex-col gap-3 rounded-xl focus:outline-none"
+                  >
+                    {cardBody}
+                  </a>
+                )}
 
                 {/* Small tag under each card: Lecture / Explainer / Student experience */}
                 <div className="ps-12 flex flex-wrap items-center gap-2">
@@ -242,6 +282,17 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
                     <PlayCircle className="w-3 h-3" />
                     <span>{videoTagDisplay(item.videoTag, uiLang)}</span>
                   </span>
+                  {!vid && (
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--gold-text)] hover:underline"
+                    >
+                      <span>{t.openOnYouTube}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
                 </div>
               </article>
             );

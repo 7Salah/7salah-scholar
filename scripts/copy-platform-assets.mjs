@@ -48,6 +48,7 @@ const PUBLIC_ROOT_FILES = [
   "formats.js",
   "stories.js",
   "groups.js",
+  "global-universities.js",
   "universities.js",
   "translate.js",
   "calls.js",

@@ -60,8 +60,8 @@ function callUI(status){
    h("div",{class:"cnm",dir:"auto"},CALL.name||""),
    st
   ),
-  h("div",{class:"callov-stage"},rv,hasCam||CALL.screenStream?lv:null),
-  h("div",{class:"cbar"},mic,cam,scr,h("button",{class:"cb red","aria-label":cTr("إنهاء المكالمة","End call","Raccrocher"),onclick:()=>endCall(true)},ic("phone")))
+  h("div",{class:"callov-stage"},...[rv,hasCam||CALL.screenStream?lv:null].filter(Boolean)),
+  h("div",{class:"cbar"},...[mic,cam,scr,h("button",{class:"cb red","aria-label":cTr("إنهاء المكالمة","End call","Raccrocher"),onclick:()=>endCall(true)},ic("phone"))].filter(Boolean))
  );
  document.body.append(ov);
  Object.assign(CALL,{ov,rv,lv,status:st,scrBtn:scr});
