@@ -231,7 +231,9 @@ async function rankView(v) {
   const listBox = h(
     "div",
     { class: "lb-list" },
-    h("div", { class: "card meta", style: "text-align:center;padding:18px" }, ic("hourglass"), " ", rTr("جارٍ تحميل التصنيف…", "Loading leaderboard…", "Chargement…"))
+    typeof window.skCards === "function"
+      ? window.skCards(4, "row")
+      : h("div", { class: "card meta", style: "text-align:center;padding:18px" }, ic("hourglass"), " ", rTr("جارٍ تحميل التصنيف…", "Loading leaderboard…", "Chargement…"))
   );
   v.append(listBox);
 
@@ -349,17 +351,26 @@ async function rankView(v) {
         const subMeta = [p.university, p.field || lvLabel].filter(Boolean).join(" · ");
         const initial = String(p.name || p.username || "7").trim().charAt(0).toUpperCase();
         const cardCls =
-          "lb-card" +
+          "lb-card stagger-in" +
           (rank === 1 ? " top1" : rank === 2 ? " top2" : rank === 3 ? " top3" : "") +
           (p.isMe ? " me" : "");
         const avEl = p.avatar_url
           ? h("div", { class: "lb-av" }, h("img", { src: p.avatar_url, alt: p.name }))
           : h("div", { class: "lb-av" }, initial);
+        const scoreNumEl = h("span", {}, String(p.points));
+        const barFill = h("i", { style: "width:0%" });
+        requestAnimationFrame(() => {
+          barFill.style.width = st.pct + "%";
+          if (typeof window.animateCounter === "function") {
+            window.animateCounter(scoreNumEl, p.points);
+          }
+        });
 
         return h(
           "div",
           {
             class: cardCls,
+            style: "--st-i:" + Math.min(idx, 8),
             role: "button",
             tabindex: "0",
             onclick: () => openProf(p.isMe ? (SC.user && SC.user.id) || myPeerId : p.id),
@@ -387,8 +398,8 @@ async function rankView(v) {
           h(
             "div",
             { class: "lb-score-col" },
-            h("div", { class: "lb-score" }, ic("star", { fill: true }), String(p.points), " ", h("span", { style: "font-size:11px;font-weight:700;opacity:.8" }, rTr("نقطة", "pts", "pts"))),
-            h("div", { class: "lb-prog", title: st.pct + "%" }, h("i", { style: "width:" + st.pct + "%" }))
+            h("div", { class: "lb-score" }, ic("star", { fill: true }), scoreNumEl, " ", h("span", { style: "font-size:11px;font-weight:700;opacity:.8" }, rTr("نقطة", "pts", "pts"))),
+            h("div", { class: "lb-prog", title: st.pct + "%" }, barFill)
           )
         );
       })

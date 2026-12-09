@@ -932,7 +932,7 @@ export function ProfilePage({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 inset-x-4 sm:inset-x-auto sm:start-1/2 sm:-translate-x-1/2 rtl:sm:translate-x-1/2 z-50 max-w-md mx-auto px-4 py-3 rounded-2xl bg-[#050A2E] text-[#F7EEDD] border border-[#D4AE74] shadow-xl text-xs sm:text-sm font-bold text-center"
+          className="animate-toast-in fixed bottom-20 md:bottom-6 inset-x-4 mx-auto w-fit z-50 max-w-md px-4 py-3 rounded-2xl bg-[#050A2E] text-[#F7EEDD] border border-[#D4AE74] shadow-xl text-xs sm:text-sm font-bold text-center"
         >
           {toastMsg}
         </div>

@@ -100,11 +100,113 @@ body {
 }
 
 .btn-gold-gradient:hover {
-  filter: brightness(1.03);
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -6px rgba(212, 174, 116, 0.55);
 }
 
 .btn-gold-gradient:active {
+  transform: scale(0.975);
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toastSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.animate-page-enter {
+  animation: fadeSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.stagger-card {
+  animation: fadeSlideUp 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(min(var(--stagger-idx, 0), 7) * 32ms);
+}
+
+.interactive-card {
+  transition:
+    transform 190ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 190ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 190ms ease;
+}
+
+@media (hover: hover) {
+  .interactive-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 34px -14px rgba(5, 10, 46, 0.16);
+    border-color: rgba(212, 174, 116, 0.65);
+  }
+}
+
+.interactive-card:active {
   transform: scale(0.99);
+}
+
+.interactive-btn {
+  transition:
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.interactive-btn:active {
+  transform: scale(0.965);
+}
+
+.skeleton-box {
+  background: linear-gradient(
+    90deg,
+    var(--bg-surface) 0%,
+    rgba(212, 174, 116, 0.16) 48%,
+    var(--bg-surface) 100%
+  );
+  background-size: 220% 100%;
+  animation: skeletonShimmer 1.45s ease-in-out infinite;
+  border-radius: 10px;
+}
+
+.horizontal-rail {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.horizontal-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.animate-toast-in {
+  animation: toastSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

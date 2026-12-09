@@ -196,8 +196,19 @@ function pathForTab(tab: ActiveTab, handle?: string | null): string {
 }
 
 const LazySectionFallback: React.FC = () => (
-  <div className="research-card p-6 flex items-center justify-center gap-2 text-sm text-[var(--text-secondary)]">
-    <Loader2 className="w-4 h-4 animate-spin text-[var(--gold-dark)]" />
+  <div className="research-card p-5 sm:p-6 space-y-4">
+    <div className="flex items-center gap-3">
+      <div className="skeleton-box w-10 h-10 rounded-full shrink-0" />
+      <div className="flex-1 space-y-2">
+        <div className="skeleton-box h-4 w-2/5" />
+        <div className="skeleton-box h-3 w-1/3" />
+      </div>
+    </div>
+    <div className="skeleton-box h-20 w-full" />
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="skeleton-box h-24 w-full" />
+      <div className="skeleton-box h-24 w-full" />
+    </div>
   </div>
 );
 
@@ -242,7 +253,18 @@ export const ResearchApp: React.FC = () => {
   const [pendingEmailLinkPrompt, setPendingEmailLinkPrompt] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [welcomeBanner, setWelcomeBanner] = useState<string | null>(null);
+  const [researchToast, setResearchToast] = useState<string | null>(null);
   const [quota, setQuota] = useState<QuotaStatus | null>(DEFAULT_GUEST_QUOTA);
+
+  const showResearchToast = useCallback((msg: string) => {
+    setResearchToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!researchToast) return;
+    const id = window.setTimeout(() => setResearchToast(null), 2600);
+    return () => window.clearTimeout(id);
+  }, [researchToast]);
 
   // Search form state
   const [topic, setTopic] = useState("");
@@ -790,6 +812,7 @@ export const ResearchApp: React.FC = () => {
           </div>
         )}
 
+        <div key={activeTab} className="animate-page-enter space-y-5">
         {activeTab === "research" && (
           <>
             <SearchForm
@@ -812,9 +835,9 @@ export const ResearchApp: React.FC = () => {
               onSubmit={() => runSearch()}
             />
 
-            {/* Calm Loading State */}
+            {/* Calm Loading State with Shimmering Brief Skeleton */}
             {loadingBrief && (
-              <div className="space-y-4">
+              <div className="space-y-4 animate-page-enter">
                 <section
                   aria-live="polite"
                   className="research-card p-5 sm:p-6 space-y-3 border-[var(--gold)]/45"
@@ -827,6 +850,24 @@ export const ResearchApp: React.FC = () => {
                   </div>
                   <p className="text-xs text-[var(--text-secondary)]">{t.loadingCalmNote}</p>
                 </section>
+
+                <div className="research-card p-5 sm:p-6 space-y-4" aria-hidden="true">
+                  <div className="flex flex-wrap gap-2">
+                    <div className="skeleton-box h-5 w-20" />
+                    <div className="skeleton-box h-5 w-24" />
+                  </div>
+                  <div className="skeleton-box h-7 w-3/4" />
+                  <div className="space-y-2 pt-2">
+                    <div className="skeleton-box h-3.5 w-full" />
+                    <div className="skeleton-box h-3.5 w-11/12" />
+                    <div className="skeleton-box h-3.5 w-4/5" />
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
+                    <div className="skeleton-box h-24 w-full" />
+                    <div className="skeleton-box h-24 w-full" />
+                    <div className="skeleton-box h-24 w-full" />
+                  </div>
+                </div>
               </div>
             )}
 
@@ -874,7 +915,7 @@ export const ResearchApp: React.FC = () => {
                 <div
                   ref={resultsAnchorRef}
                   dir={currentBrief.language === "ar" ? "rtl" : "ltr"}
-                  className="space-y-5"
+                  className="animate-page-enter space-y-5"
                 >
                   <AcademicBriefView
                     uiLang={uiLang}
@@ -888,6 +929,7 @@ export const ResearchApp: React.FC = () => {
                     onGenerateStudyPlan={handleGenerateStudyPlan}
                     generatingStudyPlan={generatingStudyPlan}
                     hasStudyPlan={Boolean(studyPlan)}
+                    onNotify={showResearchToast}
                   />
 
                   <BriefFeedbackBar
@@ -1014,7 +1056,19 @@ export const ResearchApp: React.FC = () => {
             />
           </Suspense>
         )}
+        </div>
       </main>
+
+      {/* Non-blocking Research Toast Feedback */}
+      {researchToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-toast-in fixed bottom-20 md:bottom-6 inset-x-4 mx-auto w-fit z-50 max-w-md px-4 py-2.5 rounded-2xl bg-[#050A2E] text-[#F7EEDD] border border-[#D4AE74] shadow-xl text-xs sm:text-sm font-bold text-center"
+        >
+          {researchToast}
+        </div>
+      )}
 
       {/* Footer with AI Verification Disclaimer & Privacy/Terms/Premium Links */}
       <footer className="border-t border-[var(--border-card)] bg-[var(--bg-card)]/70 py-5 px-4 text-center space-y-2">

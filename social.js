@@ -199,6 +199,7 @@ function vid(u){
 // Dual-source community post loader (merges collaborative server feed + Supabase posts)
 async function loadPosts(box,f){
  f=f||{};
+ if(typeof window.skCards==="function")box.replaceChildren(window.skCards(3));
  const items=[];
  // 1) Load collaborative server posts (/api/community/feed)
  if(window.Net&&!f.uids&&!f.ids){
@@ -275,6 +276,7 @@ async function loadPosts(box,f){
 
  items.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
  const visible=items.filter(p=>!SC.blocked.has(p.user_id));
+ box.replaceChildren();
  if(!visible.length){
   box.append(h("div",{class:"card cempty"},
    ic("users",{s:32}),
@@ -283,8 +285,10 @@ async function loadPosts(box,f){
   ));
   return;
  }
- visible.forEach(p=>{
+ visible.forEach((p,idx)=>{
   const c=postCard(p,!!p._liked);
+  c.classList.add("stagger-in");
+  c.style.setProperty("--st-i",String(idx));
   if(p._why)c.prepend(h("div",{class:"meta",style:"font-size:12px;opacity:.75;margin-bottom:4px"},p._why));
   box.append(c);
  });
@@ -454,7 +458,7 @@ async function netView(v){
  }
 
  const box=h("div",{});v.append(box);
- box.append(h("div",{class:"msg"},"⏳"));
+ box.append(typeof window.skCards==="function"?window.skCards(3,"row"):h("div",{class:"msg"},"⏳"));
  const [connData,dirData]=await Promise.all([
   Net.apiGet("/api/connections?peerId="+encodeURIComponent(myId)).catch(()=>({incoming:[],outgoing:[],accepted:[]})),
   Net.apiGet("/api/directory").catch(()=>({profiles:[]}))

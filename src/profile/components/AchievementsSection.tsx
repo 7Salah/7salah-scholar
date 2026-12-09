@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type CSSProperties } from "react";
 import {
   Award,
   BookOpen,
@@ -39,16 +39,24 @@ function renderAchievementIcon(key: ProfileAchievement["iconKey"], unlocked: boo
 
 export function AchievementsSection({ achievements, copy }: AchievementsSectionProps) {
   const [modalOpen, setModalOpen] = useState(false);
+  const [barsReady, setBarsReady] = useState(false);
   const modalTitleId = useId();
   const topFour = achievements.slice(0, 4);
 
   useEffect(() => {
-    if (!modalOpen) return;
+    if (!modalOpen) {
+      setBarsReady(false);
+      return;
+    }
+    const raf = requestAnimationFrame(() => setBarsReady(true));
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setModalOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [modalOpen]);
 
   return (
@@ -78,12 +86,13 @@ export function AchievementsSection({ achievements, copy }: AchievementsSectionP
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
-          {topFour.map((item) => (
+          {topFour.map((item, idx) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setModalOpen(true)}
-              className={`p-2.5 rounded-2xl border text-center flex flex-col items-center justify-between gap-1.5 transition-transform duration-150 hover:scale-[1.01] cursor-pointer ${
+              style={{ "--stagger-idx": idx } as CSSProperties}
+              className={`stagger-card interactive-card interactive-btn p-2.5 rounded-2xl border text-center flex flex-col items-center justify-between gap-1.5 cursor-pointer ${
                 item.unlocked
                   ? "bg-[var(--tag-bg)]/45 border-[#D4AE74]/70"
                   : "bg-[var(--bg-surface)]/70 border-[var(--border-card)]"
@@ -147,10 +156,11 @@ export function AchievementsSection({ achievements, copy }: AchievementsSectionP
             </div>
 
             <div className="p-4 sm:p-5 space-y-3 overflow-y-auto">
-              {achievements.map((item) => (
+              {achievements.map((item, idx) => (
                 <div
                   key={item.id}
-                  className={`p-3.5 rounded-2xl border space-y-2 ${
+                  style={{ "--stagger-idx": idx } as CSSProperties}
+                  className={`stagger-card p-3.5 rounded-2xl border space-y-2 ${
                     item.unlocked
                       ? "bg-[var(--tag-bg)]/35 border-[#D4AE74]/70"
                       : "bg-[var(--bg-surface)] border-[var(--border-card)]"
@@ -190,9 +200,9 @@ export function AchievementsSection({ achievements, copy }: AchievementsSectionP
 
                   <div className="h-1.5 rounded-full bg-[var(--bg-card)] overflow-hidden">
                     <div
-                      className="h-full rounded-full transition-all duration-300"
+                      className="h-full rounded-full transition-[width] duration-700 ease-out"
                       style={{
-                        width: `${Math.max(4, item.progressPercent)}%`,
+                        width: barsReady ? `${Math.max(4, item.progressPercent)}%` : "0%",
                         background: item.unlocked
                           ? "linear-gradient(90deg, #C99A5B, #E5C793)"
                           : "#14226B"

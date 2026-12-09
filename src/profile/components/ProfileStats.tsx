@@ -1,4 +1,6 @@
+import type { CSSProperties } from "react";
 import { FileText, UserCheck, Users } from "lucide-react";
+import { useCountUp } from "../../lib/useCountUp";
 import type { ProfileCopy } from "../i18n";
 
 interface ProfileStatsProps {
@@ -20,24 +22,28 @@ export function ProfileStats({
   onFollowersClick,
   onFollowingClick
 }: ProfileStatsProps) {
+  const animPosts = useCountUp(posts);
+  const animFollowers = useCountUp(followers);
+  const animFollowing = useCountUp(following);
+
   const items = [
     {
       key: "posts",
-      value: posts,
+      value: animPosts,
       label: copy.postsLabel,
       icon: FileText,
       onClick: onPostsClick
     },
     {
       key: "followers",
-      value: followers,
+      value: animFollowers,
       label: copy.followersLabel,
       icon: Users,
       onClick: onFollowersClick
     },
     {
       key: "following",
-      value: following,
+      value: animFollowing,
       label: copy.followingLabel,
       icon: UserCheck,
       onClick: onFollowingClick
@@ -47,14 +53,15 @@ export function ProfileStats({
   return (
     <section aria-label="profile statistics" className="mt-4 px-2.5 sm:px-6">
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        {items.map((item) => {
+        {items.map((item, idx) => {
           const Icon = item.icon;
           return (
             <button
               key={item.key}
               type="button"
               onClick={item.onClick}
-              className="min-h-[68px] py-2.5 px-2 rounded-2xl bg-[var(--bg-surface)]/85 border border-[var(--border-card)] hover:border-[#D4AE74] flex flex-col items-center justify-center gap-0.5 transition-transform duration-150 active:scale-[0.98] cursor-pointer shadow-xs"
+              style={{ "--stagger-idx": idx } as CSSProperties}
+              className="stagger-card interactive-card interactive-btn min-h-[68px] py-2.5 px-2 rounded-2xl bg-[var(--bg-surface)]/85 border border-[var(--border-card)] hover:border-[#D4AE74] flex flex-col items-center justify-center gap-0.5 cursor-pointer shadow-xs"
             >
               <div className="flex items-center gap-1.5">
                 <Icon

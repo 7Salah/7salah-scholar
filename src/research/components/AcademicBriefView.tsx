@@ -47,6 +47,7 @@ interface AcademicBriefViewProps {
   onGenerateStudyPlan: () => void;
   generatingStudyPlan: boolean;
   hasStudyPlan: boolean;
+  onNotify?: (message: string) => void;
 }
 
 const LEVELS: ExplanationLevel[] = ["simple", "student", "researcher"];
@@ -75,7 +76,8 @@ export const AcademicBriefView: React.FC<AcademicBriefViewProps> = ({
   onKeywordSearch,
   onGenerateStudyPlan,
   generatingStudyPlan,
-  hasStudyPlan
+  hasStudyPlan,
+  onNotify
 }) => {
   const t = getStrings(uiLang);
   const [copied, setCopied] = useState(false);
@@ -108,6 +110,7 @@ export const AcademicBriefView: React.FC<AcademicBriefViewProps> = ({
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      onNotify?.(t.copiedBriefBtn);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Fallback textarea copy
@@ -118,6 +121,7 @@ export const AcademicBriefView: React.FC<AcademicBriefViewProps> = ({
       document.execCommand("copy");
       document.body.removeChild(el);
       setCopied(true);
+      onNotify?.(t.copiedBriefBtn);
       setTimeout(() => setCopied(false), 2000);
     }
   };
@@ -166,6 +170,7 @@ export const AcademicBriefView: React.FC<AcademicBriefViewProps> = ({
       setReportedSourceIds((prev) => ({ ...prev, [srcId]: true }));
       setReportingSourceId(null);
       setReportNote("");
+      onNotify?.(t.linkReportedLabel);
     } catch (err: any) {
       setReportError(err?.message || t.genericError);
     } finally {
@@ -201,7 +206,7 @@ export const AcademicBriefView: React.FC<AcademicBriefViewProps> = ({
             <button
               type="button"
               onClick={handleCopy}
-              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center gap-1.5"
+              className="interactive-btn min-h-[40px] px-3 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center gap-1.5"
             >
               {copied ? (
                 <Check className="w-3.5 h-3.5 text-[var(--status-ok)]" />
@@ -214,7 +219,7 @@ export const AcademicBriefView: React.FC<AcademicBriefViewProps> = ({
             <button
               type="button"
               onClick={handleShare}
-              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center gap-1.5"
+              className="interactive-btn min-h-[40px] px-3 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center gap-1.5"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>{t.shareBriefBtn}</span>
@@ -224,7 +229,7 @@ export const AcademicBriefView: React.FC<AcademicBriefViewProps> = ({
               type="button"
               disabled={generatingStudyPlan}
               onClick={onGenerateStudyPlan}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-lg btn-gold-gradient text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+              className="interactive-btn min-h-[40px] px-3.5 py-1.5 rounded-lg btn-gold-gradient text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               <ListChecks className="w-3.5 h-3.5" />
               <span>
@@ -329,7 +334,8 @@ export const AcademicBriefView: React.FC<AcademicBriefViewProps> = ({
                   {theme.findings.map((finding, fIdx) => (
                     <div
                       key={`${finding.claim.slice(0, 24)}_${fIdx}`}
-                      className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3.5 space-y-2"
+                      style={{ "--stagger-idx": fIdx } as React.CSSProperties}
+                      className="stagger-card interactive-card rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3.5 space-y-2"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <p className="text-sm sm:text-[15px] font-bold text-[var(--text-primary)] leading-snug flex-1">

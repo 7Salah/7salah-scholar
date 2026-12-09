@@ -100,22 +100,24 @@ export const SearchForm: React.FC<SearchFormProps> = ({
             />
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-[var(--text-secondary)] inline-flex items-center gap-1">
+          <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center gap-2">
+            <span className="text-xs font-medium text-[var(--text-secondary)] inline-flex items-center gap-1 shrink-0">
               <Sparkles className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
               {t.sampleTopicsLabel}
             </span>
-            {samples.map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                disabled={loading}
-                onClick={() => onTopicChange(sample)}
-                className="text-xs text-start px-2.5 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--gold)] transition-colors"
-              >
-                {sample}
-              </button>
-            ))}
+            <div className="horizontal-rail gap-2 pb-1">
+              {samples.map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => onTopicChange(sample)}
+                  className="interactive-btn shrink-0 snap-start whitespace-nowrap text-xs text-start px-3 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--gold)]"
+                >
+                  {sample}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -135,9 +137,9 @@ export const SearchForm: React.FC<SearchFormProps> = ({
                     type="button"
                     disabled={loading}
                     onClick={() => onTimeWindowChange(win)}
-                    className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    className={`interactive-btn min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
                       active
-                        ? "border-[var(--gold)] bg-[var(--tag-bg)] text-[var(--tag-text)]"
+                        ? "border-[var(--gold)] bg-[var(--tag-bg)] text-[var(--tag-text)] shadow-xs"
                         : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
@@ -163,9 +165,9 @@ export const SearchForm: React.FC<SearchFormProps> = ({
                     type="button"
                     disabled={loading}
                     onClick={() => onLevelChange(lvl)}
-                    className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    className={`interactive-btn min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
                       active
-                        ? "border-[var(--gold)] bg-[var(--tag-bg)] text-[var(--tag-text)]"
+                        ? "border-[var(--gold)] bg-[var(--tag-bg)] text-[var(--tag-text)] shadow-xs"
                         : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >

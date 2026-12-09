@@ -218,6 +218,9 @@
     const destStr = loc.coords && loc.coords.isExact
       ? (loc.coords.lat.toFixed(6) + "," + loc.coords.lng.toFixed(6))
       : loc.mapQuery;
+    if (typeof toast === "function") {
+      toast(tr3("جارٍ تحديد موقع «" + titleName + "» والمسار عبر GPS…", "Locating “" + titleName + "” & GPS route…", "Localisation GPS…"), 2200);
+    }
 
     let userCoords = null;
     let travelMode = "driving";
@@ -286,6 +289,9 @@
             tr3("تم تحديد موقعك: ", "Your location: ", "Votre position : ") + userCoords.lat.toFixed(4) + "°, " + userCoords.lng.toFixed(4) + "°",
             dist
           );
+          if (typeof toast === "function") {
+            toast(tr3("تم تحديد موقعك وحساب المسافة بنجاح ✓", "GPS location detected ✓", "Position GPS détectée ✓"), 2400);
+          }
           refreshDirectionsHref();
         },
         () => {
@@ -1332,7 +1338,7 @@
     }
 
     if (!US.all) {
-      body.append(h("div", { class: "card univ-loading" }, tr3("جارٍ تحميل المؤسسات الجامعية…", "Loading national directory…", "Chargement de l'annuaire…")));
+      body.append(typeof window.skCards === "function" ? window.skCards(4) : h("div", { class: "card univ-loading" }, tr3("جارٍ تحميل المؤسسات الجامعية…", "Loading national directory…", "Chargement de l'annuaire…")));
       await fetchDirectory(false);
       if (S.tab !== "univ" || US.scope !== "national") return;
       body.replaceChildren();
@@ -1556,7 +1562,12 @@
             )
           ),
           filtered.length
-            ? h("div", { class: "univ-grid" }, filtered.map((x) => institutionCard(x, false)))
+            ? h("div", { class: "univ-grid" }, filtered.map((x, idx) => {
+                const c = institutionCard(x, false);
+                c.classList.add("stagger-in");
+                c.style.setProperty("--st-i", String(Math.min(idx, 8)));
+                return c;
+              }))
             : h("div", { class: "card univ-empty" },
                 h("b", {}, selectedCommuneObj
                   ? tr3("لا توجد مؤسسة تعليم عالٍ مستقلة مسجّلة في بلدية «" + (S.lang === "ar" ? selectedCommuneObj.ar : selectedCommuneObj.fr) + "»", "No independent higher education institution registered in commune \"" + selectedCommuneObj.fr + "\"", "Aucun établissement indépendant dans la commune \"" + selectedCommuneObj.fr + "\"")
@@ -1636,7 +1647,7 @@
     v.append(host);
 
     if (!US.profileData || !US.profileData.institution || (US.profileData.institution.slug !== slug && String(US.profileData.institution.id) !== slug && US.profileData.institution.supabaseId !== slug)) {
-      host.append(h("div", { class: "card univ-loading" }, tr3("جارٍ تحميل ملف المؤسسة…", "Loading institution profile…", "Chargement du profil…")));
+      host.append(typeof window.skCards === "function" ? window.skCards(3) : h("div", { class: "card univ-loading" }, tr3("جارٍ تحميل ملف المؤسسة…", "Loading institution profile…", "Chargement du profil…")));
       try {
         const peerId = (global.Net && Net.ensurePeerId()) || "";
         let loaded = null;

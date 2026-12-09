@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type CSSProperties, type FormEvent } from "react";
 import {
   BadgeCheck,
   Bookmark,
@@ -221,7 +221,7 @@ export function ProfilePosts({
         </div>
       ) : (
         <div className="space-y-3">
-          {posts.map((post) => {
+          {posts.map((post, idx) => {
             const initial = Array.from(post.authorName || "7")[0] || "7";
             const commentsOpen = Boolean(openCommentsMap[post.id]);
             const showDistinctTitle =
@@ -229,7 +229,11 @@ export function ProfilePosts({
               post.title.trim() !== post.excerpt.trim().slice(0, post.title.trim().length);
 
             return (
-              <article key={post.id} className="profile-card p-4 sm:p-5">
+              <article
+                key={post.id}
+                style={{ "--stagger-idx": idx } as CSSProperties}
+                className="stagger-card interactive-card profile-card p-4 sm:p-5"
+              >
                 {/* Author Header Row */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -325,14 +329,14 @@ export function ProfilePosts({
                       type="button"
                       onClick={() => onToggleLike(post.id)}
                       aria-pressed={Boolean(post.liked)}
-                      className={`min-h-[40px] px-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
+                      className={`interactive-btn min-h-[40px] px-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer tabular-nums ${
                         post.liked
                           ? "text-[#B91C1C] dark:text-[#F87171] bg-red-500/10"
                           : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]"
                       }`}
                     >
                       <Heart
-                        className={`w-4 h-4 ${post.liked ? "fill-current" : ""}`}
+                        className={`w-4 h-4 transition-transform duration-150 ${post.liked ? "fill-current scale-110" : ""}`}
                         aria-hidden="true"
                       />
                       <span>{post.likes}</span>
@@ -347,7 +351,7 @@ export function ProfilePosts({
                         }))
                       }
                       aria-expanded={commentsOpen}
-                      className="min-h-[40px] px-2.5 rounded-xl text-xs sm:text-sm font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] inline-flex items-center gap-1.5 cursor-pointer tabular-nums"
+                      className="interactive-btn min-h-[40px] px-2.5 rounded-xl text-xs sm:text-sm font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] inline-flex items-center gap-1.5 cursor-pointer tabular-nums"
                     >
                       <MessageCircle className="w-4 h-4" aria-hidden="true" />
                       <span>
@@ -361,7 +365,7 @@ export function ProfilePosts({
                       type="button"
                       onClick={() => onSharePost(post)}
                       aria-label={copy.share}
-                      className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] transition-colors cursor-pointer"
+                      className="interactive-btn min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] cursor-pointer"
                     >
                       <Share2 className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -371,14 +375,14 @@ export function ProfilePosts({
                       onClick={() => onToggleSave(post.id)}
                       aria-pressed={Boolean(post.saved)}
                       aria-label="bookmark"
-                      className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                      className={`interactive-btn min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer ${
                         post.saved
                           ? "text-[#8B642B] dark:text-[#D4AE74] bg-[var(--tag-bg)]"
                           : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]"
                       }`}
                     >
                       <Bookmark
-                        className={`w-4 h-4 ${post.saved ? "fill-current" : ""}`}
+                        className={`w-4 h-4 transition-transform duration-150 ${post.saved ? "fill-current scale-110" : ""}`}
                         aria-hidden="true"
                       />
                     </button>

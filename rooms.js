@@ -2171,6 +2171,7 @@
     LS.set("7s_room_msgs_"+room.id,RM.active.messages.slice(-100));
     paintRoomChat();
    }
+   if(typeof toast==="function")toast(rTr("تم إرسال الرسالة ✓","Message sent ✓","Message envoyé ✓"),1500);
   };
   const sendChat=()=>{
    const txt=chatInp.value.trim();if(!txt)return;
@@ -2303,7 +2304,7 @@
   v.append(h("div",{class:"sec"},h("span",{},rTr("الغرف المتاحة","Available Study Rooms","Salles disponibles")),h("button",{class:"btn",type:"button",onclick:loadRooms},rTr("تحديث","Refresh","Actualiser"))));
 
   if(RM.loading&&!list.length){
-   v.append(h("div",{class:"msg"},"⏳"));
+   v.append(typeof window.skCards==="function"?window.skCards(3):h("div",{class:"msg"},"⏳"));
    return;
   }
   if(!list.length){
@@ -2316,11 +2317,11 @@
    return;
   }
 
-  list.forEach(room=>{
+  list.forEach((room,idx)=>{
    const activeCnt=(room.activeParticipants&&room.activeParticipants.length)||0;
    const isHost=room.hostId===myId;
    const when=room.scheduledAt?new Date(room.scheduledAt).toLocaleString(S.lang,{dateStyle:"medium",timeStyle:"short"}):rTr("فورية الآن","Instant Session","En cours");
-   v.append(h("article",{class:"card room-card"},
+   v.append(h("article",{class:"card room-card stagger-in",style:"--st-i:"+Math.min(idx,8)},
     h("div",{class:"room-card-head"},
      h("div",{class:"room-badges"},
       activeCnt>0?h("span",{class:"room-live-badge"},h("i",{}),activeCnt+" "+rTr("متصل الآن","active","en ligne")):null,

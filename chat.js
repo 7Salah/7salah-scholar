@@ -94,7 +94,7 @@ async function serverGroupChatRoom(v,gid){
  const loadMsgs=async()=>{try{const r=await Net.apiGet("/api/groups/"+encodeURIComponent(gid)+"/messages");msgs=r.messages||[];paint()}catch(e){}};
  const send=async()=>{
   const b=inp.value.trim();if(!b)return;inp.value="";sendB.classList.add("dis");
-  try{const r=await Net.apiPost("/api/groups/"+encodeURIComponent(gid)+"/messages",{userId:myId,authorName:me.name,authorHandle:me.username,body:b});if(r.message){msgs.push(r.message);paint()}}catch(e){toast(cTr("تعذّر الإرسال","Send failed","Erreur"))}
+  try{const r=await Net.apiPost("/api/groups/"+encodeURIComponent(gid)+"/messages",{userId:myId,authorName:me.name,authorHandle:me.username,body:b});if(r.message){msgs.push(r.message);paint();toast(cTr("تم إرسال الرسالة ✓","Message sent ✓","Message envoyé ✓"),1500)}}catch(e){toast(cTr("تعذّر الإرسال","Send failed","Erreur"))}
  };
  inp.oninput=()=>sendB.classList.toggle("dis",!inp.value.trim());
  inp.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)send()};
@@ -200,7 +200,7 @@ async function chatRoom(v){
  const send=async()=>{const b=inp.value.trim();if(!b)return;inp.value="";sendB.classList.add("dis");const row={conv_id:cid,user_id:SC.user.id,body:b};if(replyTo)row.reply_to=replyTo.id;
   let r=await SC.sb.from("messages").insert(row);
   if(r.error&&row.reply_to&&/reply_to/i.test(r.error.message||"")&&/column|schema cache/i.test(r.error.message||"")){delete row.reply_to;r=await SC.sb.from("messages").insert(row);if(!r.error)toast(X("needMigration"))}
-  if(r.error){toast(/reply target/i.test(r.error.message||"")?X("replyGone"):X("sendFail"));if(/reply target/i.test(r.error.message||""))clearReply();inp.value=b;sendB.classList.remove("dis")}else clearReply()};
+  if(r.error){toast(/reply target/i.test(r.error.message||"")?X("replyGone"):X("sendFail"));if(/reply target/i.test(r.error.message||""))clearReply();inp.value=b;sendB.classList.remove("dis")}else{clearReply();toast(chL("تم إرسال الرسالة ✓","Message sent ✓"),1500)}};
  inp.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)send();else if(e.key==="Escape"&&replyTo)clearReply()};inp.oninput=()=>sendB.classList.toggle("dis",!inp.value.trim());sendB.onclick=send;
  {let sx=0,sy=0,row=null,on=false,dx=0;
   list.addEventListener("touchstart",e=>{row=e.touches.length===1?e.target.closest(".mrow[data-mid]"):null;if(!row)return;sx=e.touches[0].clientX;sy=e.touches[0].clientY;on=false;dx=0},{passive:true});
@@ -250,7 +250,7 @@ async function chatRoom(v){
 function newGroupModal(){const ti=h("input",{class:"cin",placeholder:"اسم المجموعة: مثال، بحث التكيّف المناخي",maxlength:"80"}),pub=h("input",{type:"checkbox",checked:true});
  const m=modal(h("h3",{},ic("users")," مجموعة بحثية جديدة"),ti,h("label",{class:"meta",style:"display:flex;gap:6px;align-items:center"},pub,"عامة: يستطيع أي باحث اكتشافها والانضمام"),
   h("button",{class:"pri",onclick:async()=>{if(!ti.value.trim())return toast("اكتب اسمًا");const r=await SC.sb.rpc("create_group",{ttl:ti.value.trim(),pub:pub.checked});if(r.error)return toast(r.error.message);m.remove();openChat(r.data,ti.value.trim())}},"إنشاء"),cancelB({remove:()=>m.remove()}))}
-async function discoverModal(){const box=h("div",{},ic("hourglass")),m=modal(h("h3",{},ic("search")," مجموعات عامة"),box,cancelB({remove:()=>m.remove()}));
+async function discoverModal(){const box=h("div",{},typeof window.skCards==="function"?window.skCards(2,"row"):ic("hourglass")),m=modal(h("h3",{},ic("search")," مجموعات عامة"),box,cancelB({remove:()=>m.remove()}));
  const {data,error}=await SC.sb.from("conversations").select("id,title").eq("kind","group").eq("is_public",true).order("last_at",{ascending:false}).limit(30);
  box.replaceChildren(...(error?[h("div",{},ic("alert")," ",error.message)]:(data&&data.length?data:[]).map(g=>h("div",{class:"btns",style:"align-items:center"},h("b",{dir:"auto",style:"flex:1"},g.title),
   h("button",{class:"btn",onclick:async()=>{const r=await SC.sb.rpc("join_group",{cid:g.id});if(r.error)return toast(r.error.message);m.remove();openChat(g.id,g.title)}},"انضم")))));
