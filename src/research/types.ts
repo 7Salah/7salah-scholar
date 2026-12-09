@@ -234,12 +234,15 @@ export interface AdminMetrics {
 export interface AdminOverviewUser {
   id: string;
   username: string;
+  handle?: string;
   name: string;
   field?: string;
   university?: string;
   academicTitle?: string;
   verified?: boolean;
   isProfessor?: boolean;
+  isModerator?: boolean;
+  banned?: boolean;
   online?: boolean;
   updatedAt?: number;
 }
@@ -253,6 +256,10 @@ export interface AdminOverviewPost {
   field?: string;
   title: string;
   body?: string;
+  mediaUrl?: string;
+  mediaType?: "image" | "video";
+  views?: number;
+  pinned?: boolean;
   createdAt: number;
 }
 
@@ -260,10 +267,29 @@ export interface AdminOverviewData {
   counts: {
     users: number;
     posts: number;
+    moments?: number;
     rooms: number;
     groups: number;
     online: number;
   };
   users: AdminOverviewUser[];
   posts: AdminOverviewPost[];
+}
+
+export interface AdminInstitutionItem {
+  id: number;
+  slug: string;
+  nameAr: string;
+  nameFr: string;
+  shortName: string;
+  institutionType: string;
+  wilayaCode: string;
+  wilayaAr: string;
+  wilayaFr: string;
+  region: string;
+  officialWebsite?: string | null;
+  descriptionAr?: string | null;
+  descriptionFr?: string | null;
+  isFeatured: boolean;
+  isVerified: boolean;
 }

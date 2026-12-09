@@ -65,7 +65,7 @@
     {
       tab:"research",
       icon:"sparkles",
-      label:{ar:"ملخصات البحث الذكية",en:"AI Research Briefs",fr:"Synthèses IA"}
+      label:{ar:"الملخصات الذكية",en:"Smart Summaries",fr:"Synthèses intelligentes"}
     }
   ];
 

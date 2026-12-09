@@ -51,7 +51,7 @@ function rankForYou(rows,fol,field){
 async function loadForYou(box){
  const u=SC.user,field=SC.me&&SC.me.field;
  const hint=h("div",{class:"meta",style:"padding:0 16px 8px"},ic("sparkles",{s:14,cls:"gold"}),"مرتّبة لك بحسب من تتابعهم وتخصصك.",
-  field?null:h("button",{class:"btn",style:"margin-inline-start:6px",onclick:()=>SC.me&&editModal(SC.me)},"حدّد تخصصك لخلاصة أدق"));
+  field?null:h("button",{class:"btn",style:"margin-inline-start:6px",onclick:()=>location.assign(typeof window.unifiedProfileHref==="function"?window.unifiedProfileHref():"/profile")},"حدّد تخصصك لخلاصة أدق"));
  box.append(hint);
  const fl=await SC.sb.from("follows").select("followee").eq("follower",u.id),fol=new Set((fl.data||[]).map(x=>x.followee));
  const body=h("div",{});box.append(body);

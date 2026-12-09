@@ -1,21 +1,29 @@
-import { useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ChangeEvent, type FormEvent } from "react";
 import {
   BadgeCheck,
   Bookmark,
+  Camera,
   ExternalLink,
+  Eye,
   Heart,
   Loader2,
   MessageCircle,
+  Pin,
   Send,
   Share2,
-  Trash2
+  Sparkles,
+  Trash2,
+  X
 } from "lucide-react";
 import type { ProfileCopy } from "../i18n";
+import { uploadMomentMedia } from "../profileService";
 import type { PostKind, ProfilePost } from "../types";
 
 interface ProfilePostsProps {
   posts: ProfilePost[];
   isOwner: boolean;
+  ownerId: string;
+  viewerId: string;
   ownerMajor: string;
   copy: ProfileCopy;
   onCreatePost: (payload: {
@@ -24,17 +32,22 @@ interface ProfilePostsProps {
     subject: string;
     kind: PostKind;
     doi?: string;
+    mediaUrl?: string;
+    mediaType?: "image" | "video";
   }) => Promise<void>;
   onDeletePost: (postId: string) => Promise<void>;
   onToggleLike: (postId: string) => void;
   onToggleSave: (postId: string) => void;
   onSharePost: (post: ProfilePost) => void;
   onAddComment: (postId: string, body: string) => Promise<void>;
+  onRecordView?: (postId: string) => void;
 }
 
 export function ProfilePosts({
   posts,
   isOwner,
+  ownerId,
+  viewerId,
   ownerMajor,
   copy,
   onCreatePost,
@@ -42,7 +55,8 @@ export function ProfilePosts({
   onToggleLike,
   onToggleSave,
   onSharePost,
-  onAddComment
+  onAddComment,
+  onRecordView
 }: ProfilePostsProps) {
   const [composerOpen, setComposerOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -52,28 +66,119 @@ export function ProfilePosts({
   const [kind, setKind] = useState<PostKind>("post");
   const [publishing, setPublishing] = useState(false);
 
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaPreviewUrl, setMediaPreviewUrl] = useState<string | null>(null);
+  const [mediaKind, setMediaKind] = useState<"image" | "video" | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [composerError, setComposerError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [openCommentsMap, setOpenCommentsMap] = useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [sendingCommentId, setSendingCommentId] = useState<string | null>(null);
+  const recordedViewsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    return () => {
+      if (mediaPreviewUrl) URL.revokeObjectURL(mediaPreviewUrl);
+    };
+  }, [mediaPreviewUrl]);
+
+  // Track real views when posts enter the viewport
+  useEffect(() => {
+    if (!onRecordView || posts.length === 0) return;
+    if (typeof IntersectionObserver === "undefined") return;
+
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const postId = entry.target.getAttribute("data-post-id");
+          if (postId && !recordedViewsRef.current.has(postId)) {
+            recordedViewsRef.current.add(postId);
+            onRecordView(postId);
+          }
+          obs.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.45 }
+    );
+
+    const nodes = document.querySelectorAll<HTMLElement>("[data-post-id]");
+    nodes.forEach((node) => {
+      const pid = node.getAttribute("data-post-id");
+      if (pid && !recordedViewsRef.current.has(pid)) {
+        obs.observe(node);
+      }
+    });
+
+    return () => obs.disconnect();
+  }, [posts, viewerId, onRecordView]);
+
+  const clearSelectedMedia = () => {
+    if (mediaPreviewUrl) URL.revokeObjectURL(mediaPreviewUrl);
+    setMediaFile(null);
+    setMediaPreviewUrl(null);
+    setMediaKind(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleSelectMedia = (e: ChangeEvent<HTMLInputElement>) => {
+    setComposerError(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const isVideo = file.type.startsWith("video/");
+    const maxBytes = isVideo ? 22 * 1024 * 1024 : 8 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setComposerError(copy.mediaUploadError);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    if (mediaPreviewUrl) URL.revokeObjectURL(mediaPreviewUrl);
+    setMediaFile(file);
+    setMediaKind(isVideo ? "video" : "image");
+    setMediaPreviewUrl(URL.createObjectURL(file));
+    if (kind !== "moment") setKind("moment");
+  };
 
   const handleSubmitPost = async (e: FormEvent) => {
     e.preventDefault();
-    if (!body.trim() && !title.trim()) return;
+    if (!body.trim() && !title.trim() && !mediaFile) return;
+    setComposerError(null);
     setPublishing(true);
     try {
+      let uploaded: { mediaUrl: string; mediaType: "image" | "video" } | undefined;
+      if (mediaFile) {
+        setUploadingMedia(true);
+        try {
+          uploaded = await uploadMomentMedia(mediaFile, ownerId);
+        } catch (err: any) {
+          setComposerError(err?.message || copy.mediaUploadError);
+          return;
+        } finally {
+          setUploadingMedia(false);
+        }
+      }
+
       await onCreatePost({
         title: title.trim(),
-        body: body.trim() || title.trim(),
+        body: body.trim() || title.trim() || (kind === "moment" ? copy.postKindMoment : ""),
         subject: subject.trim() || ownerMajor,
         kind,
-        doi: doi.trim() || undefined
+        doi: doi.trim() || undefined,
+        mediaUrl: uploaded?.mediaUrl,
+        mediaType: uploaded?.mediaType
       });
       setTitle("");
       setBody("");
       setDoi("");
+      clearSelectedMedia();
       setComposerOpen(false);
+    } catch (err: any) {
+      setComposerError(err?.message || "Failed to publish post.");
     } finally {
       setPublishing(false);
+      setUploadingMedia(false);
     }
   };
 
@@ -91,7 +196,7 @@ export function ProfilePosts({
 
   return (
     <section id="profile-posts-section" aria-labelledby="posts-heading" className="space-y-3">
-      <div className="flex items-center justify-between gap-2 px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-2">
           <h2 id="posts-heading" className="text-[16px] sm:text-[17.5px] font-extrabold text-[var(--text-primary)]">
             {copy.postsTitle}
@@ -102,18 +207,34 @@ export function ProfilePosts({
         </div>
 
         {isOwner && !composerOpen && (
-          <button
-            type="button"
-            onClick={() => setComposerOpen(true)}
-            className="btn-gold-gradient min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-          >
-            <Send className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{copy.publishPost}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setKind("moment");
+                setComposerOpen(true);
+              }}
+              className="min-h-[38px] px-3 rounded-xl border border-[#D4AE74] bg-[var(--tag-bg)] text-[var(--gold-text)] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer hover:brightness-95 transition"
+            >
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{copy.postKindMoment}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setKind("post");
+                setComposerOpen(true);
+              }}
+              className="btn-gold-gradient min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+            >
+              <Send className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{copy.publishPost}</span>
+            </button>
+          </div>
         )}
       </div>
 
-      {/* Owner Post Composer */}
+      {/* Owner Post & Campus Moment Composer */}
       {isOwner && composerOpen && (
         <form onSubmit={handleSubmitPost} className="profile-card p-4 sm:p-5 space-y-3 border-[#D4AE74]/60">
           <div className="flex items-center justify-between gap-2">
@@ -122,7 +243,10 @@ export function ProfilePosts({
             </h3>
             <button
               type="button"
-              onClick={() => setComposerOpen(false)}
+              onClick={() => {
+                setComposerOpen(false);
+                setComposerError(null);
+              }}
               className="text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               {copy.cancel}
@@ -132,6 +256,7 @@ export function ProfilePosts({
           <div className="flex flex-wrap gap-1.5">
             {(
               [
+                ["moment", copy.postKindMoment],
                 ["post", copy.postKindPost],
                 ["research", copy.postKindResearch],
                 ["question", copy.postKindQuestion],
@@ -144,7 +269,7 @@ export function ProfilePosts({
                 onClick={() => setKind(k)}
                 className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
                   kind === k
-                    ? "bg-[#0E1546] text-white border-[#D4AE74]"
+                    ? "bg-[#0E1546] text-[#E5C793] border-[#D4AE74]"
                     : "bg-[var(--bg-surface)] border-[var(--border-card)] text-[var(--text-secondary)]"
                 }`}
               >
@@ -171,6 +296,56 @@ export function ProfilePosts({
             className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm leading-relaxed text-[var(--text-primary)] resize-y"
           />
 
+          {/* Photo / Short Video Attachment for Campus Moments */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+                onChange={handleSelectMedia}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-[38px] px-3.5 rounded-xl border border-dashed border-[#D4AE74] bg-[var(--bg-surface)] hover:bg-[var(--tag-bg)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Camera className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
+                <span>{copy.momentMediaBtn}</span>
+              </button>
+              {mediaPreviewUrl && (
+                <button
+                  type="button"
+                  onClick={clearSelectedMedia}
+                  className="min-h-[34px] px-2.5 rounded-xl border border-red-400/40 text-xs font-bold text-red-600 dark:text-red-400 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{copy.momentRemoveMedia}</span>
+                </button>
+              )}
+            </div>
+
+            {mediaPreviewUrl && (
+              <div className="rounded-xl overflow-hidden border border-[var(--border-card)] bg-black/5 max-h-[340px]">
+                {mediaKind === "video" ? (
+                  <video
+                    src={mediaPreviewUrl}
+                    controls
+                    playsInline
+                    className="w-full max-h-[320px] object-contain bg-black"
+                  />
+                ) : (
+                  <img
+                    src={mediaPreviewUrl}
+                    alt="Moment preview"
+                    className="w-full max-h-[320px] object-cover"
+                  />
+                )}
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <input
               type="text"
@@ -191,14 +366,26 @@ export function ProfilePosts({
             />
           </div>
 
+          {composerError && (
+            <div className="px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-bold text-red-600 dark:text-red-400">
+              {composerError}
+            </div>
+          )}
+
           <div className="flex justify-end gap-2">
             <button
               type="submit"
-              disabled={publishing || (!body.trim() && !title.trim())}
+              disabled={publishing || (!body.trim() && !title.trim() && !mediaFile)}
               className="btn-gold-gradient min-h-[42px] px-5 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 disabled:opacity-55 cursor-pointer"
             >
               {publishing && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-              <span>{publishing ? copy.publishingPost : copy.publishPost}</span>
+              <span>
+                {uploadingMedia
+                  ? copy.uploadingMedia
+                  : publishing
+                    ? copy.publishingPost
+                    : copy.publishPost}
+              </span>
             </button>
           </div>
         </form>
@@ -209,14 +396,30 @@ export function ProfilePosts({
         <div className="profile-card p-6 sm:p-8 text-center space-y-3">
           <p className="text-[14.5px] text-[var(--text-secondary)]">{copy.postsEmpty}</p>
           {isOwner && !composerOpen && (
-            <button
-              type="button"
-              onClick={() => setComposerOpen(true)}
-              className="btn-gold-gradient min-h-[42px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{copy.newPostHeading}</span>
-            </button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setKind("moment");
+                  setComposerOpen(true);
+                }}
+                className="min-h-[42px] px-4 rounded-xl border border-[#D4AE74] bg-[var(--tag-bg)] text-[var(--gold-text)] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{copy.postKindMoment}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setKind("post");
+                  setComposerOpen(true);
+                }}
+                className="btn-gold-gradient min-h-[42px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{copy.newPostHeading}</span>
+              </button>
+            </div>
           )}
         </div>
       ) : (
@@ -227,12 +430,16 @@ export function ProfilePosts({
             const showDistinctTitle =
               post.title &&
               post.title.trim() !== post.excerpt.trim().slice(0, post.title.trim().length);
+            const isMoment = post.kind === "moment" || Boolean(post.mediaUrl);
 
             return (
               <article
                 key={post.id}
+                data-post-id={post.id}
                 style={{ "--stagger-idx": idx } as CSSProperties}
-                className="stagger-card interactive-card profile-card p-4 sm:p-5"
+                className={`stagger-card interactive-card profile-card p-4 sm:p-5 ${
+                  post.pinned ? "border-[#D4AE74] shadow-sm" : ""
+                }`}
               >
                 {/* Author Header Row */}
                 <div className="flex items-start justify-between gap-3">
@@ -249,7 +456,7 @@ export function ProfilePosts({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-extrabold text-[14.5px] text-[var(--text-primary)] truncate">
                           {post.authorName}
                         </span>
@@ -258,6 +465,17 @@ export function ProfilePosts({
                             className="w-4 h-4 fill-[#2563EB] text-white shrink-0"
                             aria-label={copy.verifiedBadge}
                           />
+                        )}
+                        {post.pinned && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--tag-bg)] border border-[#D4AE74]/60 text-[10.5px] font-extrabold text-[var(--gold-text)]">
+                            <Pin className="w-3 h-3" aria-hidden="true" />
+                            <span>{copy.pinnedBadge}</span>
+                          </span>
+                        )}
+                        {isMoment && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0E1546]/10 dark:bg-[#E5C793]/15 text-[10.5px] font-extrabold text-[#0E1546] dark:text-[#E5C793]">
+                            {copy.postKindMoment}
+                          </span>
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
@@ -292,9 +510,33 @@ export function ProfilePosts({
                   </h3>
                 )}
 
-                <p className="mt-2 text-[14.5px] sm:text-[15px] leading-[1.75] text-[var(--text-primary)] whitespace-pre-line break-words">
-                  {post.excerpt}
-                </p>
+                {post.excerpt && (
+                  <p className="mt-2 text-[14.5px] sm:text-[15px] leading-[1.75] text-[var(--text-primary)] whitespace-pre-line break-words">
+                    {post.excerpt}
+                  </p>
+                )}
+
+                {/* Campus Moment Media (Photo / Short Video) */}
+                {post.mediaUrl && (
+                  <div className="mt-3 rounded-2xl overflow-hidden border border-[var(--border-card)] bg-black/5">
+                    {post.mediaType === "video" ? (
+                      <video
+                        src={post.mediaUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="w-full max-h-[420px] object-contain bg-black"
+                      />
+                    ) : (
+                      <img
+                        src={post.mediaUrl}
+                        alt={post.title || copy.postKindMoment}
+                        loading="lazy"
+                        className="w-full max-h-[420px] object-cover"
+                      />
+                    )}
+                  </div>
+                )}
 
                 {/* DOI / Reference pill */}
                 {post.doi && (
@@ -323,7 +565,7 @@ export function ProfilePosts({
                 )}
 
                 {/* Post Footer Actions */}
-                <div className="mt-3.5 pt-2.5 border-t border-[var(--border-card)] flex items-center justify-between gap-2">
+                <div className="mt-3.5 pt-2.5 border-t border-[var(--border-card)] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
@@ -358,6 +600,16 @@ export function ProfilePosts({
                         {post.comments} {copy.commentsWord}
                       </span>
                     </button>
+
+                    <span
+                      className="min-h-[40px] px-2 rounded-xl text-xs font-bold text-[var(--text-secondary)] inline-flex items-center gap-1 tabular-nums"
+                      title={copy.viewsWord}
+                    >
+                      <Eye className="w-3.5 h-3.5 opacity-80" aria-hidden="true" />
+                      <span>
+                        {post.views ?? 0} {copy.viewsWord}
+                      </span>
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-1">

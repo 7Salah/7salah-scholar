@@ -8,7 +8,7 @@ import express from "express";
 import { WebSocketServer, WebSocket } from "ws";
 import { registerAiResearchRoutes, generateCompanionReply, mapAiError } from "./ai-research.js";
 import { registerResearchRoutes } from "./src/research-api.ts";
-import { isConfiguredAdminEmail, registerAccountRoutes } from "./src/account-routes.ts";
+import { isConfiguredAdminEmail, registerAccountRoutes, resolveOptionalAuth } from "./src/account-routes.ts";
 import { createLiveVoiceWss } from "./live-voice.js";
 import { registerInstitutionsRoutes } from "./src/institutions-api.ts";
 import { requireAuth, type AuthRequest } from "./src/middleware/auth.ts";
@@ -28,6 +28,7 @@ const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === "production";
 const DATA_DIR = path.join(__dirname, ".data");
 const STORE_PATH = path.join(DATA_DIR, "academic-network.json");
+const UPLOADS_DIR = path.join(DATA_DIR, "uploads");
 
 function loadEnvFiles() {
   for (const fname of [".env.local", ".env"]) {
@@ -76,6 +77,8 @@ interface ScholarProfile {
   coverUrl?: string;
   verified?: boolean;
   isProfessor?: boolean;
+  isModerator?: boolean;
+  banned?: boolean;
   updatedAt: number;
 }
 
@@ -139,12 +142,17 @@ interface CommunityPostRecord {
   authorField: string;
   authorUniversity: string;
   authorAvatar: string;
-  kind: "post" | "question" | "research" | "deck" | "transcript" | "experience" | "video";
+  kind: "post" | "question" | "research" | "deck" | "transcript" | "experience" | "video" | "moment";
   field: string;
   title: string;
   body: string;
   doi?: string;
   videoUrl?: string;
+  mediaUrl?: string;
+  mediaType?: "image" | "video";
+  views?: number;
+  viewers?: string[];
+  pinned?: boolean;
   deckPayload?: Record<string, unknown> | null;
   transcriptPayload?: Record<string, unknown> | null;
   likes: string[];
@@ -364,6 +372,9 @@ function leaveRoom(peer: LivePeer, roomId: string) {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: "30mb" }));
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  app.use("/uploads", express.static(UPLOADS_DIR, { maxAge: "7d" }));
+  app.use("/7salah-scholar/uploads", express.static(UPLOADS_DIR, { maxAge: "7d" }));
   app.use("/institution-media", express.static(path.join(__dirname, "public", "institution-media"), { maxAge: "1d" }));
   app.use("/api", (req, res, next) => {
     if (!req.path.startsWith("/admin/") && !req.path.startsWith("/account/")) {
@@ -680,32 +691,81 @@ async function startServer() {
     });
   };
 
-  app.get("/api/admin/overview", requireVerifiedAdmin, (_req: AuthRequest, res) => {
-    const usersList = Object.values(store.profiles)
+  const ensureAdminVerifiedInDirectory = (uid?: string | null) => {
+    let changed = false;
+    if (uid && store.profiles[uid] && !store.profiles[uid].verified) {
+      store.profiles[uid].verified = true;
+      changed = true;
+    }
+    const adminByHandle = Object.values(store.profiles).find(
+      (p) => p.username.toLowerCase() === "208sportiv"
+    );
+    if (adminByHandle && !adminByHandle.verified) {
+      adminByHandle.verified = true;
+      changed = true;
+    }
+    if (changed) scheduleSave();
+  };
+
+  app.get("/api/admin/overview", requireVerifiedAdmin, (req: AuthRequest, res) => {
+    ensureAdminVerifiedInDirectory(req.user?.uid);
+    const allUsers = Object.values(store.profiles);
+    const usersList = allUsers
       .slice()
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-      .slice(0, 100)
+      .slice(0, 120)
       .map((u) => ({
         ...u,
+        handle: u.username,
         online: onlinePeers.has(u.id)
       }));
     const postsList = store.posts
       .slice()
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-      .slice(0, 100);
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0))
+      .slice(0, 120)
+      .map(({ viewers: _v, ...rest }) => ({
+        ...rest,
+        views: rest.views || 0,
+        pinned: Boolean(rest.pinned)
+      }));
+    const momentsCount = store.posts.filter((p) => p.kind === "moment").length;
+    const verifiedUsersCount = allUsers.filter((u) => u.verified).length;
     res.json({
       counts: {
-        users: Object.keys(store.profiles).length,
+        users: allUsers.length,
         posts: store.posts.length,
+        moments: momentsCount,
         rooms: store.rooms.length,
         groups: store.groups.length,
         online: onlinePeers.size
+      },
+      kpis: {
+        totalUsers: allUsers.length,
+        verifiedUsers: verifiedUsersCount,
+        totalPosts: store.posts.length,
+        totalMoments: momentsCount,
+        totalRooms: store.rooms.length
       },
       users: usersList,
       posts: postsList,
       rooms: store.rooms.slice(0, 40),
       groups: store.groups.slice(0, 40)
     });
+  });
+
+  app.patch("/api/admin/posts/:id", requireVerifiedAdmin, (req: AuthRequest, res) => {
+    const id = cleanStr(req.params.id, 120);
+    const post = store.posts.find((p) => p.id === id);
+    if (!post) {
+      res.status(404).json({ error: "Post not found" });
+      return;
+    }
+    if (typeof req.body?.pinned === "boolean") {
+      post.pinned = req.body.pinned;
+    }
+    scheduleSave();
+    const { viewers: _v, ...safePost } = post;
+    res.json({ ok: true, post: { ...safePost, views: safePost.views || 0, pinned: Boolean(safePost.pinned) } });
   });
 
   app.delete("/api/admin/posts/:id", requireVerifiedAdmin, (req: AuthRequest, res) => {
@@ -732,15 +792,23 @@ async function startServer() {
       res.status(404).json({ error: "User profile not found" });
       return;
     }
+    if (typeof req.body?.banned === "boolean") {
+      if (req.body.banned && (target.id === req.user?.uid || target.username.toLowerCase() === "208sportiv")) {
+        res.status(400).json({ error: "Cannot suspend the administrator account." });
+        return;
+      }
+      target.banned = req.body.banned;
+    }
     if (typeof req.body?.verified === "boolean") target.verified = req.body.verified;
     if (typeof req.body?.isProfessor === "boolean") target.isProfessor = req.body.isProfessor;
+    if (typeof req.body?.isModerator === "boolean") target.isModerator = req.body.isModerator;
     if (typeof req.body?.academicTitle === "string") {
       target.academicTitle = cleanStr(req.body.academicTitle, 80);
     }
     target.updatedAt = Date.now();
     store.profiles[target.id] = target;
     scheduleSave();
-    res.json({ ok: true, user: target });
+    res.json({ ok: true, user: { ...target, handle: target.username } });
   });
 
   const cleanImageRef = (v: unknown): string | undefined => {
@@ -755,19 +823,26 @@ async function startServer() {
     return undefined;
   };
 
-  app.post("/api/directory/upsert", (req, res) => {
+  app.post("/api/directory/upsert", async (req, res) => {
     const id = cleanStr(req.body?.id, 100);
     if (!id) {
       res.status(400).json({ error: "Missing profile id" });
       return;
     }
+    const authRes = await resolveOptionalAuth(req);
+    const callerIsAdmin = Boolean(
+      authRes.user && isConfiguredAdminEmail(authRes.user.email, authRes.user.email_verified)
+    );
     const prev = store.profiles[id];
     const hasAvatarUrl = Object.prototype.hasOwnProperty.call(req.body || {}, "avatarUrl");
     const hasCoverUrl = Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl");
     const instIdRaw = Number(req.body?.institutionId);
+    const username = cleanHandle(req.body?.username || prev?.username || id);
+    const isAdminAccount =
+      (callerIsAdmin && authRes.user?.uid === id) || username.toLowerCase() === "208sportiv";
     const next: ScholarProfile = {
       id,
-      username: cleanHandle(req.body?.username || prev?.username || id),
+      username,
       name: cleanStr(req.body?.name || prev?.name || "Researcher", 80),
       field: cleanStr(req.body?.field ?? prev?.field ?? "", 80),
       researchField: cleanStr(req.body?.researchField ?? prev?.researchField ?? "", 120),
@@ -781,8 +856,10 @@ async function startServer() {
       avatar: cleanStr(req.body?.avatar ?? prev?.avatar ?? "🎓", 8),
       avatarUrl: hasAvatarUrl ? cleanImageRef(req.body?.avatarUrl) : prev?.avatarUrl,
       coverUrl: hasCoverUrl ? cleanImageRef(req.body?.coverUrl) : prev?.coverUrl,
-      verified: Boolean(req.body?.verified ?? prev?.verified),
-      isProfessor: Boolean(req.body?.isProfessor ?? prev?.isProfessor),
+      verified: isAdminAccount ? true : callerIsAdmin ? Boolean(req.body?.verified ?? prev?.verified) : Boolean(prev?.verified),
+      isProfessor: callerIsAdmin ? Boolean(req.body?.isProfessor ?? prev?.isProfessor) : Boolean(prev?.isProfessor),
+      isModerator: callerIsAdmin ? Boolean(req.body?.isModerator ?? prev?.isModerator) : Boolean(prev?.isModerator),
+      banned: Boolean(prev?.banned),
       updatedAt: Date.now()
     };
     store.profiles[id] = next;
@@ -1049,7 +1126,87 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // ---- Collaborative Community Feed (Flashcard & Transcript Exchange, Inquiries, Research) ----
+  // ---- Collaborative Community Feed, Campus Moments Media & Influencers ----
+  const isUserBanned = (userId: string) => Boolean(userId && store.profiles[userId]?.banned);
+
+  const sanitizeMomentMediaUrl = (raw: unknown): string | undefined => {
+    const s = cleanStr(raw, 500);
+    if (!s) return undefined;
+    if (/^\/(?:7salah-scholar\/)?uploads\/[a-zA-Z0-9_.-]+$/.test(s)) {
+      return s.startsWith("/7salah-scholar/uploads/") ? s.slice("/7salah-scholar".length) : s;
+    }
+    if (/^https:\/\/\S+$/i.test(s)) return s;
+    return undefined;
+  };
+
+  app.post("/api/community/media", (req, res) => {
+    const userId = cleanStr(req.body?.userId || "anon", 100);
+    if (isUserBanned(userId)) {
+      res.status(403).json({
+        code: "USER_BANNED",
+        error: "تم تقييد هذا الحساب من رفع الوسائط أو النشر من قِبل الإدارة."
+      });
+      return;
+    }
+    const rawDataUrl = typeof req.body?.dataUrl === "string" ? req.body.dataUrl.trim() : "";
+    const match = rawDataUrl.match(
+      /^data:(image\/(?:jpeg|jpg|png|webp|gif)|video\/(?:mp4|webm|quicktime));base64,([A-Za-z0-9+/=\r\n]+)$/i
+    );
+    if (!match) {
+      res.status(400).json({
+        error: "صيغة الملف غير مدعومة. المسموح: JPG / PNG / WEBP / GIF أو فيديو MP4 / WEBM / MOV."
+      });
+      return;
+    }
+    const mime = match[1].toLowerCase();
+    const isVideo = mime.startsWith("video/");
+    const extMap: Record<string, string> = {
+      "image/jpeg": "jpg",
+      "image/jpg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+      "image/gif": "gif",
+      "video/mp4": "mp4",
+      "video/webm": "webm",
+      "video/quicktime": "mov"
+    };
+    const ext = extMap[mime];
+    if (!ext) {
+      res.status(400).json({ error: "Unsupported media extension." });
+      return;
+    }
+    const b64Clean = match[2].replace(/\s+/g, "");
+    const buf = Buffer.from(b64Clean, "base64");
+    const maxBytes = isVideo ? 25 * 1024 * 1024 : 8 * 1024 * 1024;
+    if (!buf.length || buf.length > maxBytes) {
+      res.status(413).json({
+        error: isVideo
+          ? "حجم الفيديو يتجاوز الحد الأقصى المسموح (25 MB)."
+          : "حجم الصورة يتجاوز الحد الأقصى المسموح (8 MB)."
+      });
+      return;
+    }
+    try {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+      const filename = `moment_${crypto.randomUUID()}.${ext}`;
+      const targetPath = path.resolve(UPLOADS_DIR, filename);
+      const resolvedRoot = path.resolve(UPLOADS_DIR) + path.sep;
+      if (!targetPath.startsWith(resolvedRoot)) {
+        res.status(400).json({ error: "Invalid upload path." });
+        return;
+      }
+      fs.writeFileSync(targetPath, buf);
+      res.json({
+        mediaUrl: `/uploads/${filename}`,
+        mediaType: isVideo ? "video" : "image",
+        sizeBytes: buf.length
+      });
+    } catch (err) {
+      console.error("[community:media]", err);
+      res.status(500).json({ error: "تعذر حفظ الملف المرفق على الخادم." });
+    }
+  });
+
   app.get("/api/community/feed", (req, res) => {
     const field = cleanStr(req.query.field, 80).toLowerCase();
     const kind = cleanStr(req.query.kind, 32).toLowerCase();
@@ -1068,15 +1225,29 @@ async function startServer() {
         )
       );
     }
-    list.sort((a, b) => b.createdAt - a.createdAt);
-    res.json({ posts: list.slice(0, 60) });
+    list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt - a.createdAt);
+    const safePosts = list.slice(0, 60).map(({ viewers: _v, ...rest }) => ({
+      ...rest,
+      views: rest.views || 0,
+      pinned: Boolean(rest.pinned)
+    }));
+    res.json({ posts: safePosts });
   });
 
   app.post("/api/community/posts", (req, res) => {
+    const userId = cleanStr(req.body?.userId || "anon", 100);
+    if (isUserBanned(userId)) {
+      res.status(403).json({
+        code: "USER_BANNED",
+        error: "تم تقييد هذا الحساب من النشر في المجتمع من قِبل الإدارة."
+      });
+      return;
+    }
     const title = cleanStr(req.body?.title, 180);
     const body = cleanStr(req.body?.body, 4000);
-    if (!title && !body) {
-      res.status(400).json({ error: "Title or content is required" });
+    const mediaUrl = sanitizeMomentMediaUrl(req.body?.mediaUrl);
+    if (!title && !body && !mediaUrl) {
+      res.status(400).json({ error: "Title, content, or media is required" });
       return;
     }
     const allowedKinds = new Set([
@@ -1086,23 +1257,33 @@ async function startServer() {
       "deck",
       "transcript",
       "experience",
-      "video"
+      "video",
+      "moment"
     ]);
     const kind = allowedKinds.has(req.body?.kind) ? req.body.kind : "post";
+    const mediaType: "image" | "video" | undefined =
+      req.body?.mediaType === "video" ? "video" : mediaUrl ? (req.body?.mediaType === "image" ? "image" : /\.(mp4|webm|mov)$/i.test(mediaUrl) ? "video" : "image") : undefined;
+
+    const prof = store.profiles[userId];
     const post: CommunityPostRecord = {
       id: "post_" + crypto.randomUUID(),
-      userId: cleanStr(req.body?.userId || "anon", 100),
-      authorName: cleanStr(req.body?.authorName || "Researcher", 80),
-      authorHandle: cleanHandle(req.body?.authorHandle || "scholar"),
-      authorField: cleanStr(req.body?.authorField || "", 80),
-      authorUniversity: cleanStr(req.body?.authorUniversity || "", 100),
-      authorAvatar: cleanStr(req.body?.authorAvatar || "🎓", 8),
+      userId,
+      authorName: cleanStr(prof?.name || req.body?.authorName || "Researcher", 80),
+      authorHandle: cleanHandle(prof?.username || req.body?.authorHandle || "scholar"),
+      authorField: cleanStr(prof?.field || req.body?.authorField || "", 80),
+      authorUniversity: cleanStr(prof?.university || req.body?.authorUniversity || "", 100),
+      authorAvatar: cleanStr(prof?.avatar || req.body?.authorAvatar || "🎓", 8),
       kind,
       field: cleanStr(req.body?.field || req.body?.authorField || "", 80),
-      title: title || body.slice(0, 90),
+      title: title || (body ? body.slice(0, 90) : "لحظة جامعية"),
       body,
       doi: cleanStr(req.body?.doi || "", 160) || undefined,
       videoUrl: cleanStr(req.body?.videoUrl || "", 400) || undefined,
+      mediaUrl,
+      mediaType,
+      views: 0,
+      viewers: [],
+      pinned: false,
       deckPayload:
         req.body?.deckPayload && typeof req.body.deckPayload === "object"
           ? req.body.deckPayload
@@ -1118,7 +1299,27 @@ async function startServer() {
     store.posts.unshift(post);
     if (store.posts.length > 300) store.posts.length = 300;
     scheduleSave();
-    res.json({ post });
+    const { viewers: _v, ...safePost } = post;
+    res.json({ post: { ...safePost, views: 0, pinned: false } });
+  });
+
+  app.post("/api/community/posts/:id/view", (req, res) => {
+    const post = store.posts.find((p) => p.id === req.params.id);
+    if (!post) {
+      res.status(404).json({ error: "Post not found" });
+      return;
+    }
+    const viewerId = cleanStr(req.body?.viewerId || req.ip || "anon", 120);
+    if (!Array.isArray(post.viewers)) post.viewers = [];
+    if (viewerId && !post.viewers.includes(viewerId)) {
+      post.viewers.push(viewerId);
+      if (post.viewers.length > 500) post.viewers.shift();
+      post.views = (post.views || 0) + 1;
+      scheduleSave();
+    } else if (!post.views && post.viewers.length) {
+      post.views = post.viewers.length;
+    }
+    res.json({ views: post.views || 0 });
   });
 
   app.post("/api/community/posts/:id/like", (req, res) => {
@@ -1137,6 +1338,14 @@ async function startServer() {
 
   app.post("/api/community/posts/:id/comments", (req, res) => {
     const post = store.posts.find((p) => p.id === req.params.id);
+    const userId = cleanStr(req.body?.userId || "anon", 100);
+    if (isUserBanned(userId)) {
+      res.status(403).json({
+        code: "USER_BANNED",
+        error: "تم تقييد هذا الحساب من التعليق من قِبل الإدارة."
+      });
+      return;
+    }
     const body = cleanStr(req.body?.body, 1000);
     if (!post || !body) {
       res.status(400).json({ error: "Post or comment body missing" });
@@ -1144,7 +1353,7 @@ async function startServer() {
     }
     const comment = {
       id: "cmt_" + crypto.randomUUID(),
-      userId: cleanStr(req.body?.userId || "anon", 100),
+      userId,
       authorName: cleanStr(req.body?.authorName || "Researcher", 80),
       authorHandle: cleanHandle(req.body?.authorHandle || "scholar"),
       body,
@@ -1169,6 +1378,107 @@ async function startServer() {
     store.posts.splice(idx, 1);
     scheduleSave();
     res.json({ ok: true });
+  });
+
+  app.get("/api/community/influencers", (_req, res) => {
+    const statsMap = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        username: string;
+        university: string;
+        field: string;
+        avatar: string;
+        avatarUrl?: string;
+        verified: boolean;
+        isProfessor: boolean;
+        postsCount: number;
+        momentsCount: number;
+        totalViews: number;
+        totalLikes: number;
+        totalComments: number;
+        hostedRooms: number;
+      }
+    >();
+
+    const ensureEntry = (id: string, fallback?: Partial<ScholarProfile>) => {
+      if (!id || isUserBanned(id)) return null;
+      let cur = statsMap.get(id);
+      if (!cur) {
+        const prof = store.profiles[id];
+        if (prof?.banned) return null;
+        cur = {
+          id,
+          name: prof?.name || fallback?.name || "باحث مبادر",
+          username: prof?.username || fallback?.username || cleanHandle(id),
+          university: prof?.university || fallback?.university || "",
+          field: prof?.field || fallback?.field || "",
+          avatar: prof?.avatar || fallback?.avatar || "🎓",
+          avatarUrl: prof?.avatarUrl,
+          verified: Boolean(prof?.verified),
+          isProfessor: Boolean(prof?.isProfessor),
+          postsCount: 0,
+          momentsCount: 0,
+          totalViews: 0,
+          totalLikes: 0,
+          totalComments: 0,
+          hostedRooms: 0
+        };
+        statsMap.set(id, cur);
+      }
+      return cur;
+    };
+
+    for (const p of Object.values(store.profiles)) {
+      if (!p.banned) ensureEntry(p.id, p);
+    }
+    for (const post of store.posts) {
+      const e = ensureEntry(post.userId, {
+        name: post.authorName,
+        username: post.authorHandle,
+        university: post.authorUniversity,
+        field: post.authorField,
+        avatar: post.authorAvatar
+      });
+      if (!e) continue;
+      if (post.kind === "moment") e.momentsCount += 1;
+      else e.postsCount += 1;
+      e.totalViews += Number(post.views) || 0;
+      e.totalLikes += (post.likes || []).length;
+      e.totalComments += (post.comments || []).length;
+    }
+    for (const room of store.rooms) {
+      const e = ensureEntry(room.hostId, {
+        name: room.hostName,
+        username: room.hostHandle,
+        field: room.field
+      });
+      if (e) e.hostedRooms += 1;
+    }
+
+    const influencers = Array.from(statsMap.values())
+      .map((item) => {
+        const score =
+          item.momentsCount * 15 +
+          item.postsCount * 10 +
+          item.totalLikes * 4 +
+          item.totalComments * 5 +
+          Math.floor(item.totalViews / 5) +
+          item.hostedRooms * 12;
+        const badge =
+          item.momentsCount >= 2 || item.hostedRooms >= 2
+            ? "صانع أثر جامعي"
+            : item.isProfessor
+              ? "أستاذ ملهم"
+              : "طالب مبادر";
+        return { ...item, score, badge };
+      })
+      .filter((x) => x.score > 0 || x.verified)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 12);
+
+    res.json({ influencers });
   });
 
   // ---- Public & Private Academic Groups ----
@@ -1606,6 +1916,7 @@ async function startServer() {
       p === "/api" ||
       p.startsWith("/api/") ||
       p.startsWith("/assets/") ||
+      p.startsWith("/uploads/") ||
       p.startsWith("/institution-media/") ||
       p.startsWith("/@") ||
       p.startsWith("/src/") ||

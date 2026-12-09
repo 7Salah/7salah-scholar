@@ -11,6 +11,7 @@ import {
   GraduationCap,
   LogIn,
   Settings,
+  ShieldCheck,
   Sparkles,
   UserPlus
 } from "lucide-react";
@@ -25,6 +26,7 @@ import {
   fetchOwnerRemoteUpdates,
   fetchVisitorProfileBundle,
   getOrCreatePeerId,
+  recordPostView,
   respondRealConnectionRequest,
   saveRealProfile,
   sendRealConnectionRequest,
@@ -284,6 +286,8 @@ export function ProfilePage({
     subject: string;
     kind: PostKind;
     doi?: string;
+    mediaUrl?: string;
+    mediaType?: "image" | "video";
   }) => {
     // Ensure author exists in directory first so visitor links resolve smoothly
     void saveRealProfile(user, ownerProfile);
@@ -294,6 +298,8 @@ export function ProfilePage({
       subject: payload.subject,
       kind: payload.kind,
       doi: payload.doi,
+      mediaUrl: payload.mediaUrl,
+      mediaType: payload.mediaType,
       lang
     });
     setPosts((prev) => [created, ...prev]);
@@ -303,6 +309,18 @@ export function ProfilePage({
     }));
     showToast(copy.postPublishedToast);
   };
+
+  const handleRecordPostView = useCallback(
+    async (postId: string) => {
+      const nextViews = await recordPostView(postId, viewerId);
+      if (typeof nextViews === "number") {
+        setPosts((prev) =>
+          prev.map((post) => (post.id === postId ? { ...post, views: nextViews } : post))
+        );
+      }
+    },
+    [viewerId]
+  );
 
   const handleDeletePost = async (postId: string) => {
     await deleteRealPost(postId, ownerProfile.id);
@@ -364,18 +382,22 @@ export function ProfilePage({
   };
 
   const handleAddComment = async (postId: string, body: string) => {
-    const res = await addRealPostComment(postId, ownerProfile, body);
-    setPosts((prev) =>
-      prev.map((post) =>
-        post.id === postId
-          ? {
-              ...post,
-              commentItems: res.comments || [...post.commentItems, res.comment],
-              comments: (res.comments || [...post.commentItems, res.comment]).length
-            }
-          : post
-      )
-    );
+    try {
+      const res = await addRealPostComment(postId, ownerProfile, body);
+      setPosts((prev) =>
+        prev.map((post) =>
+          post.id === postId
+            ? {
+                ...post,
+                commentItems: res.comments || [...post.commentItems, res.comment],
+                comments: (res.comments || [...post.commentItems, res.comment]).length
+              }
+            : post
+        )
+      );
+    } catch (err: any) {
+      showToast(err?.message || "Comment failed.");
+    }
   };
 
   const handleConnectPeer = async (person: FollowPerson) => {
@@ -449,6 +471,17 @@ export function ProfilePage({
         </div>
 
         <div className="flex items-center gap-2">
+          {isOwner && isAdmin && onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="min-h-[36px] px-3 rounded-xl border border-[#D4AE74] bg-gradient-to-r from-[#D4AE74]/20 to-[#E5C793]/25 text-[#725313] dark:text-[#E5C793] text-xs font-extrabold inline-flex items-center gap-1.5 hover:brightness-95 transition cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{copy.adminDashboardBtn}</span>
+            </button>
+          )}
+
           {isOwner && (
             <button
               type="button"
@@ -619,6 +652,8 @@ export function ProfilePage({
           <ProfilePosts
             posts={posts}
             isOwner={isOwner}
+            ownerId={ownerProfile.id}
+            viewerId={viewerId}
             ownerMajor={displayedProfile.major || displayedProfile.researchField}
             copy={copy}
             onCreatePost={handleCreatePost}
@@ -627,6 +662,7 @@ export function ProfilePage({
             onToggleSave={handleTogglePostSave}
             onSharePost={(post) => void handleSharePost(post)}
             onAddComment={handleAddComment}
+            onRecordView={(postId) => void handleRecordPostView(postId)}
           />
         )}
 

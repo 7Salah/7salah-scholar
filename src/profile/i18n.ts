@@ -118,9 +118,17 @@ export interface ProfileCopy {
   postSubjectPlaceholder: string;
   postDoiPlaceholder: string;
   postKindPost: string;
+  postKindMoment: string;
   postKindResearch: string;
   postKindQuestion: string;
   postKindExperience: string;
+  momentMediaBtn: string;
+  momentRemoveMedia: string;
+  uploadingMedia: string;
+  mediaUploadError: string;
+  viewsWord: string;
+  pinnedBadge: string;
+  adminDashboardBtn: string;
   publishPost: string;
   publishingPost: string;
   postPublishedToast: string;
@@ -276,9 +284,17 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     postSubjectPlaceholder: "التخصص / المحور",
     postDoiPlaceholder: "DOI أو رابط مرجع (اختياري)",
     postKindPost: "منشور",
+    postKindMoment: "✨ لحظة جامعية",
     postKindResearch: "ورقة / بحث",
     postKindQuestion: "سؤال علمي",
     postKindExperience: "تجربة دراسية",
+    momentMediaBtn: "إرفاق صورة أو فيديو قصير",
+    momentRemoveMedia: "إزالة الوسائط",
+    uploadingMedia: "جارٍ رفع الوسائط...",
+    mediaUploadError: "تعذّر رفع الملف. تأكد من الحجم (8 ميجا للصورة / 22 ميجا للفيديو) والصيغة.",
+    viewsWord: "مشاهدة",
+    pinnedBadge: "📌 مثبّت",
+    adminDashboardBtn: "لوحة المسؤول",
     publishPost: "نشر الآن",
     publishingPost: "جارٍ النشر...",
     postPublishedToast: "تم نشر مشاركتك بنجاح",
@@ -432,9 +448,17 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     postSubjectPlaceholder: "Discipline / Topic",
     postDoiPlaceholder: "DOI or reference URL (optional)",
     postKindPost: "Post",
+    postKindMoment: "✨ Campus Moment",
     postKindResearch: "Paper / Brief",
     postKindQuestion: "Question",
     postKindExperience: "Study Note",
+    momentMediaBtn: "Attach photo or short video",
+    momentRemoveMedia: "Remove media",
+    uploadingMedia: "Uploading media...",
+    mediaUploadError: "Upload failed. Max 8MB image or 22MB video (JPG/PNG/MP4/WebM).",
+    viewsWord: "views",
+    pinnedBadge: "📌 Pinned",
+    adminDashboardBtn: "Admin Console",
     publishPost: "Publish",
     publishingPost: "Publishing...",
     postPublishedToast: "Post published",
@@ -588,9 +612,17 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     postSubjectPlaceholder: "Discipline / Sujet",
     postDoiPlaceholder: "DOI ou lien de référence (optionnel)",
     postKindPost: "Publication",
+    postKindMoment: "✨ Moment campus",
     postKindResearch: "Article / Recherche",
     postKindQuestion: "Question",
     postKindExperience: "Note d'étude",
+    momentMediaBtn: "Joindre une photo ou vidéo courte",
+    momentRemoveMedia: "Retirer le média",
+    uploadingMedia: "Envoi du média...",
+    mediaUploadError: "Échec de l'envoi. Max 8 Mo image ou 22 Mo vidéo.",
+    viewsWord: "vues",
+    pinnedBadge: "📌 Épinglé",
+    adminDashboardBtn: "Admin",
     publishPost: "Publier",
     publishingPost: "Publication...",
     postPublishedToast: "Publication ajoutée",

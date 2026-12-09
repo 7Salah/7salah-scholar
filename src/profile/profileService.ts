@@ -222,6 +222,10 @@ interface RawServerPost {
   body?: string;
   doi?: string;
   videoUrl?: string;
+  mediaUrl?: string;
+  mediaType?: "image" | "video";
+  views?: number;
+  pinned?: boolean;
   likes?: string[];
   comments?: Array<{
     id: string;
@@ -260,6 +264,10 @@ export function mapServerPost(
     subject: raw.field || raw.authorField || "",
     doi: raw.doi,
     videoUrl: raw.videoUrl,
+    mediaUrl: raw.mediaUrl,
+    mediaType: raw.mediaType,
+    views: Number(raw.views) || 0,
+    pinned: Boolean(raw.pinned),
     createdAt,
     publishedAt: formatRelativeTime(createdAt, lang),
     likes: likeIds.length,
@@ -392,7 +400,8 @@ export async function fetchOwnerRemoteUpdates(
     )
     .map((p) =>
       mapServerPost(p, viewerId, lang, savedSet, merged.avatarUrl, merged.isVerified)
-    );
+    )
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt - a.createdAt);
 
   const followersCount =
     (connRes.accepted?.length || 0) + (connRes.incoming?.length || 0);
@@ -519,7 +528,8 @@ export async function fetchVisitorProfileBundle(
     )
     .map((p) =>
       mapServerPost(p, viewerId, lang, savedSet, targetProfile.avatarUrl, targetProfile.isVerified)
-    );
+    )
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt - a.createdAt);
 
   targetProfile.stats.posts = posts.length;
 
@@ -557,10 +567,14 @@ export async function saveRealProfile(
   let dirOk = false;
   let sqlOk = !user;
 
+  const token = user ? await getFreshIdToken().catch(() => null) : null;
+
   try {
+    const dirHeaders: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) dirHeaders.Authorization = `Bearer ${token}`;
     await fetchJsonWithTimeout("/api/directory/upsert", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: dirHeaders,
       body: JSON.stringify({
         id: profile.id,
         username: profile.username,
@@ -638,6 +652,69 @@ export async function saveRealProfile(
   return { syncedToServer: dirOk && sqlOk };
 }
 
+export async function uploadMomentMedia(
+  file: File,
+  userId: string
+): Promise<{ mediaUrl: string; mediaType: "image" | "video" }> {
+  const isVideo = file.type.startsWith("video/");
+  const maxBytes = isVideo ? 22 * 1024 * 1024 : 8 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    throw new Error(isVideo ? "Video exceeds 22MB limit." : "Image exceeds 8MB limit.");
+  }
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Could not read media file."));
+    };
+    reader.onerror = () => reject(new Error("Could not read media file."));
+    reader.readAsDataURL(file);
+  });
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 45000);
+  try {
+    const res = await fetch("/api/community/media", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId,
+        fileName: file.name,
+        mimeType: file.type,
+        dataUrl
+      }),
+      signal: controller.signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.mediaUrl) {
+      throw new Error(data?.error || `Upload failed (${res.status})`);
+    }
+    return {
+      mediaUrl: String(data.mediaUrl),
+      mediaType: data.mediaType === "video" ? "video" : "image"
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export async function recordPostView(postId: string, viewerId: string): Promise<number | null> {
+  try {
+    const res = await fetchJsonWithTimeout<{ views?: number }>(
+      `/api/community/posts/${encodeURIComponent(postId)}/view`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ viewerId })
+      }
+    );
+    return typeof res.views === "number" ? res.views : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function createRealPost(params: {
   profile: UserProfile;
   title: string;
@@ -645,9 +722,11 @@ export async function createRealPost(params: {
   subject: string;
   kind: PostKind;
   doi?: string;
+  mediaUrl?: string;
+  mediaType?: "image" | "video";
   lang: Language;
 }): Promise<ProfilePost> {
-  const { profile, title, body, subject, kind, doi, lang } = params;
+  const { profile, title, body, subject, kind, doi, mediaUrl, mediaType, lang } = params;
   const res = await fetchJsonWithTimeout<{ post: RawServerPost }>("/api/community/posts", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -662,7 +741,9 @@ export async function createRealPost(params: {
       field: subject || profile.major || profile.researchField,
       title,
       body,
-      doi: doi || undefined
+      doi: doi || undefined,
+      mediaUrl: mediaUrl || undefined,
+      mediaType: mediaType || undefined
     })
   });
   return mapServerPost(

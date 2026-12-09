@@ -228,6 +228,39 @@ async function rankView(v) {
     )
   );
 
+  const infSpot=h("div",{});
+  v.append(infSpot);
+  if(window.Net){
+   Net.apiGet("/api/community/influencers?limit=6").then(res=>{
+    if(S.tab!=="com"||(SC.view!=="rank"&&SC.netMode!=="rank"))return;
+    const infs=Array.isArray(res&&res.influencers)?res.influencers:[];
+    if(!infs.length)return;
+    infSpot.replaceChildren(
+     h("section",{class:"influencer-rail","aria-label":rTr("الطلبة المؤثرون والمبادرون","Influential & Initiative Students","Étudiants influents")},
+      h("div",{class:"influencer-head"},
+       h("b",{},ic("award",{s:16,cls:"gold"})," ",rTr("الطلبة المؤثرون والمبادرون","Influential & Initiative Students","Étudiants influents"))
+      ),
+      h("div",{class:"influencer-track"},
+       infs.map(inf=>h("button",{
+        class:"influencer-card",
+        type:"button",
+        onclick:()=>openProf(inf.id)
+       },
+        h("div",{class:"inf-av"},
+         inf.avatarUrl?h("img",{src:inf.avatarUrl,alt:inf.name}):String(inf.name||inf.handle||"7").slice(0,1).toUpperCase()
+        ),
+        h("div",{class:"inf-meta"},
+         h("b",{dir:"auto"},inf.name,inf.verified?h("span",{class:"premium-badge"},ic("check",{w:2.4})):null),
+         h("small",{dir:"auto"},[inf.university,inf.momentsCount?rTr(inf.momentsCount+" لحظة",inf.momentsCount+" moments",inf.momentsCount+" moments"):""].filter(Boolean).join(" · ")||("@"+(inf.handle||"scholar"))),
+         h("span",{class:"inf-score"},rTr("تأثير "+inf.impactScore+" · 👁 "+inf.totalViews,"Impact "+inf.impactScore+" · 👁 "+inf.totalViews,"Impact "+inf.impactScore))
+        )
+       ))
+      )
+     )
+    );
+   }).catch(()=>{});
+  }
+
   const listBox = h(
     "div",
     { class: "lb-list" },
@@ -504,6 +537,7 @@ async function lvReqs(box) {
 {
   const _av = adminView;
   adminView = async function (v) {
+    if (!window.__7SALAH_IS_ADMIN__) return _av(v);
     const lb = h("div", {});
     v.append(h("div", { class: "card" }, h("h3", {}, ic("cap"), "طلبات توثيق المستوى")), lb);
     await lvReqs(lb);

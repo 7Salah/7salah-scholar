@@ -946,123 +946,19 @@ async function scoreAndFilterYouTubeVideos(
   }
 }
 
-function buildCuratedYouTubeFallbackCards(
-  rawTopic: string,
-  englishQuery: string,
-  suggestedKeywords: string[],
-  lang: BriefLanguage
-): YouTubeVideoCard[] {
-  const cleanKeywords = (Array.isArray(suggestedKeywords) ? suggestedKeywords : [])
-    .map((k) => cleanText(k, 60))
-    .filter(Boolean);
-  const displayTopic = cleanText(rawTopic || englishQuery, 80) || "Academic Research";
-  const coreEnglish =
-    cleanText(
-      cleanKeywords.filter((k) => !/[\u0600-\u06FF]/.test(k)).slice(0, 3).join(" ") ||
-        englishQuery ||
-        rawTopic,
-      110
-    ) || displayTopic;
-  const searchBase = lang === "ar" && /[\u0600-\u06FF]/.test(rawTopic)
-    ? cleanText(rawTopic, 90)
-    : coreEnglish;
-
-  const specs: Array<{
-    titleAr: string;
-    titleEn: string;
-    channelAr: string;
-    channelEn: string;
-    querySuffix: string;
-    tag: VideoCategoryTag;
-  }> = [
-    {
-      titleAr: `محاضرة أكاديمية شاملة حول: ${displayTopic}`,
-      titleEn: `University Lecture: ${displayTopic}`,
-      channelAr: "محاضرات جامعية ومساقات مفتوحة (YouTube)",
-      channelEn: "University Lectures & OpenCourseWare (YouTube)",
-      querySuffix: lang === "ar" ? "محاضرة جامعية شرح" : "university lecture",
-      tag: "Lecture"
-    },
-    {
-      titleAr: `شرح مفاهيمي مبسّط: ${displayTopic}`,
-      titleEn: `Concept Explainer & Visual Breakdown: ${displayTopic}`,
-      channelAr: "شروحات علمية وبصرية (YouTube)",
-      channelEn: "Science & Visual Explainers (YouTube)",
-      querySuffix: lang === "ar" ? "شرح مبسط علمي" : "concept explained",
-      tag: "Explainer"
-    },
-    {
-      titleAr: `ندوة بحثية وتطبيقات عملية في ${displayTopic}`,
-      titleEn: `Research Seminar & Methodology: ${displayTopic}`,
-      channelAr: "ندوات ومناقشات بحثية (YouTube)",
-      channelEn: "Academic Research Seminars (YouTube)",
-      querySuffix: lang === "ar" ? "بحث علمي منهجية" : "research seminar tutorial",
-      tag: "Lecture"
-    },
-    {
-      titleAr: `دليل المراجعة وتجارب الطلبة: ${displayTopic}`,
-      titleEn: `Student Study Guide & Takeaways: ${displayTopic}`,
-      channelAr: "تجارب الطلبة وملخصات المراجعة (YouTube)",
-      channelEn: "Student Study Guides & Reviews (YouTube)",
-      querySuffix: lang === "ar" ? "ملخص مراجعة طلبة" : "study guide review",
-      tag: "Student experience"
-    }
-  ];
-
-  return specs.map((spec) => {
-    const q = `${searchBase} ${spec.querySuffix}`.trim();
-    const videoTitle = cleanText(lang === "ar" ? spec.titleAr : spec.titleEn, 180);
-    const channelName = lang === "ar" ? spec.channelAr : spec.channelEn;
-    return {
-      videoId: "",
-      summary: videoTitle,
-      quote: "",
-      platform: "YouTube",
-      url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
-      authorLabel: channelName,
-      isVideo: true,
-      videoTitle,
-      channelName,
-      channelAvatarUrl: "",
-      thumbnailUrl: "",
-      durationSeconds: 0,
-      durationText: "YouTube",
-      viewCount: 0,
-      publishedAt: "",
-      videoTag: spec.tag
-    };
-  });
-}
-
-function ensureMinimumYouTubeVideos(
+function dedupeRealYouTubeVideos(
   primaryVideos: YouTubeVideoCard[],
-  rawTopic: string,
-  englishQuery: string,
-  suggestedKeywords: string[],
-  lang: BriefLanguage,
   statusNote: string
 ): YouTubeResult {
   const result: YouTubeVideoCard[] = [];
   const seen = new Set<string>();
   for (const v of primaryVideos) {
-    const key = v.videoId || v.url;
+    const key = cleanText(v.videoId, 40);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     result.push(v);
     if (result.length >= 6) break;
   }
-
-  if (result.length < 4) {
-    const curated = buildCuratedYouTubeFallbackCards(rawTopic, englishQuery, suggestedKeywords, lang);
-    for (const c of curated) {
-      if (result.length >= 4) break;
-      if (!seen.has(c.url)) {
-        seen.add(c.url);
-        result.push(c);
-      }
-    }
-  }
-
   return {
     videos: result,
     statusNote
@@ -1079,16 +975,13 @@ async function fetchYouTubeExplainerVideos(
 ): Promise<YouTubeResult> {
   const ytKey = getYouTubeApiKey();
   if (!ytKey) {
-    return ensureMinimumYouTubeVideos(
-      [],
-      rawTopic,
-      englishQuery,
-      suggestedKeywords,
-      lang,
-      lang === "ar"
-        ? "تُعرض بطاقات استكشاف مقترحة على YouTube لموضوع البحث (يمكن ضبط YOUTUBE_API_KEY للتشغيل المباشر داخل الصفحة)."
-        : "Showing curated YouTube topic explainers (configure YOUTUBE_API_KEY on the server for inline embedded playback)."
-    );
+    return {
+      videos: [],
+      statusNote:
+        lang === "ar"
+          ? "يتطلب عرض الفيديوهات التعليمية المرتبطة تفعيل YOUTUBE_API_KEY على الخادم."
+          : "Configure YOUTUBE_API_KEY on the server to display real, matched YouTube educational videos."
+    };
   }
 
   const queries = buildYouTubeQueries(rawTopic, englishQuery, suggestedKeywords, lang);
@@ -1098,7 +991,7 @@ async function fetchYouTubeExplainerVideos(
     lang
   ]);
   const cachedYt = youtubeCache.get(ytCacheKey);
-  if (cachedYt && Date.now() <= cachedYt.expiresAt && cachedYt.result.videos.length >= 3) {
+  if (cachedYt && Date.now() <= cachedYt.expiresAt && cachedYt.result.videos.length >= 1) {
     return cachedYt.result;
   }
 
@@ -1144,16 +1037,13 @@ async function fetchYouTubeExplainerVideos(
     ).slice(0, 16);
 
     if (uniqueVideoIds.length === 0) {
-      const emptyRes = ensureMinimumYouTubeVideos(
-        [],
-        rawTopic,
-        englishQuery,
-        suggestedKeywords,
-        lang,
-        lang === "ar"
-          ? "تم عرض بطاقات شارحة مقترحة على YouTube لعدم توفر نتائج مضمّنة كافية لهذا الاستعلام."
-          : "Showing curated YouTube topic explainers as direct video matches were limited."
-      );
+      const emptyRes: YouTubeResult = {
+        videos: [],
+        statusNote:
+          lang === "ar"
+            ? "لم يُعثر على فيديوهات تعليمية مطابقة مباشرة لهذا البحث."
+            : "No directly matched YouTube educational videos were found for this query."
+      };
       youtubeCache.set(ytCacheKey, { result: emptyRes, expiresAt: Date.now() + CACHE_TTL_MS });
       return emptyRes;
     }
@@ -1208,20 +1098,13 @@ async function fetchYouTubeExplainerVideos(
     const keptVideos = await scoreAndFilterYouTubeVideos(ai, candidates, rawTopic, englishQuery);
 
     const statusNote =
-      keptVideos.length < 3
+      keptVideos.length === 0
         ? lang === "ar"
-          ? "تم استكمال القائمة ببطاقات شرح مقترحة على YouTube لضمان تنوّع المصادر."
-          : "Supplemented with curated YouTube topic explainers for broader coverage."
+          ? "لم تتوفر فيديوهات أكاديمية مطابقة بما يكفي لهذا البحث."
+          : "No sufficiently relevant academic explainer videos matched this search."
         : "";
 
-    const result = ensureMinimumYouTubeVideos(
-      keptVideos,
-      rawTopic,
-      englishQuery,
-      suggestedKeywords,
-      lang,
-      statusNote
-    );
+    const result = dedupeRealYouTubeVideos(keptVideos, statusNote);
 
     if (youtubeCache.size >= MAX_CACHE_ENTRIES) {
       const oldest = youtubeCache.keys().next().value;
@@ -1232,27 +1115,21 @@ async function fetchYouTubeExplainerVideos(
   } catch (err: any) {
     console.error("[youtube/search]", err);
     if (err?.status === 403 || err?.status === 429) {
-      return ensureMinimumYouTubeVideos(
-        [],
-        rawTopic,
-        englishQuery,
-        suggestedKeywords,
-        lang,
-        lang === "ar"
-          ? "تم بلوغ الحصة اليومية لـ YouTube Data API؛ تُعرض بطاقات استكشاف مقترحة على YouTube بدلاً من ذلك."
-          : "YouTube Data API daily quota reached; showing curated YouTube topic explainers instead."
-      );
+      return {
+        videos: [],
+        statusNote:
+          lang === "ar"
+            ? "تم بلوغ الحصة اليومية لـ YouTube Data API حالياً."
+            : "YouTube Data API daily quota reached."
+      };
     }
-    return ensureMinimumYouTubeVideos(
-      [],
-      rawTopic,
-      englishQuery,
-      suggestedKeywords,
-      lang,
-      lang === "ar"
-        ? "تعذّر الوصول المباشر إلى YouTube Data API حالياً؛ تُعرض بطاقات استكشاف مقترحة على YouTube."
-        : "YouTube Data API is temporarily unavailable; showing curated YouTube topic explainers."
-    );
+    return {
+      videos: [],
+      statusNote:
+        lang === "ar"
+          ? "تعذّر الوصول المباشر إلى YouTube Data API حالياً."
+          : "YouTube Data API is temporarily unavailable."
+    };
   }
 }
 

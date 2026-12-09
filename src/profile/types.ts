@@ -11,7 +11,8 @@ export type PostKind =
   | "deck"
   | "transcript"
   | "experience"
-  | "video";
+  | "video"
+  | "moment";
 
 export interface AcademicFaculty {
   nameAr?: string;
@@ -124,6 +125,10 @@ export interface ProfilePost {
   subject: string;
   doi?: string;
   videoUrl?: string;
+  mediaUrl?: string;
+  mediaType?: "image" | "video";
+  views?: number;
+  pinned?: boolean;
   createdAt: number;
   publishedAt: string;
   likes: number;

@@ -845,10 +845,6 @@ function renderHome(v){const q=queueFor(),nDue=q.due.length+q.fresh.length,done=
    h("button",{type:"button",class:"hero-ai-cta",onclick:()=>go("ai")},
     ic("sparkles",{s:17}),
     h("span",{},S.lang==="ar"?"افتح المساعد البحثي الذكي (تحليل PDF · مراجع APA/MLA · خطط بحث)":S.lang==="fr"?"Ouvrir l'Assistant IA (PDF · Références · Plans)":"Open AI Research Assistant (PDF Analyzer · APA/MLA · Outlines)")
-   ),
-   h("a",{href:((typeof location!=="undefined"&&/^\/7salah-scholar(?:\/|$)/.test(location.pathname))?"/7salah-scholar/?tab=research":"/research"),class:"hero-ai-cta",style:"text-decoration:none"},
-    ic("book",{s:16}),
-    h("span",{},S.lang==="ar"?"ملخصات البحث والمقارنة":S.lang==="fr"?"Synthèses de recherche IA":"AI Research Briefs & Compare")
    )
   )));
  v.append(h("div",{class:"qa"},

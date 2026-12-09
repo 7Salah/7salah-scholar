@@ -3,8 +3,10 @@ import { getStrings } from "./i18n";
 import { validateBriefQuality } from "./quality";
 import {
   AcademicSource,
+  AdminInstitutionItem,
   AdminMetrics,
   AdminOverviewData,
+  AdminOverviewPost,
   AdminOverviewUser,
   ALL_PLATFORMS,
   BriefLanguage,
@@ -73,7 +75,7 @@ async function buildHeaders(includeJson = true): Promise<Record<string, string>>
 
 async function requestJson<T>(
   url: string,
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   body: unknown,
   lang: BriefLanguage,
   timeoutMs = STARTUP_API_TIMEOUT_MS
@@ -288,69 +290,13 @@ async function fetchStaticScholarlyFallback(
     }
   }
 
-  const buildStaticCuratedVideoCards = () => {
-    const cleanTopic = String(topic || "").trim().slice(0, 80) || "Academic Research";
-    const specs = [
-      {
-        titleAr: `محاضرة أكاديمية شاملة حول: ${cleanTopic}`,
-        titleEn: `University Lecture: ${cleanTopic}`,
-        channelAr: "محاضرات جامعية ومساقات مفتوحة (YouTube)",
-        channelEn: "University Lectures & OpenCourseWare (YouTube)",
-        suffix: resolvedLang === "ar" ? "محاضرة جامعية شرح" : "university lecture",
-        tag: "Lecture" as const
-      },
-      {
-        titleAr: `شرح مفاهيمي مبسّط: ${cleanTopic}`,
-        titleEn: `Concept Explainer & Visual Breakdown: ${cleanTopic}`,
-        channelAr: "شروحات علمية وبصرية (YouTube)",
-        channelEn: "Science & Visual Explainers (YouTube)",
-        suffix: resolvedLang === "ar" ? "شرح مبسط علمي" : "concept explained",
-        tag: "Explainer" as const
-      },
-      {
-        titleAr: `ندوة بحثية وتطبيقات عملية في ${cleanTopic}`,
-        titleEn: `Research Seminar & Methodology: ${cleanTopic}`,
-        channelAr: "ندوات ومناقشات بحثية (YouTube)",
-        channelEn: "Academic Research Seminars (YouTube)",
-        suffix: resolvedLang === "ar" ? "بحث علمي منهجية" : "research seminar tutorial",
-        tag: "Lecture" as const
-      },
-      {
-        titleAr: `دليل المراجعة وتجارب الطلبة: ${cleanTopic}`,
-        titleEn: `Student Study Guide & Takeaways: ${cleanTopic}`,
-        channelAr: "تجارب الطلبة وملخصات المراجعة (YouTube)",
-        channelEn: "Student Study Guides & Reviews (YouTube)",
-        suffix: resolvedLang === "ar" ? "ملخص مراجعة طلبة" : "study guide review",
-        tag: "Student experience" as const
-      }
-    ];
-    return specs.map((spec) => {
-      const q = `${cleanTopic} ${spec.suffix}`.trim();
-      const videoTitle = resolvedLang === "ar" ? spec.titleAr : spec.titleEn;
-      const channelName = resolvedLang === "ar" ? spec.channelAr : spec.channelEn;
-      return {
-        videoId: "",
-        summary: videoTitle,
-        quote: "",
-        platform: "YouTube",
-        url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
-        authorLabel: channelName,
-        isVideo: true,
-        videoTitle,
-        channelName,
-        channelAvatarUrl: "",
-        thumbnailUrl: "",
-        durationSeconds: 0,
-        durationText: "YouTube",
-        viewCount: 0,
-        publishedAt: "",
-        videoTag: spec.tag
-      };
-    });
-  };
+  const communityUnavailableNote = payload.includeCommunity
+    ? (resolvedLang === "ar"
+        ? "تُعرض الفيديوهات الشارحة المرتبطة مباشرة بالبحث عند تفعيل خادم البحث الذكي."
+        : "Topic-matched explainer videos appear when connected to the backend research API.")
+    : "";
 
   if (sources.length === 0) {
-    const curatedVideos = payload.includeCommunity ? buildStaticCuratedVideoCards() : [];
     const emptyBrief: ResearchBrief = {
       id: `brief_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       topic,
@@ -379,10 +325,8 @@ async function fetchStaticScholarlyFallback(
         enabled: payload.includeCommunity,
         platforms: payload.includeCommunity ? ["YouTube"] : [],
         comingSoonPlatforms: [...ALL_PLATFORMS],
-        fewPostsNote: "",
-        themes: payload.includeCommunity
-          ? [{ category: "explanations_tutorials", items: curatedVideos }]
-          : [],
+        fewPostsNote: communityUnavailableNote,
+        themes: [],
         realityCheck: []
       },
       qualityReport: {
@@ -408,7 +352,6 @@ async function fetchStaticScholarlyFallback(
     };
   });
 
-  const curatedVideos = payload.includeCommunity ? buildStaticCuratedVideoCards() : [];
   const brief: ResearchBrief = {
     id: `brief_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     topic,
@@ -446,10 +389,8 @@ async function fetchStaticScholarlyFallback(
       enabled: payload.includeCommunity,
       platforms: payload.includeCommunity ? ["YouTube"] : [],
       comingSoonPlatforms: [...ALL_PLATFORMS],
-      fewPostsNote: "",
-      themes: payload.includeCommunity
-        ? [{ category: "explanations_tutorials", items: curatedVideos }]
-        : [],
+      fewPostsNote: communityUnavailableNote,
+      themes: [],
       realityCheck: []
     },
     qualityReport: {
@@ -656,6 +597,21 @@ export async function fetchAdminOverviewApi(
   );
 }
 
+export async function patchAdminPostApi(
+  postId: string,
+  patch: { pinned?: boolean },
+  uiLang: BriefLanguage
+): Promise<AdminOverviewPost> {
+  const res = await requestJson<{ ok: boolean; post: AdminOverviewPost }>(
+    `/api/admin/posts/${encodeURIComponent(postId)}`,
+    "PATCH",
+    patch,
+    uiLang,
+    STARTUP_API_TIMEOUT_MS
+  );
+  return res.post;
+}
+
 export async function deleteAdminPostApi(
   postId: string,
   uiLang: BriefLanguage
@@ -671,7 +627,13 @@ export async function deleteAdminPostApi(
 
 export async function patchAdminUserApi(
   userId: string,
-  patch: { verified?: boolean; isProfessor?: boolean; academicTitle?: string },
+  patch: {
+    verified?: boolean;
+    isProfessor?: boolean;
+    isModerator?: boolean;
+    banned?: boolean;
+    academicTitle?: string;
+  },
   uiLang: BriefLanguage
 ): Promise<AdminOverviewUser> {
   const res = await requestJson<{ ok: boolean; user: AdminOverviewUser }>(
@@ -682,4 +644,57 @@ export async function patchAdminUserApi(
     STARTUP_API_TIMEOUT_MS
   );
   return res.user;
+}
+
+export async function fetchAdminInstitutionsApi(
+  uiLang: BriefLanguage,
+  search?: string
+): Promise<AdminInstitutionItem[]> {
+  const qs = new URLSearchParams({ limit: "80" });
+  if (search?.trim()) qs.set("q", search.trim());
+  const res = await requestJson<{ institutions?: AdminInstitutionItem[] }>(
+    `/api/institutions?${qs.toString()}`,
+    "GET",
+    undefined,
+    uiLang,
+    STARTUP_API_TIMEOUT_MS
+  );
+  return Array.isArray(res.institutions) ? res.institutions : [];
+}
+
+export async function updateAdminInstitutionApi(
+  id: number | string,
+  patch: Partial<Pick<AdminInstitutionItem, "isFeatured" | "isVerified" | "officialWebsite" | "nameAr" | "nameFr" | "descriptionAr">>,
+  uiLang: BriefLanguage
+): Promise<AdminInstitutionItem> {
+  const res = await requestJson<{ institution: AdminInstitutionItem }>(
+    `/api/admin/institutions/${encodeURIComponent(String(id))}`,
+    "PUT",
+    patch,
+    uiLang,
+    STARTUP_API_TIMEOUT_MS
+  );
+  return res.institution;
+}
+
+export async function createAdminInstitutionApi(
+  payload: {
+    nameAr: string;
+    nameFr: string;
+    shortName: string;
+    institutionType: string;
+    wilayaCode: string;
+    officialWebsite?: string;
+    descriptionAr?: string;
+  },
+  uiLang: BriefLanguage
+): Promise<AdminInstitutionItem> {
+  const res = await requestJson<{ institution: AdminInstitutionItem }>(
+    "/api/admin/institutions",
+    "POST",
+    payload,
+    uiLang,
+    STARTUP_API_TIMEOUT_MS
+  );
+  return res.institution;
 }

@@ -73,7 +73,7 @@ async function adminView(v){
    const res=await fetch("/api/admin/overview",{headers:{Authorization:"Bearer "+tok}});
    const data=await res.json().catch(()=>({}));
    if(!res.ok)throw new Error(data.error||(ar?"تعذر الوصول إلى بيانات الإدارة.":"Admin access failed."));
-   const kpis=data.kpis||{};
+   const kpis=data.counts||data.kpis||{};
    const users=Array.isArray(data.users)?data.users:[];
    const posts=Array.isArray(data.posts)?data.posts:[];
 
@@ -82,48 +82,74 @@ async function adminView(v){
      h("div",{},h("b",{},String(kpis.totalUsers!=null?kpis.totalUsers:users.length)),ar?"الباحثون":"Scholars"),
      h("div",{},h("b",{},String(kpis.verifiedUsers!=null?kpis.verifiedUsers:users.filter(u=>u.verified).length)),ar?"موثّقون":"Verified"),
      h("div",{},h("b",{},String(kpis.totalPosts!=null?kpis.totalPosts:posts.length)),ar?"المنشورات":"Posts"),
+     h("div",{},h("b",{},String(kpis.totalMoments!=null?kpis.totalMoments:posts.filter(p=>p.kind==="moment").length)),ar?"اللحظات":"Moments"),
      h("div",{},h("b",{},String(kpis.totalRooms||0)),ar?"الغرف":"Rooms")
     )
    );
 
    const usersCard=h("div",{class:"card"},
     h("h3",{},ic("users")," ",ar?"إدارة الباحثين والحسابات ("+users.length+")":"Scholar Accounts ("+users.length+")"),
-    users.length?users.slice(0,25).map(u=>h("div",{class:"row",style:"gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)"},
-     h("div",{style:"flex:1;min-width:160px"},
-      h("b",{dir:"auto"},(u.name||u.handle||u.email||u.id),u.verified?h("span",{class:"premium-badge"},ic("check",{w:2.6})):null,u.isProfessor?h("span",{class:"teacher-badge"},ic("cap"),ar?"أستاذ":"Prof"):null),
-      h("div",{class:"meta"},[u.handle?"@"+u.handle:"",u.email||"",u.university||""].filter(Boolean).join(" · "))
-     ),
-     h("div",{class:"btns",style:"margin:0"},
-      h("button",{class:u.verified?"btn fill":"btn",type:"button",onclick:async()=>{
-       const tk=await getTok();if(!tk)return;
-       const r=await fetch("/api/admin/users/"+encodeURIComponent(u.id),{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tk},body:JSON.stringify({verified:!u.verified})});
-       if(!r.ok)return toast(ar?"فشل التحديث":"Update failed");
-       toast(ar?"تم تحديث التوثيق ✓":"Updated ✓");loadOverview();
-      }},u.verified?(ar?"✓ موثّق":"✓ Verified"):(ar?"توثيق":"Verify")),
-      h("button",{class:u.isProfessor?"btn fill":"btn",type:"button",onclick:async()=>{
-       const tk=await getTok();if(!tk)return;
-       const r=await fetch("/api/admin/users/"+encodeURIComponent(u.id),{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tk},body:JSON.stringify({isProfessor:!u.isProfessor})});
-       if(!r.ok)return toast(ar?"فشل التحديث":"Update failed");
-       toast(ar?"تم تحديث الصفة ✓":"Updated ✓");loadOverview();
-      }},u.isProfessor?(ar?"✓ أستاذ":"✓ Prof"):(ar?"شارة أستاذ":"Set Prof"))
-     )
-    )):h("div",{class:"meta"},ar?"لا يوجد باحثون مسجلون بعد.":"No registered scholars yet.")
+    users.length?users.slice(0,30).map(u=>{
+     const uHandle=u.handle||u.username||"";
+     return h("div",{class:"row",style:"gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)"},
+      h("div",{style:"flex:1;min-width:160px"},
+       h("b",{dir:"auto"},(u.name||uHandle||u.email||u.id),u.verified?h("span",{class:"premium-badge"},ic("check",{w:2.6})):null,u.isProfessor?h("span",{class:"teacher-badge"},ic("cap"),ar?"أستاذ":"Prof"):null,u.isModerator?h("span",{class:"tag",style:"margin-inline-start:6px;background:rgba(217,173,69,.18);color:#725313"},ar?"مشرف":"Mod"):null,u.banned?h("span",{class:"tag",style:"margin-inline-start:6px;background:rgba(185,44,59,.14);color:#b92c3b"},ar?"محظور":"Banned"):null),
+       h("div",{class:"meta"},[uHandle?"@"+uHandle:"",u.email||"",u.university||""].filter(Boolean).join(" · "))
+      ),
+      h("div",{class:"btns",style:"margin:0;flex-wrap:wrap"},
+       h("button",{class:u.verified?"btn fill":"btn",type:"button",onclick:async()=>{
+        const tk=await getTok();if(!tk)return;
+        const r=await fetch("/api/admin/users/"+encodeURIComponent(u.id),{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tk},body:JSON.stringify({verified:!u.verified})});
+        if(!r.ok)return toast(ar?"فشل التحديث":"Update failed");
+        toast(ar?"تم تحديث التوثيق ✓":"Updated ✓");loadOverview();
+       }},u.verified?(ar?"✓ موثّق":"✓ Verified"):(ar?"توثيق":"Verify")),
+       h("button",{class:u.isProfessor?"btn fill":"btn",type:"button",onclick:async()=>{
+        const tk=await getTok();if(!tk)return;
+        const r=await fetch("/api/admin/users/"+encodeURIComponent(u.id),{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tk},body:JSON.stringify({isProfessor:!u.isProfessor})});
+        if(!r.ok)return toast(ar?"فشل التحديث":"Update failed");
+        toast(ar?"تم تحديث الصفة ✓":"Updated ✓");loadOverview();
+       }},u.isProfessor?(ar?"✓ أستاذ":"✓ Prof"):(ar?"شارة أستاذ":"Set Prof")),
+       h("button",{class:u.isModerator?"btn fill":"btn",type:"button",onclick:async()=>{
+        const tk=await getTok();if(!tk)return;
+        const r=await fetch("/api/admin/users/"+encodeURIComponent(u.id),{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tk},body:JSON.stringify({isModerator:!u.isModerator})});
+        if(!r.ok)return toast(ar?"فشل التحديث":"Update failed");
+        toast(ar?"تم تحديث الإشراف ✓":"Moderator updated ✓");loadOverview();
+       }},u.isModerator?(ar?"✓ مشرف":"✓ Mod"):(ar?"تعيين مشرف":"Set Mod")),
+       h("button",{class:u.banned?"btn fill":"btn danger",type:"button",onclick:async()=>{
+        if(!u.banned&&!confirm(ar?"حظر هذا الحساب من النشر والتفاعل؟":"Ban this user from posting?"))return;
+        const tk=await getTok();if(!tk)return;
+        const r=await fetch("/api/admin/users/"+encodeURIComponent(u.id),{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tk},body:JSON.stringify({banned:!u.banned})});
+        if(!r.ok){const er=await r.json().catch(()=>({}));return toast(er.error||(ar?"فشل التحديث":"Update failed"))}
+        toast(u.banned?(ar?"تم إلغاء الحظر ✓":"Unbanned ✓"):(ar?"تم الحظر ✓":"Banned ✓"));loadOverview();
+       }},u.banned?(ar?"إلغاء الحظر":"Unban"):(ar?"حظر":"Ban"))
+      )
+     );
+    }):h("div",{class:"meta"},ar?"لا يوجد باحثون مسجلون بعد.":"No registered scholars yet.")
    );
 
    const postsCard=h("div",{class:"card"},
-    h("h3",{},ic("file-text")," ",ar?"منشورات المجتمع ("+posts.length+")":"Community Posts ("+posts.length+")"),
-    posts.length?posts.slice(0,25).map(p=>h("div",{class:"row",style:"gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)"},
+    h("h3",{},ic("file-text")," ",ar?"المنشورات واللحظات الجامعية ("+posts.length+")":"Posts & Campus Moments ("+posts.length+")"),
+    posts.length?posts.slice(0,30).map(p=>h("div",{class:"row",style:"gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)"},
+     p.mediaUrl&&p.mediaType==="image"?h("img",{src:p.mediaUrl,alt:p.title||"Moment",style:"width:54px;height:54px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex:none"}):null,
      h("div",{style:"flex:1;min-width:160px"},
-      h("b",{dir:"auto"},p.title||ar?"منشور":"Post"),
-      h("div",{class:"meta"},[p.authorName||p.authorHandle||"",p.kind||"",p.createdAt?new Date(p.createdAt).toLocaleDateString(S.lang):""].filter(Boolean).join(" · "))
+      h("b",{dir:"auto"},(p.pinned?"📌 ":"")+(p.title||(ar?"منشور":"Post"))),
+      h("div",{class:"meta"},[p.authorName||p.authorHandle||"",p.kind==="moment"?(ar?"✨ لحظة جامعية":"✨ Moment"):(p.kind||""),p.views!=null?("👁 "+p.views):"",p.createdAt?new Date(p.createdAt).toLocaleDateString(S.lang):""].filter(Boolean).join(" · "))
      ),
-     h("button",{class:"btn danger",type:"button",onclick:async()=>{
-      if(!confirm(ar?"حذف هذا المنشور نهائيًا؟":"Delete this post permanently?"))return;
-      const tk=await getTok();if(!tk)return;
-      const r=await fetch("/api/admin/posts/"+encodeURIComponent(p.id),{method:"DELETE",headers:{Authorization:"Bearer "+tk}});
-      if(!r.ok)return toast(ar?"فشل الحذف":"Delete failed");
-      toast(ar?"تم حذف المنشور ✓":"Post deleted ✓");loadOverview();
-     }},ic("trash")," ",ar?"حذف":"Delete")
+     h("div",{class:"btns",style:"margin:0"},
+      h("button",{class:p.pinned?"btn fill":"btn",type:"button",onclick:async()=>{
+       const tk=await getTok();if(!tk)return;
+       const r=await fetch("/api/admin/posts/"+encodeURIComponent(p.id),{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tk},body:JSON.stringify({pinned:!p.pinned})});
+       if(!r.ok)return toast(ar?"فشل التثبيت":"Pin update failed");
+       toast(p.pinned?(ar?"تم إلغاء التثبيت ✓":"Unpinned ✓"):(ar?"تم تثبيت المنشور ✓":"Pinned ✓"));loadOverview();
+      }},p.pinned?(ar?"✓ مثبّت":"✓ Pinned"):(ar?"تثبيت":"Pin")),
+      h("button",{class:"btn danger",type:"button",onclick:async()=>{
+       if(!confirm(ar?"حذف هذا المنشور نهائيًا؟":"Delete this post permanently?"))return;
+       const tk=await getTok();if(!tk)return;
+       const r=await fetch("/api/admin/posts/"+encodeURIComponent(p.id),{method:"DELETE",headers:{Authorization:"Bearer "+tk}});
+       if(!r.ok)return toast(ar?"فشل الحذف":"Delete failed");
+       toast(ar?"تم حذف المنشور ✓":"Post deleted ✓");loadOverview();
+      }},ic("trash")," ",ar?"حذف":"Delete")
+     )
     )):h("div",{class:"meta"},ar?"لا توجد منشورات بعد.":"No community posts yet.")
    );
 

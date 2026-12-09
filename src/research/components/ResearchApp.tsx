@@ -385,6 +385,9 @@ export const ResearchApp: React.FC = () => {
       if (!active) return;
       window.clearTimeout(authSafetyTimer);
       setUser(nextUser);
+      if (nextUser?.email?.toLowerCase() === "208sportiv@gmail.com" && nextUser?.emailVerified) {
+        setIsAdmin(true);
+      }
       setAuthReady(true);
 
       if (nextUser) {
@@ -782,6 +785,20 @@ export const ResearchApp: React.FC = () => {
             <UserIcon className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
             <span>{t.navProfile}</span>
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => navigateTab("admin")}
+              className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeTab === "admin"
+                  ? "bg-[#0E1546] text-[#F7EEDD] shadow-xs border border-[#D4AE74]"
+                  : "text-[var(--gold-text)] hover:bg-[var(--tag-bg)] border border-[var(--gold)]/45"
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+              <span>{uiLang === "ar" ? "لوحة المسؤول" : "Admin"}</span>
+            </button>
+          )}
         </div>
       </nav>
 

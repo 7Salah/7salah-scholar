@@ -146,10 +146,69 @@ function comBody(v){
 
  v.append(h("div",{class:"csearch-row"},searchInp,filterBtn,trBtnTop));
 
+ const quickTypes=[
+  ["",sTr("الكل","All","Tout")],
+  ["moment",sTr("✨ اللحظات الجامعية","✨ Campus Moments","✨ Moments campus")],
+  ["research",sTr("أبحاث","Research","Recherches")],
+  ["question",sTr("أسئلة","Questions","Questions")],
+  ["deck",sTr("بطاقات","Decks","Fiches")]
+ ];
+ v.append(h("div",{class:"tscroll cfilter-chips",style:"margin:8px 0 6px;padding:0 2px"},
+  quickTypes.map(([k,lbl])=>h("button",{
+   class:"tchip"+(SC.kind===k?" on":""),
+   type:"button",
+   onclick:()=>{SC.kind=k;render();}
+  },lbl))
+ ));
+
+ v.append(h("div",{class:"com-moment-cta"},
+  h("div",{class:"com-moment-copy"},
+   h("b",{},ic("sparkles",{s:16,cls:"gold"})," ",sTr("اللحظات الجامعية","Campus Moments","Moments campus")),
+   h("div",{class:"meta"},sTr("شارك لقطات الدراسة، المختبرات، والأنشطة الجامعية بصورة أو فيديو قصير.","Share study snapshots, labs, and campus initiatives via photo or short video.","Partagez vos moments universitaires en photo ou vidéo courte."))
+  ),
+  h("button",{class:"pri",type:"button",onclick:()=>postModal("moment")},ic("camera",{s:16})," ",sTr("نشر لحظة جامعية","Share Moment","Partager"))
+ ));
+
+ // Influencers Spotlight Strip ("الطلبة المؤثرون والمبادرون")
+ const infHost=h("div",{});
+ v.append(infHost);
+ if(window.Net){
+  Net.apiGet("/api/community/influencers?limit=8").then(res=>{
+   if(S.tab!=="com"||SC.view!=="feed")return;
+   const infs=Array.isArray(res&&res.influencers)?res.influencers:[];
+   if(!infs.length)return;
+   infHost.replaceChildren(
+    h("section",{class:"influencer-rail","aria-label":sTr("الطلبة المؤثرون والمبادرون","Influential & Initiative Students","Étudiants influents")},
+     h("div",{class:"influencer-head"},
+      h("b",{},ic("award",{s:16,cls:"gold"})," ",sTr("الطلبة المؤثرون والمبادرون","Influential & Initiative Students","Étudiants influents")),
+      h("button",{class:"dash-link",type:"button",onclick:()=>{SC.view="net";SC.netMode="rank";render();}},sTr("الترتيب الكامل","Full Leaderboard","Classement"))
+     ),
+     h("div",{class:"influencer-track"},
+      infs.map(inf=>h("button",{
+       class:"influencer-card",
+       type:"button",
+       onclick:()=>openProf(inf.id)
+      },
+       h("div",{class:"inf-av"},
+        inf.avatarUrl?h("img",{src:inf.avatarUrl,alt:inf.name}):String(inf.name||inf.handle||"7").slice(0,1).toUpperCase()
+       ),
+       h("div",{class:"inf-meta"},
+        h("b",{dir:"auto"},inf.name,inf.verified?h("span",{class:"premium-badge"},ic("check",{w:2.4})):null),
+        h("small",{dir:"auto"},[inf.university,inf.momentsCount?sTr(inf.momentsCount+" لحظة",inf.momentsCount+" moments",inf.momentsCount+" moments"):""].filter(Boolean).join(" · ")||("@"+(inf.handle||"scholar"))),
+        h("span",{class:"inf-score"},sTr("تأثير "+inf.impactScore,"Impact "+inf.impactScore,"Impact "+inf.impactScore))
+       )
+      ))
+     )
+    )
+   );
+  }).catch(()=>{});
+ }
+
  if(SC.showFilters){
   const pick=k=>()=>{SC.kind=k;render()};
   const TK=[
    ["","layers",sTr("الكل","All","Tout")],
+   ["moment","sparkles",sTr("اللحظات الجامعية","Campus Moments","Moments campus")],
    ["post","message",sTr("نقاشات","Discussions","Discussions")],
    ["question","help",sTr("أسئلة علمية","Questions","Questions")],
    ["research","file-text",sTr("أبحاث","Research","Recherches")],
@@ -221,6 +280,10 @@ async function loadPosts(box,f){
      body:sp.body,
      doi:sp.doi,
      video_url:sp.videoUrl,
+     media_url:sp.mediaUrl,
+     media_type:sp.mediaType,
+     _views:Number(sp.views)||0,
+     _pinned:Boolean(sp.pinned),
      deckPayload:sp.deckPayload,
      transcriptPayload:sp.transcriptPayload,
      created_at:new Date(sp.createdAt).toISOString(),
@@ -240,7 +303,7 @@ async function loadPosts(box,f){
  }
 
  // 2) Load Supabase posts if configured, reachable, and uid filter (if any) is a valid UUID
- const canQuerySupa=SC.sb&&f.kind!=="transcript"&&(!f.uid||isUuid(f.uid));
+ const canQuerySupa=SC.sb&&f.kind!=="transcript"&&f.kind!=="moment"&&(!f.uid||isUuid(f.uid));
  if(canQuerySupa){
   try{
    const mk=tp=>{
@@ -274,14 +337,14 @@ async function loadPosts(box,f){
   }catch(e){}
  }
 
- items.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+ items.sort((a,b)=>(b._pinned?1:0)-(a._pinned?1:0)||new Date(b.created_at)-new Date(a.created_at));
  const visible=items.filter(p=>!SC.blocked.has(p.user_id));
  box.replaceChildren();
  if(!visible.length){
   box.append(h("div",{class:"card cempty"},
    ic("users",{s:32}),
    h("b",{},sTr("لا منشورات مطابقة بعد","No matching posts yet","Aucune publication")),
-   h("div",{class:"meta"},sTr("شارك أول سؤال علمي، حزمة بطاقات، أو تفريغ محاضرة مع زملائك.","Share the first scholarly inquiry, flashcard deck, or lecture transcript.","Partagez la première publication."))
+   h("div",{class:"meta"},sTr("شارك أول سؤال علمي، لحظة جامعية، أو حزمة بطاقات مع زملائك.","Share the first scholarly inquiry, Campus Moment, or flashcard deck.","Partagez la première publication."))
   ));
   return;
  }
@@ -363,6 +426,7 @@ function postCard(p,liked){
 
  const own=(isSrv&&p.user_id===myId)||(SC.user&&SC.user.id===p.user_id);
  const K={
+  moment:["sparkles",sTr("✨ لحظة جامعية","✨ Campus Moment","✨ Moment campus")],
   post:["message",sTr("نقاش","Discussion","Discussion")],
   question:["help",sTr("سؤال","Question","Question")],
   deck:["cards",sTr("حزمة","Deck","Paquet")],
@@ -375,12 +439,30 @@ function postCard(p,liked){
  const tb=trBtn(()=>p.title+(p.body?"\n\n"+p.body:""),tr,"pbtn");tb.setAttribute("aria-label",sTr("ترجمة","Translate","Traduire"));
 
  const extra=p.deckPayload?serverDeckWidget(p):p.transcriptPayload?transcriptWidget(p):null;
+ const mediaBox=p.media_url?h("div",{class:"moment-media"},
+  p.media_type==="video"
+   ?h("video",{src:p.media_url,controls:"",playsinline:"",preload:"metadata"})
+   :h("img",{src:p.media_url,alt:p.title||sTr("لحظة جامعية","Campus Moment","Moment campus"),loading:"lazy"})
+ ):null;
 
- return h("article",{class:"card post","data-pid":p.id},
+ const viewsSpan=isSrv?h("span",{class:"pviews",title:sTr("المشاهدات","Views","Vues")},ic("eye",{s:14}),h("span",{},String(p._views||0))):null;
+
+ const shareBtn=h("button",{class:"pbtn","aria-label":sTr("مشاركة","Share","Partager"),onclick:async()=>{
+  const url=typeof window.unifiedProfileHref==="function"
+   ?(location.origin+window.unifiedProfileHref(a.username||a.id||p.user_id))
+   :location.href;
+  try{
+   if(navigator.share){await navigator.share({title:p.title||"7Salah Scholar",url});return;}
+  }catch(e){if(e&&e.name==="AbortError")return;}
+  try{if(navigator.clipboard)await navigator.clipboard.writeText(url);}catch(_){}
+  toast(sTr("تم نسخ الرابط ✓","Link copied ✓","Lien copié ✓"));
+ }},ic("share"));
+
+ const cardEl=h("article",{class:"card post"+(p._pinned?" is-pinned":""),"data-pid":p.id},
   h("div",{class:"phead"},
    h("div",{class:"phd",onclick:()=>openProf(a.id||p.user_id)},av(a,44),
     h("div",{class:"pwho"},
-     h("b",{dir:"auto"},(a.name||a.username||"?"),a.verified?h("span",{class:"premium-badge","aria-label":sTr("حساب موثّق","Verified","Vérifié")},ic("check",{w:2.6})):null,a.is_teacher?h("span",{class:"teacher-badge"},ic("cap"),sTr("أستاذ","Professor","Professeur")):null),
+     h("b",{dir:"auto"},(a.name||a.username||"?"),a.verified?h("span",{class:"premium-badge","aria-label":sTr("حساب موثّق","Verified","Vérifié")},ic("check",{w:2.6})):null,a.is_teacher?h("span",{class:"teacher-badge"},ic("cap"),sTr("أستاذ","Professor","Professeur")):null,p._pinned?h("span",{class:"pinned-badge"},sTr("📌 مثبّت","📌 Pinned","📌 Épinglé")):null),
      h("div",{class:"meta"},h("span",{class:"ltr-handle"},"@"+(a.username||"")),p.topic?" · "+Net.discLabel(p.topic):""," · "+new Date(p.created_at).toLocaleDateString(S.lang))
     )
    ),
@@ -388,6 +470,7 @@ function postCard(p,liked){
   ),
   h("h3",{dir:"auto"},p.title),
   p.body?h("div",{class:"pbody",dir:"auto"},p.body):null,
+  mediaBox,
   extra,
   tr,
   p.doi?h("div",{class:"btns"},h("a",{class:"btn",href:"https://doi.org/"+encodeURI(p.doi),target:"_blank",rel:"noopener noreferrer"},ic("link"),"DOI: "+p.doi)):null,
@@ -396,7 +479,9 @@ function postCard(p,liked){
    h("div",{class:"pacts"},
     lb,
     h("button",{class:"pbtn","data-k":"com","aria-label":sTr("التعليقات","Comments","Commentaires"),onclick:()=>cb.childNodes.length?cb.replaceChildren():loadComments(p,cb)},ic("message"),h("span",{},String(cnt("comments")))),
-    tb
+    viewsSpan,
+    tb,
+    shareBtn
    ),
    own?h("button",{class:"pbtn danger","aria-label":sTr("حذف","Delete","Supprimer"),onclick:async()=>{
     if(!confirm(sTr("حذف المنشور؟","Delete this post?","Supprimer ?")))return;
@@ -413,6 +498,35 @@ function postCard(p,liked){
   ),
   cb
  );
+
+ // Deduplicated real view recording when post is visible on screen
+ if(isSrv&&typeof IntersectionObserver!=="undefined"){
+  window.__7sViewedPosts=window.__7sViewedPosts||new Set();
+  if(!window.__7sViewedPosts.has(p.id)){
+   const obs=new IntersectionObserver(entries=>{
+    entries.forEach(en=>{
+     if(!en.isIntersecting)return;
+     obs.disconnect();
+     if(window.__7sViewedPosts.has(p.id))return;
+     window.__7sViewedPosts.add(p.id);
+     fetch("/api/community/posts/"+encodeURIComponent(p.id)+"/view",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({viewerId:myId})
+     }).then(r=>r.ok?r.json():null).then(d=>{
+      if(d&&typeof d.views==="number"&&viewsSpan){
+       p._views=d.views;
+       const sp=viewsSpan.querySelector("span");
+       if(sp)sp.textContent=String(d.views);
+      }
+     }).catch(()=>{});
+    });
+   },{threshold:0.45});
+   obs.observe(cardEl);
+  }
+ }
+
+ return cardEl;
 }
 
 async function loadComments(p,box){
@@ -429,7 +543,7 @@ async function loadComments(p,box){
     const cntSpan=box.closest("article")&&box.closest("article").querySelector('[data-k="com"] span');
     if(cntSpan)cntSpan.textContent=String(p._comments.length);
     loadComments(p,box);
-   }catch(_){toast(sTr("تعذر إرسال التعليق مؤقتًا.","Could not post comment right now.","Erreur d'envoi"))}
+   }catch(err){toast((err&&err.message)||sTr("تعذر إرسال التعليق مؤقتًا.","Could not post comment right now.","Erreur d'envoi"))}
   };
   inp.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)go()};
   box.append(h("div",{class:"ccomp"},inp,h("button",{class:"sendb",type:"button","aria-label":sTr("إرسال","Send","Envoyer"),onclick:go},ic("send"))));
@@ -570,91 +684,18 @@ const square=(f,n)=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{cons
  c.getContext("2d").drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,n,n);c.toBlob(ok,"image/jpeg",.85)};i.onerror=no;i.src=URL.createObjectURL(f)});
 const wide=(f,w,hh)=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=w;c.height=hh;const r=Math.max(w/i.width,hh/i.height),dw=i.width*r,dh=i.height*r;c.getContext("2d").drawImage(i,(w-dw)/2,(hh-dh)/2,dw,dh);c.toBlob(ok,"image/jpeg",.82)};i.onerror=no;i.src=URL.createObjectURL(f)});
 
-function editModal(p){
- const I=(v,ph)=>h("input",{class:"cin",value:typeof v==="string"?v:"",placeholder:ph}),
-  nm=I(p.name,sTr("الاسم","Display Name","Nom")),
-  fl=h("input",{class:"cin",type:"text",maxlength:"80",autocomplete:"off",value:p.field?String(Net.discLabel(p.field)):"",placeholder:sTr("تخصصك الجامعي (اكتبه بحرية)","Your field of study (type freely)","Votre spécialité (saisie libre)")}),
-  facDatalist=h("datalist",{id:"soc-fac-list"}),
-  facIn=h("input",{class:"cin",maxlength:"140",list:"soc-fac-list",value:(p.faculty||(S.prof&&S.prof.faculty)||""),placeholder:sTr("الكلية / المعهد (اختياري)","Faculty / Institute (optional)","Faculté / Institut (optionnel)")}),
-  initUniv=(p.university||(S.prof&&S.prof.university)||""),
-  univPicker=typeof window.createInstitutionPicker==="function"
-   ?window.createInstitutionPicker({
-     initialValue:initUniv,
-     placeholder:sTr("ابحث واختر مؤسستك الجامعية الرسمية…","Search official Algerian university…","Rechercher votre université algérienne…"),
-     onSelect:inst=>{
-      if(inst&&Array.isArray(inst.faculties)){
-       facDatalist.replaceChildren(...inst.faculties.map(f=>h("option",{value:S.lang==="ar"?(f.nameAr||f.nameFr):(f.nameFr||f.nameAr)})));
-      }
-     }
-    })
-   :null,
-  un=univPicker?univPicker.el:I(initUniv,sTr("الجامعة / المؤسسة","University / Institution","Université")),
-  bio=h("textarea",{class:"cta",maxlength:"300",placeholder:sTr("نبذة عن أبحاثك واهتماماتك","Academic bio & research interests","Biographie académique")},p.bio||""),
-  file=SC.user?h("input",{type:"file",accept:"image/*"}):null,
-  cvf=SC.user?h("input",{type:"file",accept:"image/*"}):null;
-
- const m=modal(
-  h("h3",{},ic("pencil")," ",sTr("ملفي الأكاديمي","My Academic Profile","Mon profil académique")),
-  file?[h("div",{class:"meta"},sTr("الصورة الشخصية","Avatar","Photo")),file]:null,
-  cvf?[h("div",{class:"meta"},sTr("صورة الغلاف","Cover photo","Photo de couverture")),cvf]:null,
-  nm,fl,un,facIn,facDatalist,bio,
-  h("button",{class:"pri",type:"button",onclick:async()=>{
-   const name=nm.value.trim()||p.name||"Scholar";
-   const field=fl.value.trim().slice(0,80);
-   const selInst=univPicker&&univPicker.getSelected();
-   const univ=selInst?(S.lang==="ar"?selInst.nameAr:selInst.nameFr):(univPicker?univPicker.getValue():un.value.trim());
-   const faculty=facIn.value.trim();
-   const samePrevUniv=!selInst&&univ&&S.prof&&S.prof.university===univ;
-   const institutionId=selInst?selInst.id:(samePrevUniv?S.prof.institutionId:null);
-   const institutionSlug=selInst?selInst.slug:(samePrevUniv?S.prof.institutionSlug:"");
-   const b=bio.value.trim();
-   S.prof.name=name;S.prof.field=field;S.prof.university=univ;S.prof.faculty=faculty;
-   if(institutionId)S.prof.institutionId=institutionId;else delete S.prof.institutionId;
-   if(institutionSlug)S.prof.institutionSlug=institutionSlug;else delete S.prof.institutionSlug;
-   S.prof.bio=b;persist();
-   const fbUser=window.ScholarAuth&&window.ScholarAuth.getUser();
-   if(fbUser&&window.AcademicCoreInstance){
-    try{
-     await window.AcademicCoreInstance.saveAcademicProfile(fbUser.uid,{name,field,university:univ,institutionId,faculty,bio:b});
-    }catch(err){
-     console.warn("Server profile sync skipped:",err&&err.message||err);
-    }
-   }
-   if(selInst){
-    const peerId=(window.Net&&Net.ensurePeerId())||(fbUser&&fbUser.uid)||"";
-    if(typeof window.joinInstitutionSilently==="function"){
-     window.joinInstitutionSilently(selInst,{memberKey:peerId,memberName:name,memberHandle:(S.prof&&S.prof.handle)||"scholar",faculty,setAsPrimary:true});
-    }
-   }
-   if(SC.user&&SC.sb){
-    const targetUuid=isUuid(p&&p.id)?p.id:(isUuid(SC.user.id)?SC.user.id:"");
-    if(targetUuid){
-     let url=p.avatar_url;const f=file&&file.files[0];
-     if(f){const bl=await square(f,256),path=SC.user.id+"/avatar-"+Date.now()+".jpg",up=await SC.sb.storage.from("avatars").upload(path,bl,{contentType:"image/jpeg"});
-      if(up.error)return toast(up.error.message);url=SC.sb.storage.from("avatars").getPublicUrl(path).data.publicUrl}
-     const upd={name,field,university:univ,bio:b,avatar_url:url};
-     if(selInst&&selInst.supabaseId)upd.institution_id=selInst.supabaseId;
-     const cf=cvf&&cvf.files[0];
-     if(cf){const bl2=await wide(cf,1000,400),path2=SC.user.id+"/cover-"+Date.now()+".jpg",up2=await SC.sb.storage.from("avatars").upload(path2,bl2,{contentType:"image/jpeg"});
-      if(up2.error)return toast(up2.error.message);upd.cover_url=SC.sb.storage.from("avatars").getPublicUrl(path2).data.publicUrl}
-     const r=await SC.sb.from("profiles").update(upd).eq("id",targetUuid);
-     if(r.error)return toast(r.error.message);
-     if(selInst&&selInst.supabaseId){
-      try{await SC.sb.rpc("join_institution",{iid:selInst.supabaseId})}catch(_){}
-     }
-     await setUser((await SC.sb.auth.getSession()).data.session);
-    }
-   }
-   await Net.syncDirectory();
-   m.remove();toast(sTr("تم حفظ الملف الأكاديمي ✓","Academic profile saved ✓","Profil enregistré ✓"));render();
-  }},sTr("حفظ","Save","Enregistrer")),
-  SC.user&&typeof deleteAccount==="function"?h("button",{class:"btn danger",style:"margin-top:8px",onclick:deleteAccount},"🗑 حذف حسابي نهائيًا"):null,
-  cancelB({remove:()=>m.remove()})
- );
+function editModal(){
+ if(typeof window.unifiedProfileHref==="function"){
+  location.assign(window.unifiedProfileHref(null));
+  return;
+ }
+ openProf(null);
 }
 
-function postModal(){
+function postModal(defaultKind){
+ const initKind=typeof defaultKind==="string"?defaultKind:"post";
  const kinds=[
+  ["moment",sTr("✨ لحظة جامعية (صورة / فيديو قصير)","✨ Campus Moment (Photo / Short Video)","✨ Moment campus (Photo / Vidéo)")],
   ["post",sTr("💬 نقاش أكاديمي","💬 Academic Discussion","💬 Discussion")],
   ["question",sTr("❓ استفسار علمي","❓ Research Question","❓ Question")],
   ["deck",sTr("🃏 مشاركة حزمة بطاقات","🃏 Share Flashcard Deck","🃏 Partager des fiches")],
@@ -663,11 +704,52 @@ function postModal(){
   ["experience",sTr("🧪 تجربة / ملاحظات مخبرية","🧪 Lab / Field Notes","🧪 Expérience")],
   ["video",sTr("🎬 فيديو تعليمي","🎬 Educational Video","🎬 Vidéo")]
  ];
- const kind=h("select",{class:"cin"},kinds.map(([k,n])=>h("option",{value:k},n)));
+ const kind=h("select",{class:"cin"},kinds.map(([k,n])=>h("option",{value:k,selected:k===initKind?"selected":null},n)));
  const fd=h("select",{class:"cin"},Net.DISCIPLINES.map(d=>h("option",{value:d.id||(S.prof&&S.prof.field)||"Sociology",selected:((SC.field||(S.prof&&S.prof.field))===d.id)?"selected":null},d.id?(d[S.lang]||d.en):sTr("عام","General","Général"))));
  const ti=h("input",{class:"cin",placeholder:sTr("العنوان","Title","Titre"),maxlength:"150"});
- const bd=h("textarea",{class:"cta",placeholder:sTr("اكتب أفكارك أو ملخصك أو سؤالك للباحثين…","Write your inquiry, summary, or lecture notes…","Rédigez votre message…"),maxlength:"3000"});
+ const bd=h("textarea",{class:"cta",placeholder:sTr("اكتب أفكارك أو وصف اللحظة أو ملخصك للباحثين…","Write your inquiry, Campus Moment caption, or lecture notes…","Rédigez votre message…"),maxlength:"3000"});
  const vd=h("input",{class:"cin",dir:"ltr",placeholder:sTr("رابط فيديو يوتيوب أو DOI (اختياري)","YouTube link (optional)","Lien vidéo (optionnel)")});
+
+ // Campus Moment media uploader (photo / short video)
+ let chosenFile=null;
+ let previewObjectUrl="";
+ const fileIn=h("input",{type:"file",accept:"image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime",style:"display:none"});
+ const previewBox=h("div",{style:"display:none;margin-top:8px"});
+ const clearMedia=()=>{
+  chosenFile=null;
+  if(previewObjectUrl){try{URL.revokeObjectURL(previewObjectUrl);}catch(_){}previewObjectUrl="";}
+  fileIn.value="";
+  previewBox.replaceChildren();
+  previewBox.style.display="none";
+ };
+ fileIn.onchange=()=>{
+  const f=fileIn.files&&fileIn.files[0];
+  if(!f)return;
+  const isVid=f.type.startsWith("video/");
+  const maxBytes=isVid?22*1024*1024:8*1024*1024;
+  if(f.size>maxBytes){
+   toast(sTr(isVid?"الحد الأقصى للفيديو 22 ميجابايت.":"الحد الأقصى للصورة 8 ميجابايت.",isVid?"Video max size is 22MB.":"Image max size is 8MB."));
+   fileIn.value="";
+   return;
+  }
+  chosenFile=f;
+  if(previewObjectUrl)try{URL.revokeObjectURL(previewObjectUrl);}catch(_){}
+  previewObjectUrl=URL.createObjectURL(f);
+  previewBox.replaceChildren(
+   h("div",{class:"moment-media",style:"margin:0"},
+    isVid
+     ?h("video",{src:previewObjectUrl,controls:"",playsinline:""})
+     :h("img",{src:previewObjectUrl,alt:"Preview"})
+   ),
+   h("button",{class:"btn",type:"button",style:"margin-top:6px",onclick:clearMedia},ic("x",{s:14})," ",sTr("إزالة الوسائط","Remove media","Retirer"))
+  );
+  previewBox.style.display="";
+ };
+ const mediaRow=h("div",{style:"margin:6px 0"},
+  fileIn,
+  h("button",{class:"btn",type:"button",onclick:()=>fileIn.click()},ic("camera",{s:16})," ",sTr("إرفاق صورة أو فيديو قصير (للحظة الجامعية)","Attach photo or short video","Joindre photo / vidéo")),
+  previewBox
+ );
 
  const dks=(S.decks||[]).filter(d=>d&&Array.isArray(d.cards)&&d.cards.length);
  const dkSel=h("select",{class:"cin"},dks.map((d,i)=>h("option",{value:i},(d.emoji||"📘")+" "+String(d.title||"").slice(0,50)+" · "+d.cards.length)));
@@ -683,19 +765,39 @@ function postModal(){
   dw.style.display=kind.value==="deck"?"":"none";
   trBox.style.display=kind.value==="transcript"?"":"none";
   vd.style.display=(kind.value==="video"||kind.value==="research"||kind.value==="experience")?"":"none";
+  mediaRow.style.display=(kind.value==="moment"||kind.value==="post"||kind.value==="experience")?"":"none";
  };
  kind.onchange=show;show();
 
- const m=modal(
-  h("h3",{},ic("plus")," ",sTr("نشر في المجتمع العلمي","Post to Academic Community","Publier dans la communauté")),
-  kind,fd,ti,bd,dw,trBox,vd,
-  h("button",{class:"pri",type:"button",onclick:async()=>{
-   const k=kind.value,DK=k==="deck"?dks[+dkSel.value]:null;
-   if(k==="deck"&&!DK)return toast(sTr("اختر حزمة أولًا","Select a deck first","Choisissez un paquet"));
-   const trRaw=k==="transcript"?trBox.querySelector("textarea").value.trim():"";
-   const title=(ti.value.trim()||(DK?DK.title:bd.value.trim().slice(0,90))||(trRaw?trRaw.slice(0,80):"")).slice(0,150);
-   if(!title)return toast(sTr("اكتب عنوانًا أو محتوى","Enter a title or content","Entrez un titre"));
-   const me=Net.myIdentity();
+ const pubBtn=h("button",{class:"pri",type:"button",onclick:async()=>{
+  const k=kind.value,DK=k==="deck"?dks[+dkSel.value]:null;
+  if(k==="deck"&&!DK)return toast(sTr("اختر حزمة أولًا","Select a deck first","Choisissez un paquet"));
+  const trRaw=k==="transcript"?trBox.querySelector("textarea").value.trim():"";
+  const title=(ti.value.trim()||(DK?DK.title:bd.value.trim().slice(0,90))||(trRaw?trRaw.slice(0,80):"")||(chosenFile?sTr("لحظة جامعية","Campus Moment","Moment campus"):"")).slice(0,150);
+  if(!title)return toast(sTr("اكتب عنوانًا أو محتوى أو أرفق صورة/فيديو","Enter content or attach media","Entrez un titre"));
+  const me=Net.myIdentity();
+  pubBtn.disabled=true;
+  pubBtn.textContent=chosenFile?sTr("جارٍ رفع الوسائط والنشر…","Uploading media…","Envoi…"):sTr("جارٍ النشر…","Publishing…","Publication…");
+
+  try{
+   let mediaUrl,mediaType;
+   if(chosenFile){
+    const dataUrl=await new Promise((res,rej)=>{
+     const rd=new FileReader();
+     rd.onload=()=>typeof rd.result==="string"?res(rd.result):rej(new Error("Read failed"));
+     rd.onerror=()=>rej(new Error("Read failed"));
+     rd.readAsDataURL(chosenFile);
+    });
+    const upRes=await fetch("/api/community/media",{
+     method:"POST",
+     headers:{"Content-Type":"application/json"},
+     body:JSON.stringify({userId:me.id,fileName:chosenFile.name,mimeType:chosenFile.type,dataUrl})
+    });
+    const upData=await upRes.json().catch(()=>({}));
+    if(!upRes.ok||!upData.mediaUrl)throw new Error(upData.error||sTr("فشل رفع الوسائط","Media upload failed"));
+    mediaUrl=upData.mediaUrl;
+    mediaType=upData.mediaType;
+   }
 
    let transcriptPayload=null;
    if(k==="transcript"){
@@ -708,18 +810,29 @@ function postModal(){
    await Net.apiPost("/api/community/posts",{
     userId:me.id,authorName:me.name,authorHandle:me.username,authorField:me.field,authorUniversity:me.university,authorAvatar:me.avatar,
     kind:k,field:fd.value,title,body:bd.value.trim(),videoUrl:vd.value.trim()||undefined,
+    mediaUrl,mediaType,
     deckPayload:DK?{title:DK.title,emoji:DK.emoji||"📘",cards:DK.cards.slice(0,40)}:null,
     transcriptPayload
    });
 
-   if(SC.user&&SC.sb&&k!=="transcript"){
+   if(SC.user&&SC.sb&&k!=="transcript"&&k!=="moment"){
     try{
      await SC.sb.from("posts").insert({user_id:SC.user.id,kind:k==="post"||k==="question"||k==="deck"||k==="research"||k==="experience"||k==="video"?k:"post",title,body:bd.value.trim()||null,topic:fd.value||null,video_url:okU(vd.value.trim())?vd.value.trim():null});
     }catch(e){}
    }
+   clearMedia();
    m.remove();SC.view="feed";toast(sTr("تم النشر في المجتمع ✓","Published to Community ✓","Publié ✓"));render();
-  }},sTr("نشر","Publish","Publier")),
-  cancelB({remove:()=>m.remove()})
+  }catch(err){
+   toast((err&&err.message)||sTr("تعذر النشر مؤقتًا.","Could not publish right now."));
+   pubBtn.disabled=false;
+   pubBtn.textContent=sTr("نشر","Publish","Publier");
+  }
+ }},sTr("نشر","Publish","Publier"));
+
+ const m=modal(
+  h("h3",{},ic("plus")," ",sTr("نشر في المجتمع العلمي","Post to Academic Community","Publier dans la communauté")),
+  kind,fd,ti,bd,mediaRow,dw,trBox,vd,pubBtn,
+  cancelB({remove:()=>{clearMedia();m.remove()}})
  );
 }
 
