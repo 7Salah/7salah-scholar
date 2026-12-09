@@ -15,6 +15,7 @@ interface SearchFormProps {
   onIncludeCommunityChange: (val: boolean) => void;
   loading: boolean;
   quota: QuotaStatus | null;
+  userName?: string | null;
   onOpenAuth: () => void;
   onSubmit: () => void;
 }
@@ -34,11 +35,13 @@ export const SearchForm: React.FC<SearchFormProps> = ({
   onIncludeCommunityChange,
   loading,
   quota,
+  userName,
   onOpenAuth,
   onSubmit
 }) => {
   const t = getStrings(uiLang);
   const samples = SAMPLE_TOPICS[uiLang];
+  const firstName = userName ? userName.trim().split(/\s+/)[0] : "";
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -52,6 +55,16 @@ export const SearchForm: React.FC<SearchFormProps> = ({
   return (
     <section className="research-card p-4 sm:p-6">
       <div className="mb-4">
+        {firstName && (
+          <div className="mb-2 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--tag-bg)] border border-[var(--tag-border)] text-xs font-bold text-[var(--gold-text)]">
+            <Sparkles className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+            <span>
+              {uiLang === "ar"
+                ? `أهلاً بك يا ${firstName} — جلستك الأكاديمية نشطة`
+                : `Welcome back, ${firstName} — your research workspace is ready`}
+            </span>
+          </div>
+        )}
         <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
           {t.heroTitle}
         </h1>

@@ -35,25 +35,121 @@ async function adminAcademicResources(box){
   });
  }catch(e){list.append(h("div",{class:"meta"},"المكتبة السحابية المشتركة غير متاحة مؤقتًا."))}
 }
-async function adminView(v){const box=h("div",{});v.append(
- h("div",{class:"card"},
-  h("h3",{},ic("building"),"دليل الجامعات الجزائرية (117 مؤسسة)"),
-  h("div",{class:"meta"},"إدارة البيانات الرسمية، الشعارات، صور الحرم الجامعي، واستيراد تحديثات وزارة التعليم العالي."),
-  h("div",{class:"btns"},h("button",{class:"btn fill",type:"button",onclick:()=>{if(typeof window.openUniversitiesAdminModal==="function")window.openUniversitiesAdminModal()}},"فتح لوحة إدارة الجامعات"))
- ),
- h("div",{class:"card"},h("h3",{},ic("shield"),"البلاغات المفتوحة")),box);
- adminAcademicResources(box);
- try{
-  const r=await SC.sb.rpc("admin_reports");if(r.error)return box.append(h("div",{class:"card meta"},"تعذر تحميل البلاغات مؤقتًا."));
-  const act=async(a,id)=>{try{const x=await SC.sb.rpc("admin_act",{act:a,tid:id});if(x.error)return toast(x.error.message);toast("تم تنفيذ الإجراء ✓");render()}catch(e){toast("تعذر تنفيذ الإجراء مؤقتًا.")}};
-  if(!r.data||!r.data.length)box.append(h("div",{class:"meta",style:"text-align:center;padding:20px"},ic("check-circle",{s:15}),"لا توجد بلاغات مفتوحة حاليًا"));
-  (r.data||[]).forEach(b=>box.append(h("div",{class:"card"},
-   h("div",{class:"meta"},new Date(b.rcreated).toLocaleString(S.lang)+" · السبب: "+(b.rreason||"-")+" · المُبلِّغ: @"+(b.reporter||"?")),
-   h("div",{dir:"auto"},"المُبلَّغ عنه: @"+(b.tname||"؟")),b.ptitle?h("div",{dir:"auto",class:"meta"},ic("file-text",{s:14}),b.ptitle):null,b.mbody?h("div",{dir:"auto",class:"meta"},ic("message",{s:14}),b.mbody):null,
-   h("div",{class:"btns"},
-    b.pid?h("button",{class:"btn",onclick:()=>confirm("حذف المنشور؟")&&act("delete_post",b.pid)},"حذف المنشور"):null,
-    b.mid?h("button",{class:"btn",onclick:()=>confirm("حذف الرسالة؟")&&act("delete_message",b.mid)},"حذف الرسالة"):null,
-    b.tuser?h("button",{class:"btn",onclick:()=>openProf(b.tuser)},"عرض الصفحة"):null,
-    b.tuser?h("button",{class:"btn danger",onclick:()=>confirm("حذف الحساب نهائيًا مع كل محتواه؟")&&act("remove_user",b.tuser)},"حذف الحساب"):null,
-    h("button",{class:"btn",onclick:()=>act("resolve",b.rid)},ic("check",{s:14}),"تم الحل")))));
- }catch(e){box.append(h("div",{class:"card meta"},"تعذر تحميل البلاغات مؤقتًا."))}}
+async function adminView(v){
+ const ar=typeof S!=="undefined"&&S.lang==="ar";
+ if(!window.__7SALAH_IS_ADMIN__){
+  v.append(h("div",{class:"card"},
+   h("h3",{},ic("shield")," ",ar?"لوحة المسؤول الموثّقة":"Verified Admin Dashboard"),
+   h("div",{class:"meta"},ar?"هذه اللوحة مخصّصة لحساب المسؤول الموثّق فقط (208sportiv@gmail.com). يرجى تسجيل الدخول بحساب Google المصرّح به.":"This panel is restricted to the verified administrator account.")
+  ));
+  return;
+ }
+ const analyticsUrl=(typeof location!=="undefined"&&/^\/7salah-scholar(?:\/|$)/.test(location.pathname))?"/7salah-scholar/?tab=admin":"/admin";
+ const box=h("div",{});
+ box.append(
+  h("div",{class:"card"},
+   h("div",{style:"display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"},
+    h("div",{},
+     h("h3",{style:"margin:0"},ic("shield")," ",ar?"لوحة الإدارة الكاملة":"Administrator Control Center"),
+     h("div",{class:"meta",style:"margin-top:4px"},ar?"حساب مسؤول موثّق · إدارة الباحثين، المنشورات، ودليل الجامعات":"Verified admin · Moderate scholars, community posts & university directory")
+    ),
+    h("div",{class:"btns",style:"margin:0"},
+     h("a",{class:"btn fill",href:analyticsUrl,style:"text-decoration:none"},ic("trophy")," ",ar?"لوحة التحليلات المتقدمة":"Full Analytics"),
+     h("button",{class:"btn",type:"button",onclick:()=>{if(typeof window.openUniversitiesAdminModal==="function")window.openUniversitiesAdminModal()}},ic("building")," ",ar?"إدارة الجامعات":"Manage Universities")
+    )
+   )
+  )
+ );
+ const livePanel=h("div",{});
+ box.append(livePanel);
+ v.append(box);
+
+ const getTok=async()=>{try{return window.ScholarAuth&&await window.ScholarAuth.getFreshIdToken()}catch(_){return null}};
+ const loadOverview=async()=>{
+  livePanel.replaceChildren(h("div",{class:"card meta"},"⏳ "+(ar?"جارٍ تحميل بيانات المسؤول…":"Loading admin overview…")));
+  try{
+   const tok=await getTok();
+   if(!tok)throw new Error(ar?"انتهت الجلسة، أعد تسجيل الدخول.":"Session expired.");
+   const res=await fetch("/api/admin/overview",{headers:{Authorization:"Bearer "+tok}});
+   const data=await res.json().catch(()=>({}));
+   if(!res.ok)throw new Error(data.error||(ar?"تعذر الوصول إلى بيانات الإدارة.":"Admin access failed."));
+   const kpis=data.kpis||{};
+   const users=Array.isArray(data.users)?data.users:[];
+   const posts=Array.isArray(data.posts)?data.posts:[];
+
+   const kpiCard=h("div",{class:"card"},
+    h("div",{class:"stats",style:"margin:0"},
+     h("div",{},h("b",{},String(kpis.totalUsers!=null?kpis.totalUsers:users.length)),ar?"الباحثون":"Scholars"),
+     h("div",{},h("b",{},String(kpis.verifiedUsers!=null?kpis.verifiedUsers:users.filter(u=>u.verified).length)),ar?"موثّقون":"Verified"),
+     h("div",{},h("b",{},String(kpis.totalPosts!=null?kpis.totalPosts:posts.length)),ar?"المنشورات":"Posts"),
+     h("div",{},h("b",{},String(kpis.totalRooms||0)),ar?"الغرف":"Rooms")
+    )
+   );
+
+   const usersCard=h("div",{class:"card"},
+    h("h3",{},ic("users")," ",ar?"إدارة الباحثين والحسابات ("+users.length+")":"Scholar Accounts ("+users.length+")"),
+    users.length?users.slice(0,25).map(u=>h("div",{class:"row",style:"gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)"},
+     h("div",{style:"flex:1;min-width:160px"},
+      h("b",{dir:"auto"},(u.name||u.handle||u.email||u.id),u.verified?h("span",{class:"premium-badge"},ic("check",{w:2.6})):null,u.isProfessor?h("span",{class:"teacher-badge"},ic("cap"),ar?"أستاذ":"Prof"):null),
+      h("div",{class:"meta"},[u.handle?"@"+u.handle:"",u.email||"",u.university||""].filter(Boolean).join(" · "))
+     ),
+     h("div",{class:"btns",style:"margin:0"},
+      h("button",{class:u.verified?"btn fill":"btn",type:"button",onclick:async()=>{
+       const tk=await getTok();if(!tk)return;
+       const r=await fetch("/api/admin/users/"+encodeURIComponent(u.id),{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tk},body:JSON.stringify({verified:!u.verified})});
+       if(!r.ok)return toast(ar?"فشل التحديث":"Update failed");
+       toast(ar?"تم تحديث التوثيق ✓":"Updated ✓");loadOverview();
+      }},u.verified?(ar?"✓ موثّق":"✓ Verified"):(ar?"توثيق":"Verify")),
+      h("button",{class:u.isProfessor?"btn fill":"btn",type:"button",onclick:async()=>{
+       const tk=await getTok();if(!tk)return;
+       const r=await fetch("/api/admin/users/"+encodeURIComponent(u.id),{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tk},body:JSON.stringify({isProfessor:!u.isProfessor})});
+       if(!r.ok)return toast(ar?"فشل التحديث":"Update failed");
+       toast(ar?"تم تحديث الصفة ✓":"Updated ✓");loadOverview();
+      }},u.isProfessor?(ar?"✓ أستاذ":"✓ Prof"):(ar?"شارة أستاذ":"Set Prof"))
+     )
+    )):h("div",{class:"meta"},ar?"لا يوجد باحثون مسجلون بعد.":"No registered scholars yet.")
+   );
+
+   const postsCard=h("div",{class:"card"},
+    h("h3",{},ic("file-text")," ",ar?"منشورات المجتمع ("+posts.length+")":"Community Posts ("+posts.length+")"),
+    posts.length?posts.slice(0,25).map(p=>h("div",{class:"row",style:"gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)"},
+     h("div",{style:"flex:1;min-width:160px"},
+      h("b",{dir:"auto"},p.title||ar?"منشور":"Post"),
+      h("div",{class:"meta"},[p.authorName||p.authorHandle||"",p.kind||"",p.createdAt?new Date(p.createdAt).toLocaleDateString(S.lang):""].filter(Boolean).join(" · "))
+     ),
+     h("button",{class:"btn danger",type:"button",onclick:async()=>{
+      if(!confirm(ar?"حذف هذا المنشور نهائيًا؟":"Delete this post permanently?"))return;
+      const tk=await getTok();if(!tk)return;
+      const r=await fetch("/api/admin/posts/"+encodeURIComponent(p.id),{method:"DELETE",headers:{Authorization:"Bearer "+tk}});
+      if(!r.ok)return toast(ar?"فشل الحذف":"Delete failed");
+      toast(ar?"تم حذف المنشور ✓":"Post deleted ✓");loadOverview();
+     }},ic("trash")," ",ar?"حذف":"Delete")
+    )):h("div",{class:"meta"},ar?"لا توجد منشورات بعد.":"No community posts yet.")
+   );
+
+   livePanel.replaceChildren(kpiCard,usersCard,postsCard);
+  }catch(err){
+   livePanel.replaceChildren(h("div",{class:"card meta"},String((err&&err.message)||err||(ar?"تعذر تحميل لوحة الإدارة.":"Admin overview unavailable."))));
+  }
+ };
+ loadOverview();
+
+ if(window.SC&&SC.sb){
+  try{
+   const r=await SC.sb.rpc("admin_reports");
+   if(!r.error&&r.data&&r.data.length){
+    const act=async(a,id)=>{try{const x=await SC.sb.rpc("admin_act",{act:a,tid:id});if(x.error)return toast(x.error.message);toast("تم تنفيذ الإجراء ✓");render()}catch(_){}};
+    const repBox=h("div",{class:"card"},h("h3",{},ic("flag")," ",ar?"البلاغات المفتوحة":"Open Reports"));
+    r.data.forEach(b=>repBox.append(h("div",{style:"padding:8px 0;border-top:1px solid var(--line)"},
+     h("div",{class:"meta"},new Date(b.rcreated).toLocaleString(S.lang)+" · "+(b.rreason||"-")),
+     h("div",{dir:"auto"},"@"+(b.tname||"؟")),
+     h("div",{class:"btns"},
+      b.pid?h("button",{class:"btn",onclick:()=>confirm("حذف المنشور؟")&&act("delete_post",b.pid)},"حذف المنشور"):null,
+      h("button",{class:"btn",onclick:()=>act("resolve",b.rid)},ic("check",{s:14}),"تم الحل")
+     )
+    )));
+    box.append(repBox);
+   }
+  }catch(_){}
+ }
+}

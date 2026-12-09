@@ -60,11 +60,13 @@ export interface ProfilePageProps {
   user?: User | null;
   lang?: Language;
   darkMode?: boolean;
+  isAdmin?: boolean;
   history?: HistoryEntry[];
   targetHandle?: string | null;
   onChangeLang?: (next: Language) => void;
   onToggleDarkMode?: (next?: boolean) => void;
   onOpenAuth?: () => void;
+  onOpenAdmin?: () => void;
   onOpenResearchEntry?: (entry: HistoryEntry) => void;
   onBackToResearch?: () => void;
   onSelectProfileHandle?: (handle: string | null) => void;
@@ -84,11 +86,13 @@ export function ProfilePage({
   user = null,
   lang: controlledLang,
   darkMode = false,
+  isAdmin = false,
   history = [],
   targetHandle = null,
   onChangeLang,
   onToggleDarkMode,
   onOpenAuth,
+  onOpenAdmin,
   onOpenResearchEntry,
   onBackToResearch,
   onSelectProfileHandle,
@@ -880,12 +884,14 @@ export function ProfilePage({
             profile={ownerProfile}
             lang={lang}
             darkMode={darkMode}
+            isAdmin={isAdmin}
             copy={copy}
             onChangeLang={handleLanguageChange}
             onToggleDarkMode={handleThemeToggle}
             onEditIdentity={() => setEditOpen(true)}
             onSaveProfile={handleSaveProfile}
             onOpenAuth={onOpenAuth}
+            onOpenAdmin={onOpenAdmin}
             onOpenTerms={onOpenTerms}
             onOpenPrivacy={onOpenPrivacy}
             onAccountDeleted={onAccountDeleted}

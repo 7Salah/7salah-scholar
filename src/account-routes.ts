@@ -48,16 +48,19 @@ export async function resolveOptionalAuth(req: Request): Promise<OptionalAuthRes
   }
 }
 
+const DEFAULT_ADMIN_EMAILS = ["208sportiv@gmail.com"];
+
 export function isConfiguredAdminEmail(email: string | undefined, emailVerified?: boolean): boolean {
   if (!email || emailVerified !== true) return false;
-  const rawAdmin = (process.env.ADMIN_EMAIL || "").trim();
-  if (!rawAdmin) return false;
-  const allowed = rawAdmin
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  if (allowed.length === 0) return false;
-  return allowed.includes(email.trim().toLowerCase());
+  const rawAdmin = (process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || "").trim();
+  const allowed = new Set<string>([
+    ...DEFAULT_ADMIN_EMAILS,
+    ...rawAdmin
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  ]);
+  return allowed.has(email.trim().toLowerCase());
 }
 
 function cleanStr(val: unknown, max = 300): string {

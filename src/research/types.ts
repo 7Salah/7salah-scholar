@@ -230,3 +230,40 @@ export interface AdminMetrics {
     day: string;
   }>;
 }
+
+export interface AdminOverviewUser {
+  id: string;
+  username: string;
+  name: string;
+  field?: string;
+  university?: string;
+  academicTitle?: string;
+  verified?: boolean;
+  isProfessor?: boolean;
+  online?: boolean;
+  updatedAt?: number;
+}
+
+export interface AdminOverviewPost {
+  id: string;
+  userId: string;
+  authorName: string;
+  authorHandle: string;
+  kind: string;
+  field?: string;
+  title: string;
+  body?: string;
+  createdAt: number;
+}
+
+export interface AdminOverviewData {
+  counts: {
+    users: number;
+    posts: number;
+    rooms: number;
+    groups: number;
+    online: number;
+  };
+  users: AdminOverviewUser[];
+  posts: AdminOverviewPost[];
+}

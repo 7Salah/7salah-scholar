@@ -8,7 +8,7 @@ import express from "express";
 import { WebSocketServer, WebSocket } from "ws";
 import { registerAiResearchRoutes, generateCompanionReply, mapAiError } from "./ai-research.js";
 import { registerResearchRoutes } from "./src/research-api.ts";
-import { registerAccountRoutes } from "./src/account-routes.ts";
+import { isConfiguredAdminEmail, registerAccountRoutes } from "./src/account-routes.ts";
 import { createLiveVoiceWss } from "./live-voice.js";
 import { registerInstitutionsRoutes } from "./src/institutions-api.ts";
 import { requireAuth, type AuthRequest } from "./src/middleware/auth.ts";
@@ -635,17 +635,112 @@ async function startServer() {
   });
 
   app.get("/api/directory/:idOrHandle", (req, res) => {
-    const key = cleanStr(req.params.idOrHandle, 120).toLowerCase();
-    const profile =
-      store.profiles[req.params.idOrHandle] ||
+    const rawKey = cleanStr(req.params.idOrHandle, 120);
+    const key = rawKey.toLowerCase().replace(/^@+/, "");
+    let profile =
+      store.profiles[rawKey] ||
       Object.values(store.profiles).find(
         (p) => p.id.toLowerCase() === key || p.username.toLowerCase() === key
       );
+    if (!profile) {
+      const fromPost = store.posts.find(
+        (p) =>
+          p.userId.toLowerCase() === key ||
+          cleanHandle(p.authorHandle).toLowerCase() === key
+      );
+      if (fromPost) {
+        profile = {
+          id: fromPost.userId,
+          username: cleanHandle(fromPost.authorHandle || fromPost.userId),
+          name: fromPost.authorName || "Researcher",
+          field: fromPost.authorField || "",
+          university: fromPost.authorUniversity || "",
+          level: "",
+          bio: "",
+          avatar: fromPost.authorAvatar || "🎓",
+          updatedAt: fromPost.createdAt
+        };
+      }
+    }
     if (!profile) {
       res.status(404).json({ error: "Profile not found" });
       return;
     }
     res.json({ profile: { ...profile, online: onlinePeers.has(profile.id) } });
+  });
+
+  // ---- Verified Admin Moderation & Overview APIs ----
+  const requireVerifiedAdmin = async (req: AuthRequest, res: express.Response, next: express.NextFunction) => {
+    await requireAuth(req, res, () => {
+      if (!isConfiguredAdminEmail(req.user?.email, req.user?.email_verified)) {
+        res.status(403).json({ code: "FORBIDDEN", error: "Admin privileges required." });
+        return;
+      }
+      next();
+    });
+  };
+
+  app.get("/api/admin/overview", requireVerifiedAdmin, (_req: AuthRequest, res) => {
+    const usersList = Object.values(store.profiles)
+      .slice()
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, 100)
+      .map((u) => ({
+        ...u,
+        online: onlinePeers.has(u.id)
+      }));
+    const postsList = store.posts
+      .slice()
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .slice(0, 100);
+    res.json({
+      counts: {
+        users: Object.keys(store.profiles).length,
+        posts: store.posts.length,
+        rooms: store.rooms.length,
+        groups: store.groups.length,
+        online: onlinePeers.size
+      },
+      users: usersList,
+      posts: postsList,
+      rooms: store.rooms.slice(0, 40),
+      groups: store.groups.slice(0, 40)
+    });
+  });
+
+  app.delete("/api/admin/posts/:id", requireVerifiedAdmin, (req: AuthRequest, res) => {
+    const id = cleanStr(req.params.id, 120);
+    const idx = store.posts.findIndex((p) => p.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: "Post not found" });
+      return;
+    }
+    store.posts.splice(idx, 1);
+    scheduleSave();
+    res.json({ ok: true, id });
+  });
+
+  app.patch("/api/admin/users/:id", requireVerifiedAdmin, (req: AuthRequest, res) => {
+    const id = cleanStr(req.params.id, 120);
+    const key = id.toLowerCase().replace(/^@+/, "");
+    const target =
+      store.profiles[id] ||
+      Object.values(store.profiles).find(
+        (p) => p.id.toLowerCase() === key || p.username.toLowerCase() === key
+      );
+    if (!target) {
+      res.status(404).json({ error: "User profile not found" });
+      return;
+    }
+    if (typeof req.body?.verified === "boolean") target.verified = req.body.verified;
+    if (typeof req.body?.isProfessor === "boolean") target.isProfessor = req.body.isProfessor;
+    if (typeof req.body?.academicTitle === "string") {
+      target.academicTitle = cleanStr(req.body.academicTitle, 80);
+    }
+    target.updatedAt = Date.now();
+    store.profiles[target.id] = target;
+    scheduleSave();
+    res.json({ ok: true, user: target });
   });
 
   const cleanImageRef = (v: unknown): string | undefined => {

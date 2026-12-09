@@ -6,14 +6,12 @@ import {
   GraduationCap,
   History,
   Home,
-  Languages,
   Loader2,
   LogIn,
-  Moon,
   RotateCcw,
   Search,
+  ShieldCheck,
   Sparkles,
-  Sun,
   User as UserIcon,
   UserCircle2,
   Users
@@ -238,10 +236,12 @@ export const ResearchApp: React.FC = () => {
 
   // Immediate guest-first state; background auth updates UI silently when ready
   const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [pendingEmailLinkPrompt, setPendingEmailLinkPrompt] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [welcomeBanner, setWelcomeBanner] = useState<string | null>(null);
   const [quota, setQuota] = useState<QuotaStatus | null>(DEFAULT_GUEST_QUOTA);
 
   // Search form state
@@ -331,12 +331,15 @@ export const ResearchApp: React.FC = () => {
         if (signedInUser) {
           const res = await syncAccountSession(uiLang);
           setQuota(res.quota);
+          setIsAdmin(Boolean(res.isAdmin));
         } else {
+          setIsAdmin(false);
           const res = await fetchQuotaStatus(uiLang);
           setQuota(res.quota);
         }
         console.info("[7Salah Startup] 6/6 Quota sync complete.");
       } catch (err) {
+        if (!signedInUser) setIsAdmin(false);
         console.warn("[7Salah Startup] 6/6 Quota sync fell back to guest defaults:", err);
       }
     },
@@ -615,155 +618,43 @@ export const ResearchApp: React.FC = () => {
 
   return (
     <div className="min-h-dvh flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)] pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0">
-      {/* Top App Bar — minimal on mobile (<768px), 3 zones on wide screens */}
+      {/* Top App Bar — Clean Brand + Verified Admin / Account */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md">
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Zone 1: Brand + Full Platform Link */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <a
-              href={fullPlatformHref}
-              title={t.navFullPlatform}
-              aria-label={t.navFullPlatform}
-              className="md:hidden min-h-[36px] w-[36px] rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center justify-center shrink-0 transition-colors"
-            >
-              <Home className="w-4 h-4 text-[var(--gold-dark)]" />
-            </a>
-            <button
-              type="button"
-              onClick={() => navigateTab("research")}
-              className="flex items-center gap-2 text-start shrink-0 whitespace-nowrap"
-            >
-              <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--navy-deep)] text-[var(--gold)] flex items-center justify-center border border-[var(--gold)]/45 shadow-xs">
-                <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5" />
-              </span>
-              <span className="text-base font-extrabold tracking-tight text-[var(--text-primary)]">
-                {t.brandName}
-              </span>
-            </button>
-          </div>
-
-          {/* Zone 2: Primary Nav Links (wide screens >= 768px) */}
-          <nav
-            aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--border-card)]"
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTab("research")}
+            className="flex items-center gap-2.5 text-start shrink-0 whitespace-nowrap cursor-pointer"
           >
-            <a
-              href={fullPlatformHref}
-              className="min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-            >
-              <Home className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
-              <span>{t.navFullPlatform}</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => navigateTab("research")}
-              className={`min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
-                activeTab === "research"
-                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>{t.navResearch}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTab("compare")}
-              className={`min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
-                activeTab === "compare"
-                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              <Columns2 className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline sm:inline">{t.navCompare}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTab("history")}
-              className={`min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
-                activeTab === "history"
-                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              <History className="w-3.5 h-3.5" />
-              <span>{t.navHistory}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTab("premium")}
-              className={`min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
-                activeTab === "premium"
-                  ? "bg-[var(--bg-card)] text-[var(--gold-text)] shadow-xs border border-[var(--gold)]/60"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
-              <span>{t.navPremium}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTab("profile", null)}
-              className={`min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
-                activeTab === "profile"
-                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--gold)]/60"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              <UserIcon className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
-              <span>{t.navProfile}</span>
-            </button>
-          </nav>
+            <span className="w-9 h-9 rounded-xl bg-[var(--navy-deep)] text-[var(--gold)] flex items-center justify-center border border-[var(--gold)]/55 shadow-xs">
+              <GraduationCap className="w-5 h-5" />
+            </span>
+            <span className="text-base sm:text-lg font-extrabold tracking-tight text-[var(--text-primary)]">
+              {t.brandName}
+            </span>
+          </button>
 
-          {/* Zone 3: Language, Theme, Profile & Account Action */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => navigateTab("profile", null)}
-              aria-label={t.navProfile}
-              title={t.navProfile}
-              className={`md:hidden min-h-[36px] w-[36px] rounded-lg border inline-flex items-center justify-center shrink-0 transition-colors ${
-                activeTab === "profile"
-                  ? "border-[var(--gold)] bg-[var(--tag-bg)] text-[var(--gold-text)]"
-                  : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--gold)]"
-              }`}
-            >
-              <UserIcon className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const next: BriefLanguage = uiLang === "ar" ? "en" : "ar";
-                setUiLang(next);
-                setProfileLang(next);
-              }}
-              className="min-h-[36px] px-2 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-              title="Switch UI language"
-            >
-              <Languages className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
-              <span>{t.langSwitchLabel}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setDarkMode((prev) => !prev)}
-              aria-label={darkMode ? t.lightModeLabel : t.darkModeLabel}
-              className="min-h-[36px] w-[36px] rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--gold)] inline-flex items-center justify-center shrink-0"
-            >
-              {darkMode ? (
-                <Sun className="w-4 h-4 text-[var(--gold)]" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
-            </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => navigateTab("admin")}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  activeTab === "admin"
+                    ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
+                    : "border-[var(--gold)]/55 bg-[var(--tag-bg)] text-[var(--gold-text)] hover:border-[var(--gold)]"
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4 text-[var(--gold-dark)]" />
+                <span>{uiLang === "ar" ? "لوحة المسؤول" : "Admin"}</span>
+              </button>
+            )}
 
             {user ? (
               <button
                 type="button"
                 onClick={() => navigateTab("profile", null)}
-                className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeTab === "profile"
                     ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
                     : "border-[var(--gold)]/55 bg-[var(--tag-bg)] text-[var(--tag-text)] hover:border-[var(--gold)]"
@@ -779,7 +670,7 @@ export const ResearchApp: React.FC = () => {
                   setPendingEmailLinkPrompt(false);
                   setAuthModalOpen(true);
                 }}
-                className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg btn-gold-gradient text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl btn-gold-gradient text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>{t.signInBtn}</span>
@@ -789,6 +680,89 @@ export const ResearchApp: React.FC = () => {
         </div>
       </header>
 
+      {/* Desktop Sub-Navigation Bar (outside clean <header>) */}
+      <nav
+        aria-label="Primary navigation"
+        className="hidden md:block border-b border-[var(--border-card)] bg-[var(--bg-surface)]/80 backdrop-blur-sm"
+      >
+        <div className="max-w-5xl mx-auto px-6 py-2 flex items-center gap-1.5 overflow-x-auto">
+          <a
+            href={fullPlatformHref}
+            className="min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors"
+          >
+            <Home className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+            <span>{t.navFullPlatform}</span>
+          </a>
+          <a
+            href={`${fullPlatformHref}#tab=univ`}
+            className="min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors"
+          >
+            <GraduationCap className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+            <span>{profileLang === "ar" ? "الجامعات" : profileLang === "fr" ? "Universités" : "Universities"}</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => navigateTab("research")}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              activeTab === "research"
+                ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span>{t.navResearch}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateTab("compare")}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              activeTab === "compare"
+                ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Columns2 className="w-3.5 h-3.5" />
+            <span>{t.navCompare}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateTab("history")}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              activeTab === "history"
+                ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>{t.navHistory}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateTab("premium")}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              activeTab === "premium"
+                ? "bg-[var(--bg-card)] text-[var(--gold-text)] shadow-xs border border-[var(--gold)]/60"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+            <span>{t.navPremium}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateTab("profile", null)}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              activeTab === "profile"
+                ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--gold)]/60"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <UserIcon className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+            <span>{t.navProfile}</span>
+          </button>
+        </div>
+      </nav>
+
       {/* Main Content */}
       <main
         className={
@@ -797,6 +771,25 @@ export const ResearchApp: React.FC = () => {
             : "flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 py-5 sm:py-7 space-y-5"
         }
       >
+        {welcomeBanner && (
+          <div
+            role="status"
+            className="research-card px-4 py-3 border-[var(--gold)]/55 bg-[var(--tag-bg)] text-xs sm:text-sm font-bold text-[var(--text-primary)] flex items-center justify-between gap-3"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[var(--gold-dark)] shrink-0" />
+              <span>{welcomeBanner}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setWelcomeBanner(null)}
+              className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-0.5 rounded-md"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {activeTab === "research" && (
           <>
             <SearchForm
@@ -811,6 +804,7 @@ export const ResearchApp: React.FC = () => {
               onIncludeCommunityChange={setIncludeCommunity}
               loading={loadingBrief}
               quota={quota}
+              userName={user?.displayName || user?.email?.split("@")[0] || null}
               onOpenAuth={() => {
                 setPendingEmailLinkPrompt(false);
                 setAuthModalOpen(true);
@@ -973,6 +967,7 @@ export const ResearchApp: React.FC = () => {
               user={user}
               lang={profileLang}
               darkMode={darkMode}
+              isAdmin={isAdmin}
               history={history}
               targetHandle={profileHandle}
               onChangeLang={(next) => {
@@ -991,6 +986,7 @@ export const ResearchApp: React.FC = () => {
                 setPendingEmailLinkPrompt(false);
                 setAuthModalOpen(true);
               }}
+              onOpenAdmin={() => navigateTab("admin")}
               onOpenResearchEntry={handleOpenHistoryEntry}
               onBackToResearch={() => navigateTab("research")}
               onSelectProfileHandle={(handle) => navigateTab("profile", handle)}
@@ -1058,13 +1054,13 @@ export const ResearchApp: React.FC = () => {
         dir={profileLang === "ar" ? "rtl" : "ltr"}
         className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md pb-[max(0.375rem,env(safe-area-inset-bottom))]"
       >
-        <div className="max-w-lg mx-auto grid grid-cols-5 gap-1 px-1.5 pt-1.5">
+        <div className="max-w-lg mx-auto grid grid-cols-5 gap-1 px-1 pt-1.5">
           <a
             href={`${fullPlatformHref}#tab=home`}
-            className="min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors"
+            className="min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors text-center leading-tight"
           >
             <Home className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full">
+            <span className="whitespace-nowrap">
               {profileLang === "ar" ? "الرئيسية" : profileLang === "fr" ? "Accueil" : "Home"}
             </span>
           </a>
@@ -1077,34 +1073,34 @@ export const ResearchApp: React.FC = () => {
                 ? "page"
                 : undefined
             }
-            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors cursor-pointer ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "research" || activeTab === "compare" || activeTab === "history" || activeTab === "premium"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
             <Search className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full">
+            <span className="whitespace-nowrap">
               {profileLang === "ar" ? "بحث" : profileLang === "fr" ? "Recherche" : "Search"}
             </span>
           </button>
 
           <a
             href={`${fullPlatformHref}#tab=univ`}
-            className="min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors"
+            className="min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors text-center leading-tight"
           >
             <GraduationCap className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full">
+            <span className="whitespace-nowrap">
               {profileLang === "ar" ? "الجامعات" : profileLang === "fr" ? "Universités" : "Universities"}
             </span>
           </a>
 
           <a
             href={`${fullPlatformHref}#tab=com`}
-            className="min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors"
+            className="min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors text-center leading-tight"
           >
             <Users className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full">
+            <span className="whitespace-nowrap">
               {profileLang === "ar" ? "المجتمع" : profileLang === "fr" ? "Communauté" : "Community"}
             </span>
           </a>
@@ -1113,14 +1109,14 @@ export const ResearchApp: React.FC = () => {
             type="button"
             onClick={() => navigateTab("profile", null)}
             aria-current={activeTab === "profile" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors cursor-pointer ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "profile"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/55 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
             <UserIcon className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full">
+            <span className="whitespace-nowrap">
               {profileLang === "ar" ? "حسابي" : profileLang === "fr" ? "Compte" : "Account"}
             </span>
           </button>
@@ -1138,7 +1134,15 @@ export const ResearchApp: React.FC = () => {
               setPendingEmailLinkPrompt(false);
             }}
             onSuccess={() => {
-              void refreshQuota(ScholarAuth.getUser());
+              const signedUser = ScholarAuth.getUser();
+              const label = signedUser?.displayName?.split(/\s+/)[0] || signedUser?.email?.split("@")[0] || "";
+              setWelcomeBanner(
+                uiLang === "ar"
+                  ? `مرحباً بك${label ? ` يا ${label}` : ""} في 7Salah Scholar — نتمنى لك رحلة علمية وبحثية مثمرة!`
+                  : `Welcome${label ? `, ${label},` : ""} to 7Salah Scholar — wishing you a productive research journey!`
+              );
+              window.setTimeout(() => setWelcomeBanner(null), 5000);
+              void refreshQuota(signedUser);
             }}
           />
         </Suspense>

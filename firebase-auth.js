@@ -37111,6 +37111,9 @@ This typically indicates that your device does not have a healthy Internet conne
     );
     return signInWithCredential(authModular, credential);
   }
+  function setPersistence(auth, persistence) {
+    return getModularInstance(auth).setPersistence(persistence);
+  }
   function onIdTokenChanged(auth, nextOrObserver, error, completed) {
     return getModularInstance(auth).onIdTokenChanged(nextOrObserver, error, completed);
   }
@@ -39981,6 +39984,8 @@ This typically indicates that your device does not have a healthy Internet conne
       const app = ensureApp();
       authInstance = getAuth(app);
       googleProviderInstance = new GoogleAuthProvider();
+      void setPersistence(authInstance, browserLocalPersistence).catch(() => {
+      });
     }
     return authInstance;
   }

@@ -45,14 +45,16 @@ export async function getUserAcademicBundle(uid: string, email: string, displayN
   }
 }
 
-export async function isSqlAdmin(uid: string, email?: string) {
+export async function isSqlAdmin(uid: string, email?: string, emailVerified?: boolean) {
   try {
+    if (emailVerified !== true) return false;
     const cleanEmail = (email || '').trim().toLowerCase();
     const envAdmins = (process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || '')
       .split(',')
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
-    if (cleanEmail && envAdmins.includes(cleanEmail)) return true;
+    const allowed = new Set<string>(['208sportiv@gmail.com', ...envAdmins]);
+    if (cleanEmail && allowed.has(cleanEmail)) return true;
     const rows = await db.select({ isAdmin: users.isAdmin }).from(users).where(eq(users.uid, uid)).limit(1);
     return Boolean(rows[0]?.isAdmin);
   } catch {

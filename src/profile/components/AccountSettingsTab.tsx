@@ -28,12 +28,14 @@ interface AccountSettingsTabProps {
   profile: UserProfile;
   lang: Language;
   darkMode: boolean;
+  isAdmin?: boolean;
   copy: ProfileCopy;
   onChangeLang: (next: Language) => void;
   onToggleDarkMode: (next?: boolean) => void;
   onEditIdentity: () => void;
   onSaveProfile: (updated: Partial<UserProfile>) => Promise<void>;
   onOpenAuth?: () => void;
+  onOpenAdmin?: () => void;
   onOpenTerms?: () => void;
   onOpenPrivacy?: () => void;
   onAccountDeleted?: () => void;
@@ -55,12 +57,14 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
   profile,
   lang,
   darkMode,
+  isAdmin = false,
   copy,
   onChangeLang,
   onToggleDarkMode,
   onEditIdentity,
   onSaveProfile,
   onOpenAuth,
+  onOpenAdmin,
   onOpenTerms,
   onOpenPrivacy,
   onAccountDeleted,
@@ -582,6 +586,16 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
               </span>
             </p>
             <div className="flex flex-wrap items-center gap-2">
+              {isAdmin && onOpenAdmin && (
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  className="btn-gold-gradient min-h-[42px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{lang === "ar" ? "لوحة المسؤول" : lang === "fr" ? "Administration" : "Admin Dashboard"}</span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busyAction}

@@ -239,7 +239,8 @@ async function requireAdmin(req: AuthRequest, res: Response, next: NextFunction)
     try {
       const uid = req.user!.uid;
       const email = req.user!.email || "";
-      const ok = await isSqlAdmin(uid, email);
+      const emailVerified = req.user!.email_verified === true;
+      const ok = await isSqlAdmin(uid, email, emailVerified);
       if (!ok) {
         res.status(403).json({ error: "Forbidden: admin privileges required" });
         return;

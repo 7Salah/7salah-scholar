@@ -547,21 +547,41 @@ async function handleHash(){
   try{history.replaceState(null,"",location.pathname)}catch(e){}
   joinStudyRoom(roomToken);return;
  }
+ const mUniv=rawHash.match(/^#univ=([^&#]+)$/);
+ if(mUniv){
+  if(typeof window.openInstitutionProfile!=="function"){window.addEventListener("load",handleHash,{once:true});return}
+  window.openInstitutionProfile(decodeURIComponent(mUniv[1]));return;
+ }
+ const mUnivG=rawHash.match(/^#univg=([^&#]+)$/);
+ if(mUnivG){
+  if(typeof window.openGlobalUniversityProfile!=="function"){window.addEventListener("load",handleHash,{once:true});return}
+  window.openGlobalUniversityProfile(decodeURIComponent(mUnivG[1]));return;
+ }
+ const mTab=rawHash.match(/^#tab=([a-z0-9_-]+)/i);
+ if(mTab&&mTab[1]){
+  const target=mTab[1].toLowerCase();
+  if(target==="me"||target==="profile"){location.replace(unifiedProfileHref());return}
+  if(VIEWS[target]){go(target);return}
+  if(target==="univ"||target==="univp"||target==="univg"){
+   S.tab=target;
+   window.addEventListener("load",()=>{if(VIEWS[target])render()},{once:true});
+   return;
+  }
+ }
  const mUser=rawHash.match(/^#u=(.+)$/);
  if(mUser){
-  if(typeof openProf!=="function"||typeof window.Net==="undefined"){window.addEventListener("load",handleHash,{once:true});return}
+  if(typeof window.Net==="undefined"){window.addEventListener("load",handleHash,{once:true});return}
   try{history.replaceState(null,"",location.pathname)}catch(e){}
   const key=decodeURIComponent(mUser[1]);
-  S.tab="com";if(window.SC)SC.view="feed";render();
   try{
    if(window.SC&&SC.sb){
     const byName=await SC.sb.from("profiles").select("id").eq("username",key.replace(/^@/,"")).maybeSingle();
-    if(byName&&byName.data&&byName.data.id){openProf(byName.data.id);return}
+    if(byName&&byName.data&&byName.data.id){location.assign(unifiedProfileHref(byName.data.id));return}
    }
    const r=await Net.apiGet("/api/directory/"+encodeURIComponent(key));
-   if(r&&r.profile&&r.profile.id){openProf(r.profile.id);return}
+   if(r&&r.profile){location.assign(unifiedProfileHref(r.profile.username||r.profile.id));return}
   }catch(e){}
-  toast(S.lang==="ar"?"لم يُعثر على الباحث":"Researcher profile not found");
+  location.assign(unifiedProfileHref(key));
   return;
  }
  const m=rawHash.match(/^#([cd])=(.+)$/);if(!m)return;try{history.replaceState(null,"",location.pathname)}catch(e){}
@@ -764,11 +784,13 @@ function deckCard(d){const s=deckStats(d),ev=evRate(d);
 // ---------- الرئيسية ----------
 function renderHome(v){const q=queueFor(),nDue=q.due.length+q.fresh.length,done=todayN("review"),goal=S.prof.goal||20,pc=Math.min(100,Math.round(done/goal*100)),an=srsAnalyze();
  const inp=h("input",{type:"search",value:S.hq,placeholder:t("homePh"),enterkeyhint:"go",oninput:e=>{S.hq=e.target.value},onkeydown:e=>{if(e.key==="Enter")studyTopic(S.hq)}});
- v.append(h("div",{class:"hero"},
-  h("div",{class:"hero-top"},
-   h("div",{class:"hero-emblem"},brandLogoSvg(62)),
-   h("div",{class:"hero-title-wrap"},h("div",{class:"eyebrow"},t("tag")),h("h1",{dir:"auto"},t("hi")+(S.prof.name?" "+S.prof.name:" 7Salah Scholar")))),
-  h("p",{},t("tagD")),
+  const fbUser=window.ScholarAuth&&window.ScholarAuth.getUser&&window.ScholarAuth.getUser();
+  const greetName=(S.prof&&S.prof.name)||(fbUser&&fbUser.displayName)||"";
+  v.append(h("div",{class:"hero"},
+   h("div",{class:"hero-top"},
+    h("div",{class:"hero-emblem"},brandLogoSvg(62)),
+    h("div",{class:"hero-title-wrap"},h("div",{class:"eyebrow"},t("tag")),h("h1",{dir:"auto"},greetName?(S.lang==="ar"?"أهلاً بك يا "+greetName+" في 7Salah Scholar ✨":S.lang==="fr"?"Bienvenue "+greetName+" sur 7Salah Scholar ✨":"Welcome back, "+greetName+" ✨"):(t("hi")+" 7Salah Scholar")))),
+   h("p",{},t("tagD")),
   h("div",{class:"sb"},inp,h("button",{onclick:()=>studyTopic(S.hq)},t("homeGo"))),
   h("div",{class:"chips"},t("sugs").map(s=>h("button",{class:"chip",onclick:()=>studyTopic(s)},s))),
   h("label",{class:"hero-check"},h("input",{type:"checkbox",checked:LS.get("7s_wiki",false),onchange:e=>LS.set("7s_wiki",e.target.checked)}),h("span",{},t("wikiT"))),
@@ -947,24 +969,13 @@ window.academicLevelLabel=academicLevelLabel;
 window.ACADEMIC_LEVELS_MAP=ACADEMIC_LEVELS_MAP;
 
 function renderMe(v){
- const i=lvIdx(),nx=LV[i+1],cur=LV[i],pc=nx?Math.round((G.pts-cur)/(nx-cur)*100):100;
- v.append(h("div",{class:"hero"},
-  h("div",{class:"eyebrow"},gt("eye")),
-  h("h1",{},S.prof.name||gt("lv")[i]),
-  h("div",{style:"font-size:15px"},"⭐ "+G.pts+" "+gt("pts")+"  ·  🔥 "+streak()+" "+gt("streak")+"  ·  "+academicLevelLabel(myCol())),
-  h("div",{class:"bar"},h("i",{style:"width:"+pc+"%"})),
-  h("div",{style:"font-size:13px;margin-top:6px;opacity:.9"},nx?(nx-G.pts)+" "+gt("next"):gt("max"))
+ const href=unifiedProfileHref();
+ try{location.replace(href)}catch(_){}
+ v.append(h("div",{class:"card",style:"text-align:center;padding:28px 18px"},
+  h("h3",{},ic("user")," ",tr("جارٍ نقلك إلى ملفك الأكاديمي الموحّد…","Opening your Unified Academic Profile…")),
+  h("p",{class:"meta"},tr("تم اعتماد صفحة الملف الأكاديمي المتكامل كصفحة وحيدة وموحدة في كامل المنصة.","Your wide academic profile is the single unified profile across the platform.")),
+  h("a",{href,class:"btn fill",style:"text-decoration:none;margin-top:8px"},ic("user",{s:16})," ",tr("فتح الملف الأكاديمي","Open Academic Profile"))
  ));
- v.append(h("div",{class:"card",style:"display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"},
-  h("div",{style:"min-width:0;flex:1"},
-   h("b",{},tr("الملف الأكاديمي الموحّد وإعدادات الحساب","Unified Academic Profile & Account Settings")),
-   h("div",{class:"meta"},tr("الغلاف الجامعي، الهوية الأكاديمية، المنشورات، وإعدادات الخصوصية والبيانات","Campus cover, academic identity, posts, and account privacy settings"))
-  ),
-  h("a",{href:unifiedProfileHref(),class:"btn fill",style:"text-decoration:none"},ic("user",{s:16})," ",tr("فتح الملف الشخصي الموحّد","Open Unified Profile"))
- ));
- v.append(h("div",{class:"tabs"},[["r","mR"],["d","mD"]].map(([k,l])=>h("button",{class:S.me===k?"on":"",onclick:()=>{S.me=k;render()}},t(l)))));
- if(S.me==="d"){renderData(v);return}
- renderRem(v);
 }
 function renderData(v){
  const file=h("input",{type:"file",accept:"application/json,.json",style:"display:none",onchange:e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
@@ -1336,8 +1347,17 @@ function openScholarAccountModal(){
 }
 function syncAuthBtn(){
  const btn=$("auth-btn");
- if(!btn)return;
+ const admBtn=$("admin-header-btn");
  const user=window.ScholarAuth&&window.ScholarAuth.getUser();
+ const isAdmin=Boolean(user&&window.__7SALAH_IS_ADMIN__);
+ if(admBtn){
+  admBtn.hidden=!isAdmin;
+  if(isAdmin){
+   admBtn.replaceChildren(ic("shield",{s:15}),h("span",{},S.lang==="ar"?"لوحة المسؤول":S.lang==="fr"?"Admin":"Admin Panel"));
+   admBtn.onclick=()=>{if(window.SC){SC.view="admin";go("com")}else{location.assign("/admin")}};
+  }
+ }
+ if(!btn)return;
  if(user){
   const shortName=(S.prof.name||user.displayName||user.email||"Scholar").split(/\s+/)[0].slice(0,14);
   btn.classList.add("signed");
@@ -1351,12 +1371,28 @@ function syncAuthBtn(){
 }
 if(window.ScholarAuth&&typeof window.ScholarAuth.onChange==="function"){
  window.ScholarAuth.onChange(async user=>{
+  window.__7SALAH_IS_ADMIN__=false;
   syncAuthBtn();
   if(!user){
+   if(window.SC&&SC.view==="admin")SC.view="feed";
    if(window.AcademicCoreInstance)window.AcademicCoreInstance.memory=null;
    render();
    return;
   }
+  try{
+   const tok=typeof window.ScholarAuth.getFreshIdToken==="function"?await window.ScholarAuth.getFreshIdToken():null;
+   if(tok){
+    const sRes=await fetch("/api/account/sync",{
+     method:"POST",
+     headers:{"Content-Type":"application/json",Authorization:"Bearer "+tok},
+     body:JSON.stringify({lang:S.lang})
+    }).catch(()=>null);
+    if(sRes&&sRes.ok){
+     const sj=await sRes.json().catch(()=>null);
+     window.__7SALAH_IS_ADMIN__=Boolean(sj&&sj.isAdmin);
+    }
+   }
+  }catch(e){}
   try{
    const bundle=window.AcademicCoreInstance&&await window.AcademicCoreInstance.fetchAcademicBundle();
    if(bundle){
@@ -1384,6 +1420,14 @@ if(window.ScholarAuth&&typeof window.ScholarAuth.onChange==="function"){
     if(changed)persist();
    }
   }catch(e){}
+  try{
+   const wk="7s_welcomed_"+user.uid;
+   if(!sessionStorage.getItem(wk)){
+    sessionStorage.setItem(wk,"1");
+    const who=(S.prof&&S.prof.name)||user.displayName||(user.email&&user.email.split("@")[0])||"Scholar";
+    toast(tr("أهلاً بك يا "+who+" في 7Salah Scholar — نتمنى لك رحلة بحثية موفقة ✨","Welcome, "+who+", to 7Salah Scholar! ✨"));
+   }
+  }catch(_){}
   syncAuthBtn();
   render();
  });

@@ -1,11 +1,13 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   deleteUser,
   getAuth,
   GoogleAuthProvider,
   isSignInWithEmailLink,
   onAuthStateChanged,
   sendSignInLinkToEmail,
+  setPersistence,
   signInWithEmailLink,
   signInWithPopup,
   signOut,
@@ -101,6 +103,7 @@ function ensureAuth(): Auth {
     const app = ensureApp();
     authInstance = getAuth(app);
     googleProviderInstance = new GoogleAuthProvider();
+    void setPersistence(authInstance, browserLocalPersistence).catch(() => {});
   }
   return authInstance;
 }

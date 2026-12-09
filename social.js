@@ -69,7 +69,7 @@ function renderCom(v){
 function comNav(u){
  const unread=typeof unreadTotal==="function"?unreadTotal():0,V=SC.view||"feed";
  const reqCount=(window.Net&&Net.incomingCount)||0;
- const isAdmin=!!(SC.me&&SC.me.is_admin);
+ const isAdmin=Boolean(window.__7SALAH_IS_ADMIN__);
  const isFeed=V==="feed"||V==="search"||V==="post";
  const isNet=V==="net"||V==="rank";
  const isChats=V==="chats"||V==="chat";
@@ -104,7 +104,6 @@ function comBody(v){
  if(SC.view!=="chat")v.append(comNav(u));
  if(SC.view==="net")return netView(v);
  if(SC.view==="rank")return typeof rankView==="function"&&rankView(v);
- if(SC.view==="prof")return profView(v);
  if(SC.view==="chats")return chatList(v);
  if(SC.view==="admin")return typeof adminView==="function"&&adminView(v);
  if(SC.view==="search")return searchView(v);
@@ -553,104 +552,15 @@ async function netView(v){
 
 function openProf(id){
  const myId=window.Net?Net.ensurePeerId():(SC.user&&SC.user.id);
- if(!id||id===myId||(SC.user&&id===SC.user.id)){
-  if(typeof window.unifiedProfileHref==="function"){location.assign(window.unifiedProfileHref());return}
+ const isSelf=!id||id===myId||(SC.user&&id===SC.user.id);
+ if(typeof window.unifiedProfileHref==="function"){
+  location.assign(window.unifiedProfileHref(isSelf?null:id));
+  return;
  }
- if(!isUuid(id)&&typeof window.unifiedProfileHref==="function"){
-  location.assign(window.unifiedProfileHref(id));return;
- }
- SC.view="prof";SC.uid=id;render();window.scrollTo(0,0);
+ const base=(typeof location!=="undefined"&&/^\/7salah-scholar(?:\/|$)/.test(location.pathname))?"/7salah-scholar/?tab=profile":"/profile";
+ location.assign(base+(!isSelf&&id?((base.includes("?")?"&":"?")+"u="+encodeURIComponent(id)):""));
 }
-
-async function profView(v){
- const box=h("div",{});v.append(box);
- const myId=window.Net?Net.ensurePeerId():(SC.user&&SC.user.id);
- let p=null,f1={count:0},f2={count:0},f3={count:0},pc={count:0},isSupa=false;
-
- if(SC.sb&&isUuid(SC.uid)){
-  try{
-   const cn=(c,k,id)=>SC.sb.from("follows").select("*",{count:"exact",head:true}).eq(c,id);
-   const res=await Promise.all([
-    SC.sb.from("profiles").select("*").eq("id",SC.uid).maybeSingle(),
-    cn("followee",0,SC.uid),cn("follower",0,SC.uid),
-    SC.user&&isUuid(SC.user.id)?cn("follower",0,SC.user.id).eq("followee",SC.uid):{count:0},
-    SC.sb.from("posts").select("*",{count:"exact",head:true}).eq("user_id",SC.uid)
-   ]);
-   if(res[0]&&res[0].data){p=res[0].data;f1=res[1];f2=res[2];f3=res[3];pc=res[4];isSupa=true}
-  }catch(e){}
- }
-
- if(!p&&window.Net){
-  if(SC.uid===myId){
-   const me=Net.myIdentity();
-   p={id:me.id,username:me.username,name:me.name,field:me.field,university:me.university,academic_level:me.level,bio:me.bio,authorAvatar:me.avatar};
-  }else{
-   try{const r=await Net.apiGet("/api/directory/"+encodeURIComponent(SC.uid));if(r.profile)p={id:r.profile.id,username:r.profile.username,name:r.profile.name,field:r.profile.field,university:r.profile.university,academic_level:r.profile.level,bio:r.profile.bio,authorAvatar:r.profile.avatar,verified:r.profile.verified}}catch(e){}
-  }
- }
-
- if(!p){box.append(h("div",{class:"card"},sTr("الصفحة غير موجودة","Profile not found","Profil introuvable")));return}
-
- const own=(SC.user&&SC.user.id===p.id)||(p.id===myId);
- let fol=!!f3.count,nf=f1.count||0;const sf=h("b",{},"0"),fb=h("button",{class:"pri pfollow"});
- const paint=()=>{sf.textContent=String(nf);fb.className="pri pfollow"+(fol?" on":"");fb.setAttribute("aria-pressed",fol?"true":"false");fb.replaceChildren(ic(fol?"check":"user-plus"),fol?sTr("تتابعه","Following","Abonné"):sTr("متابعة","Follow","Suivre"))};
- paint();
- fb.onclick=async()=>{
-  if(!SC.user||!isSupa)return authModal();
-  fol=!fol;nf+=fol?1:-1;paint();
-  const r=fol?await SC.sb.from("follows").insert({follower:SC.user.id,followee:p.id}):await SC.sb.from("follows").delete().match({follower:SC.user.id,followee:p.id});
-  if(r.error){fol=!fol;nf+=fol?1:-1;paint()}
- };
-
- // Connection request state
- let conn=null;
- if(!own&&window.Net){
-  try{
-   const cr=await Net.apiGet("/api/connections?peerId="+encodeURIComponent(myId));
-   conn=(cr.connections||[]).find(c=>(c.fromId===myId&&c.toId===p.id)||(c.toId===myId&&c.fromId===p.id))||null;
-  }catch(e){}
- }
- const connBtn=(()=>{
-  if(own||!window.Net)return null;
-  const me=Net.myIdentity();
-  if(conn&&conn.status==="accepted")return h("button",{class:"btn",type:"button",disabled:true},ic("user-check"),sTr("متصلان","Connected","Connecté"));
-  if(conn&&conn.status==="pending"&&conn.fromId===myId)return h("button",{class:"btn",type:"button",disabled:true},ic("clock"),sTr("طلب مرسل","Pending","En attente"));
-  if(conn&&conn.status==="pending"&&conn.toId===myId)return h("button",{class:"btn fill",type:"button",onclick:async()=>{await Net.apiPost("/api/connections/respond",{id:conn.id,peerId:myId,action:"accept"});Net.refreshConnectionCount();render()}},ic("check"),sTr("قبول الطلب","Accept Request","Accepter"));
-  return h("button",{class:"btn fill",type:"button",onclick:async()=>{await Net.apiPost("/api/connections/request",{fromId:myId,fromName:me.name,fromHandle:me.username,fromField:me.field,fromUniversity:me.university,toId:p.id,toName:p.name,toHandle:p.username,toField:p.field});toast(sTr("أُرسل طلب التواصل ✓","Connection request sent ✓","Demande envoyée ✓"));render()}},ic("user-plus"),sTr("طلب تواصل","Connect","Se connecter"));
- })();
-
- const lvl=p.academic_level?(typeof window.academicLevelLabel==="function"?window.academicLevelLabel(p.academic_level):p.academic_level):null;
- const pFaculty=p.faculty||(own&&S.prof&&S.prof.faculty)||"";
- const pUnivLabel=[p.university,pFaculty].filter(Boolean).join(" — ");
- const meta=[lvl&&["cap",lvl],p.field&&["book",Net.discLabel(p.field)],pUnivLabel&&["pin",pUnivLabel]].filter(Boolean);
- const stat=(n,l)=>h("div",{class:"pst"},h("b",{},String(n)),h("span",{},l));
-
- const dmB=isSupa?h("button",{class:"btn pmsg",type:"button",onclick:async()=>{if(!SC.user)return authModal();const r=await SC.sb.rpc("start_dm",{other:p.id});if(r.error)return toast(r.error.message);openChat(r.data,p.name||p.username)}},ic("message"),sTr("راسل","Message","Message")):null;
- const videoB=h("button",{class:"btn",type:"button",onclick:()=>window.startPeerCall&&startPeerCall(p.id,p.name||p.username,true)},ic("video"),sTr("مكالمة فيديو","Video Call","Appel vidéo"));
- const audioB=h("button",{class:"btn",type:"button",onclick:()=>window.startPeerCall&&startPeerCall(p.id,p.name||p.username,false)},ic("phone"),sTr("صوت","Voice","Vocal"));
- const shareB=h("button",{class:"btn",type:"button",onclick:()=>Net.shareProfile(p)},ic("share"),sTr("مشاركة الملف","Share Profile","Partager"));
-
- const blB=isSupa?h("button",{class:"btn danger",onclick:async()=>{if(!SC.user)return authModal();const bl=SC.blocked.has(p.id);if(!bl&&!confirm("حظر هذا المستخدم؟"))return;const r=bl?await SC.sb.from("blocks").delete().match({blocker:SC.user.id,blocked:p.id}):await SC.sb.from("blocks").insert({blocker:SC.user.id,blocked:p.id});if(r.error)return toast(r.error.message);bl?SC.blocked.delete(p.id):SC.blocked.add(p.id);render()}},ic("ban"),SC.blocked.has(p.id)?sTr("إلغاء الحظر","Unblock","Débloquer"):sTr("حظر","Block","Bloquer")):null;
- const rpB=isSupa?h("button",{class:"btn",onclick:()=>reportModal({target_user:p.id})},ic("flag"),sTr("إبلاغ","Report","Signaler")):null;
- const vfB=SC.me&&SC.me.is_admin?h("button",{class:"btn",onclick:async()=>{const x=await SC.sb.rpc("admin_act",{act:p.verified?"unverify":"verify",tid:p.id});if(x.error)return toast(x.error.message);render()}},ic("star"),p.verified?"إلغاء التوثيق":"توثيق مميز"):null;
- const tcB=SC.me&&SC.me.is_admin?h("button",{class:"btn",onclick:async()=>{const x=await SC.sb.rpc("admin_act",{act:p.is_teacher?"unset_teacher":"set_teacher",tid:p.id});if(x.error)return toast(x.error.message);render()}},ic("cap"),p.is_teacher?"إزالة صفة الأستاذ":"اعتماد كأستاذ"):null;
-
- const cvu=p.cover_url&&okU(p.cover_url)&&typeof SUPA!=="undefined"&&p.cover_url.startsWith(SUPA.url+"/")?p.cover_url:"";
- box.append(h("section",{class:"card pcard"},h("div",{class:"pcover",style:cvu?"background-image:url('"+encodeURI(cvu).replace(/'/g,"%27")+"');background-size:cover;background-position:center":null}),
-  h("div",{class:"pid"},h("div",{class:"pav"},av(p,88)),
-   h("h3",{dir:"auto"},(p.name||p.username),p.verified?h("span",{class:"premium-badge"},ic("check",{w:2.6}),sTr("حساب مميز","Verified","Vérifié")):null,p.is_teacher?h("span",{class:"teacher-badge"},ic("cap"),sTr("أستاذ","Professor","Professeur")):null),
-   h("div",{class:"meta ltr-handle"},"@"+p.username),p.researcher_uid?uidChip(p.researcher_uid):null,
-   meta.length?h("ul",{class:"pmeta"},meta.map(([i,tx])=>h("li",{dir:"auto"},ic(i),h("span",{},tx)))):null,
-   p.bio?h("p",{class:"pbio",dir:"auto"},p.bio):null),
-  isSupa?h("div",{class:"pstats"},stat(pc.count||0,sTr("منشور","Posts","Posts")),h("div",{class:"pst"},sf,h("span",{},sTr("متابِع","Followers","Abonnés"))),stat(f2.count||0,sTr("يتابع","Following","Abonnements"))):null,
-  own?h("div",{class:"pact"},h("button",{class:"pri",type:"button",onclick:()=>editModal(p)},ic("pencil"),sTr("تعديل ملفي","Edit Profile","Modifier")),shareB):[
-   isSupa?h("div",{class:"pact"},fb,dmB):null,
-   h("div",{class:"pgrid"},connBtn,videoB,audioB,shareB),
-   isSupa?h("div",{class:"pgrid"},blB,rpB):null,
-   vfB?h("div",{class:"padmin"},h("div",{class:"plabel"},ic("shield"),"أدوات الإدارة"),h("div",{class:"pgrid"},vfB,tcB)):null
-  ]));
- const lst=h("div",{});box.append(lst);loadPosts(lst,{uid:p.id});
-}
+window.openProf=openProf;
 
 const square=(f,n)=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=c.height=n;const s=Math.min(i.width,i.height);
  c.getContext("2d").drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,n,n);c.toBlob(ok,"image/jpeg",.85)};i.onerror=no;i.src=URL.createObjectURL(f)});
@@ -810,14 +720,26 @@ function postModal(){
 }
 
 function authModal(){
- if(!(window.SUPA&&SUPA.url&&SUPA.key))return toast(sTr("وضع الشبكة المباشر مفعّل بالفعل دون حاجة لتسجيل بريد.","Live network mode is already active without email sign-in."));
- let up=false;const I=(ph,o)=>h("input",Object.assign({class:"cin",placeholder:ph},o||{}));
- const em=I(sTr("البريد الإلكتروني","Email","E-mail"),{type:"email",dir:"ltr"}),pw=I(sTr("كلمة المرور (8 أحرف على الأقل)","Password (8+ chars)","Mot de passe"),{type:"password"}),nm=I(sTr("الاسم الظاهر","Display Name","Nom")),un=I(sTr("اسم المستخدم بالإنجليزية: salah_01","Username (e.g. salah_01)","Identifiant"),{dir:"ltr"});
- const ag=h("input",{type:"checkbox"}),ex=h("div",{style:"display:none"},nm,un,h("label",{class:"meta",style:"display:flex;gap:6px;align-items:center"},ag,h("span",{},"أوافق على ",h("a",{href:"#",onclick:e=>{e.preventDefault();typeof legalModal==="function"&&legalModal()}},"الشروط وسياسة الخصوصية"),"، وعمري 16 سنة فأكثر"))),go=h("button",{class:"pri"},sTr("دخول","Sign in","Connexion")),sw=h("button",{class:"btn"},sTr("ليس لديك حساب؟ سجّل","Create account","Créer un compte"));
- sw.onclick=()=>{up=!up;ex.style.display=up?"":"none";go.textContent=up?sTr("إنشاء حساب","Sign up","S'inscrire"):sTr("دخول","Sign in","Connexion");sw.textContent=up?sTr("لديك حساب؟ ادخل","Already have an account?","Déjà un compte ?"):sTr("ليس لديك حساب؟ سجّل","Create account","Créer un compte")};
- go.onclick=async()=>{try{await loadSb();const e=em.value.trim(),p=pw.value;if(!e||p.length<8)return toast("أدخل بريدًا صحيحًا وكلمة مرور من 8 أحرف على الأقل");
-  if(up){if(!ag.checked)return toast("يجب الموافقة على الشروط وسياسة الخصوصية");const u=un.value.trim().toLowerCase();if(!/^[a-z0-9_]{3,20}$/.test(u))return toast("اسم المستخدم: 3–20 حرفًا إنجليزيًا أو أرقامًا أو _");
-   const r=await SC.sb.auth.signUp({email:e,password:p,options:{data:{username:u,name:nm.value.trim()||u},emailRedirectTo:location.origin+location.pathname}});if(r.error)return toast(authMsg(r.error));if(!r.data.session){toast("أرسلنا رابط تأكيد إلى بريدك الإلكتروني.");return}}
-  else{const r=await SC.sb.auth.signInWithPassword({email:e,password:p});if(r.error)return toast(authMsg(r.error))}m.remove()}catch(err){toast(authMsg(err))}};
- const m=modal(h("h3",{},sTr("👤 حساب Supabase الأكاديمي","👤 Supabase Academic Account","👤 Compte Supabase")),em,pw,ex,go,h("div",{class:"acts"},sw,h("button",{class:"btn",onclick:()=>m.remove()},t("cancel"))));
+ const m=modal(
+  h("div",{class:"auth-glass-head"},
+   h("span",{class:"auth-glass-pill"},ic("cap",{s:14})," 7Salah Scholar"),
+   h("h3",{style:"justify-content:center;margin:4px 0"},sTr("أهلاً بك في 7Salah Scholar","Welcome to 7Salah Scholar","Bienvenue sur 7Salah Scholar")),
+   h("p",{class:"meta",style:"line-height:1.7"},sTr("سجّل الدخول بنقرة واحدة عبر حساب Google لحفظ ملفك الأكاديمي وتخصصك ومزامنة أبحاثك باستمرار.","Sign in with one tap using Google to sync your academic profile, university track, and research permanently.","Connectez-vous avec Google pour synchroniser votre profil académique."))
+  ),
+  h("button",{class:"pri",type:"button",onclick:async()=>{
+   try{
+    if(window.ScholarAuth&&typeof window.ScholarAuth.signInWithGoogle==="function"){
+     await window.ScholarAuth.signInWithGoogle();
+     m.remove();
+     return;
+    }
+    toast(sTr("خدمة الدخول غير مهيأة حالياً.","Sign-in service unavailable right now.","Service indisponible."));
+   }catch(err){
+    if(!err||err.code!=="auth/popup-closed-by-user"){
+     toast(sTr("تعذر تسجيل الدخول عبر Google.","Could not sign in with Google.","Connexion Google impossible."));
+    }
+   }
+  }},ic("login",{s:16})," ",sTr("المتابعة باستخدام Google","Continue with Google","Continuer avec Google")),
+  h("div",{class:"acts"},h("button",{class:"btn",type:"button",onclick:()=>m.remove()},t("cancel")))
+ );
 }

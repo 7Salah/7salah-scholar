@@ -1,9 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { User } from "firebase/auth";
-import { AlertCircle, BarChart3, Lock, Loader2, ShieldAlert } from "lucide-react";
-import { fetchAdminMetricsApi } from "../api";
+import { AlertCircle, BadgeCheck, BarChart3, GraduationCap, Lock, Loader2, ShieldAlert, ShieldCheck, Trash2, Users } from "lucide-react";
+import {
+  deleteAdminPostApi,
+  fetchAdminMetricsApi,
+  fetchAdminOverviewApi,
+  patchAdminUserApi
+} from "../api";
 import { getStrings } from "../i18n";
-import { AdminMetrics, BriefLanguage, PriceChoice } from "../types";
+import { AdminMetrics, AdminOverviewData, BriefLanguage, PriceChoice } from "../types";
 
 interface AdminDashboardProps {
   uiLang: BriefLanguage;
@@ -62,15 +67,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 }) => {
   const t = getStrings(uiLang);
   const [days, setDays] = useState<7 | 30>(7);
+  const [adminView, setAdminView] = useState<"analytics" | "moderation">("analytics");
   const [metrics, setMetrics] = useState<AdminMetrics | null>(null);
+  const [overview, setOverview] = useState<AdminOverviewData | null>(null);
   const [loading, setLoading] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
   const [error, setError] = useState("");
+  const [busyActionId, setBusyActionId] = useState<string | null>(null);
 
   const loadMetrics = useCallback(async () => {
     if (!authReady) return;
     if (!user) {
       setMetrics(null);
+      setOverview(null);
       setAccessDenied(false);
       setError("");
       return;
@@ -80,8 +89,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setError("");
     setAccessDenied(false);
     try {
-      const data = await fetchAdminMetricsApi(days, uiLang);
-      setMetrics(data);
+      const [metricsData, overviewData] = await Promise.all([
+        fetchAdminMetricsApi(days, uiLang),
+        fetchAdminOverviewApi(uiLang).catch(() => null)
+      ]);
+      setMetrics(metricsData);
+      if (overviewData) setOverview(overviewData);
     } catch (err: any) {
       if (err?.status === 403 || err?.code === "FORBIDDEN") {
         setAccessDenied(true);
@@ -89,6 +102,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         setError(err?.message || t.genericError);
       }
       setMetrics(null);
+      setOverview(null);
     } finally {
       setLoading(false);
     }
@@ -97,6 +111,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     void loadMetrics();
   }, [loadMetrics]);
+
+  const handleToggleUserFlag = async (userId: string, field: "verified" | "isProfessor", currentVal: boolean) => {
+    setBusyActionId(userId);
+    try {
+      const updated = await patchAdminUserApi(userId, { [field]: !currentVal }, uiLang);
+      setOverview((prev) =>
+        prev
+          ? {
+              ...prev,
+              users: prev.users.map((u) => (u.id === userId ? { ...u, ...updated } : u))
+            }
+          : prev
+      );
+    } catch (err: any) {
+      setError(err?.message || t.genericError);
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    setBusyActionId(postId);
+    try {
+      await deleteAdminPostApi(postId, uiLang);
+      setOverview((prev) =>
+        prev
+          ? {
+              ...prev,
+              counts: { ...prev.counts, posts: Math.max(0, prev.counts.posts - 1) },
+              posts: prev.posts.filter((p) => p.id !== postId)
+            }
+          : prev
+      );
+    } catch (err: any) {
+      setError(err?.message || t.genericError);
+    } finally {
+      setBusyActionId(null);
+    }
+  };
 
   if (!user) {
     return (
@@ -162,21 +215,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] self-start sm:self-auto">
-          {([7, 30] as const).map((win) => (
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)]">
             <button
-              key={win}
               type="button"
-              onClick={() => setDays(win)}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
-                days === win
+              onClick={() => setAdminView("analytics")}
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors ${
+                adminView === "analytics"
                   ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              {win === 7 ? t.adminFilter7d : t.adminFilter30d}
+              <BarChart3 className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+              <span>{uiLang === "ar" ? "الإحصائيات" : "Analytics"}</span>
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setAdminView("moderation")}
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors ${
+                adminView === "moderation"
+                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+              <span>{uiLang === "ar" ? "الباحثون والمحتوى" : "Scholars & Posts"}</span>
+            </button>
+          </div>
+
+          {adminView === "analytics" && (
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)]">
+              {([7, 30] as const).map((win) => (
+                <button
+                  key={win}
+                  type="button"
+                  onClick={() => setDays(win)}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                    days === win
+                      ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {win === 7 ? t.adminFilter7d : t.adminFilter30d}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -194,7 +278,120 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {metrics && !loading && (
+      {adminView === "moderation" && overview && !loading && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            {[
+              { label: uiLang === "ar" ? "الباحثون المسجلون" : "Registered Scholars", val: overview.counts.users },
+              { label: uiLang === "ar" ? "المنشورات العلمية" : "Community Posts", val: overview.counts.posts },
+              { label: uiLang === "ar" ? "غرف الدراسة" : "Study Rooms", val: overview.counts.rooms },
+              { label: uiLang === "ar" ? "المجموعات" : "Groups", val: overview.counts.groups },
+              { label: uiLang === "ar" ? "متصلون الآن" : "Online Now", val: overview.counts.online }
+            ].map((stat) => (
+              <div key={stat.label} className="research-card p-4 space-y-1">
+                <p className="text-xs font-medium text-[var(--text-secondary)]">{stat.label}</p>
+                <p className="text-2xl font-extrabold tabular-nums text-[var(--text-primary)]">{stat.val}</p>
+              </div>
+            ))}
+          </div>
+
+          <section className="research-card p-4 sm:p-5 space-y-3">
+            <h2 className="text-sm font-extrabold text-[var(--text-primary)] flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[var(--gold-dark)]" />
+              <span>{uiLang === "ar" ? "إدارة وتوثيق الباحثين" : "Scholar Verification & Roles"}</span>
+            </h2>
+            {overview.users.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)]">{t.adminEmptyTable}</p>
+            ) : (
+              <div className="divide-y divide-[var(--border-card)]">
+                {overview.users.map((u) => (
+                  <div key={u.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-extrabold text-[var(--text-primary)] truncate">{u.name}</span>
+                        <span className="text-xs text-[var(--text-secondary)]" dir="ltr">@{u.username}</span>
+                        {u.verified && <BadgeCheck className="w-4 h-4 text-blue-600 shrink-0" />}
+                        {u.isProfessor && <GraduationCap className="w-4 h-4 text-[var(--gold-dark)] shrink-0" />}
+                      </div>
+                      <p className="text-xs text-[var(--text-secondary)] truncate">
+                        {[u.academicTitle, u.field, u.university].filter(Boolean).join(" · ") || "—"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={busyActionId === u.id}
+                        onClick={() => void handleToggleUserFlag(u.id, "verified", Boolean(u.verified))}
+                        className={`min-h-[34px] px-3 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                          u.verified
+                            ? "border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                            : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {u.verified
+                          ? (uiLang === "ar" ? "موثّق ✓" : "Verified ✓")
+                          : (uiLang === "ar" ? "توثيق الحساب" : "Verify")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyActionId === u.id}
+                        onClick={() => void handleToggleUserFlag(u.id, "isProfessor", Boolean(u.isProfessor))}
+                        className={`min-h-[34px] px-3 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                          u.isProfessor
+                            ? "border-[var(--gold)] bg-[var(--tag-bg)] text-[var(--gold-text)]"
+                            : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {u.isProfessor
+                          ? (uiLang === "ar" ? "أستاذ / مشرف ✓" : "Professor ✓")
+                          : (uiLang === "ar" ? "شارة أستاذ" : "Professor")}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="research-card p-4 sm:p-5 space-y-3">
+            <h2 className="text-sm font-extrabold text-[var(--text-primary)]">
+              {uiLang === "ar" ? "إشراف المنشورات في المجتمع" : "Community Posts Moderation"}
+            </h2>
+            {overview.posts.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)]">{t.adminEmptyTable}</p>
+            ) : (
+              <div className="divide-y divide-[var(--border-card)]">
+                {overview.posts.map((post) => (
+                  <div key={post.id} className="py-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                        <span className="font-bold text-[var(--text-primary)]">{post.authorName}</span>
+                        <span dir="ltr">@{post.authorHandle}</span>
+                        {post.field && <span>· {post.field}</span>}
+                      </div>
+                      <p className="text-sm font-bold text-[var(--text-primary)]">{post.title}</p>
+                      {post.body && (
+                        <p className="text-xs text-[var(--text-secondary)] line-clamp-2">{post.body}</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyActionId === post.id}
+                      onClick={() => void handleDeletePost(post.id)}
+                      className="min-h-[34px] px-3 rounded-lg border border-[var(--status-err)]/35 bg-[var(--status-err-bg)] text-xs font-bold text-[var(--status-err)] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{uiLang === "ar" ? "حذف" : "Delete"}</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {adminView === "analytics" && metrics && !loading && (
         <>
           {/* KPI Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">

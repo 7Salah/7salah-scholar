@@ -432,6 +432,8 @@
     featuredOnly: false,
     showFeaturedStrip: true,
     activeSlug: null,
+    activeGlobalSlug: null,
+    activeGlobal: null,
     profileData: null,
     profileLoading: false,
     profileTab: "overview",
@@ -957,7 +959,12 @@
 
     return h("article", {
       class: "univ-card" + (compact ? " is-compact" : "") + (isMine ? " is-mine" : "") + (extra.isOran ? " is-oran" : ""),
-      "data-slug": inst.slug
+      "data-slug": inst.slug,
+      style: "cursor:pointer",
+      onclick: (e) => {
+        if (e.target && e.target.closest && e.target.closest("button,a")) return;
+        openInstitutionProfile(inst.slug);
+      }
     },
       h("div", { class: "univ-card-media", onclick: () => openInstitutionProfile(inst.slug) },
         coverNode(inst, compact ? "is-compact" : ""),
@@ -1016,60 +1023,102 @@
   function globalMajors(g) {
     return (S.lang === "ar" ? g.majorsAr : S.lang === "fr" ? g.majorsFr : g.majorsEn) || [];
   }
+  function openGlobalUniversityProfile(gOrSlug) {
+    const list = Array.isArray(global.SA_GLOBAL_UNIVERSITIES) ? global.SA_GLOBAL_UNIVERSITIES : [];
+    const found = typeof gOrSlug === "string"
+      ? list.find((x) => x.slug === gOrSlug || x.shortName === gOrSlug)
+      : gOrSlug;
+    if (!found) {
+      US.scope = "global";
+      go("univ");
+      return;
+    }
+    US.scope = "global";
+    US.activeGlobal = found;
+    US.activeGlobalSlug = found.slug || found.shortName || "";
+    S.tab = "univg";
+    render();
+    window.scrollTo(0, 0);
+  }
   function openGlobalUniversityModal(g) {
+    openGlobalUniversityProfile(g);
+  }
+  function renderGlobalUniversityProfileView(v) {
+    v.replaceChildren();
+    const list = Array.isArray(global.SA_GLOBAL_UNIVERSITIES) ? global.SA_GLOBAL_UNIVERSITIES : [];
+    const g = US.activeGlobal || list.find((x) => x.slug === US.activeGlobalSlug || x.shortName === US.activeGlobalSlug);
+    if (!g) {
+      US.scope = "global";
+      go("univ");
+      return;
+    }
     const loc = resolveInstLocation(g, true);
     const majors = globalMajors(g);
-    const body = h("div", { class: "univ-global-modal" },
-      globalCoverNode(g, "is-profile-banner"),
-      h("div", { class: "univ-card-meta-line" },
-        (S.lang === "ar" ? g.countryAr : S.lang === "fr" ? g.countryFr : g.countryEn) +
-        " · " +
-        (S.lang === "ar" ? g.cityAr : S.lang === "fr" ? g.cityFr : g.cityEn) +
-        (g.establishedYear ? " · " + tr3("تأسست " + g.establishedYear, "Est. " + g.establishedYear, "Fondée en " + g.establishedYear) : "")
-      ),
-      buildLocationLine(g, true),
-      h("div", { class: "univ-global-block" },
-        h("b", {}, tr3("بماذا تتميز", "What Sets It Apart", "Points distinctifs")),
-        h("p", { dir: "auto" }, globalDistinction(g))
-      ),
-      h("div", { class: "univ-global-block" },
-        h("b", {}, ic("award", { s: 14 }), " ", tr3("أبرز الإنجازات العلمية", "Scientific Achievements", "Réalisations scientifiques")),
-        h("p", { dir: "auto" }, globalAchievements(g))
-      ),
-      majors.length ? h("div", { class: "univ-global-block" },
-        h("b", {}, tr3("أبرز التخصصات", "Key Majors & Fields", "Filières principales")),
-        h("div", { class: "univ-card-majors", style: "margin-top:6px" }, majors.map((mj) =>
-          h("span", { class: "univ-major-tag", dir: "auto" }, mj)
-        ))
-      ) : null,
-      h("div", { class: "univ-global-block" },
-        h("b", {}, ic("globe", { s: 14 }), " ", tr3("الموقع والحسابات الرسمية", "Official Website & Social Channels", "Site & Réseaux officiels")),
-        buildSocialRow(g, true, true)
-      )
-    );
+    const countryStr = S.lang === "ar" ? g.countryAr : S.lang === "fr" ? g.countryFr : g.countryEn;
+    const cityStr = S.lang === "ar" ? g.cityAr : S.lang === "fr" ? g.cityFr : g.cityEn;
 
-    const m = modal(
-      h("h3", { dir: "auto" }, globalInstName(g)),
-      body,
-      h("div", { class: "acts" },
+    v.append(
+      h("div", { class: "univ-profile-backbar" },
         h("button", {
-          class: "btn univ-wayfinder-btn",
+          class: "btn",
           type: "button",
-          onclick: () => openWhereIsMyUniversityModal(g, true)
-        }, ic("navigation", { s: 14 }), " ", tr3("أين جامعتي؟ / الاتجاهات", "Where is it? Directions", "Itinéraire")),
-        h("a", { class: "btn", href: loc.mapUrl, target: "_blank", rel: "noopener noreferrer" }, ic("pin", { s: 14 }), " ", tr3("الخريطة", "Map", "Carte")),
-        h("button", {
-          class: "btn fill",
-          type: "button",
-          onclick: () => {
-            m.remove();
-            S.q = g.shortName || g.nameEn;
-            S.sub = "res";
-            go("res");
-            if (typeof doSearch === "function") doSearch();
-          }
-        }, ic("search", { s: 14 }), " ", tr3("بحث الأبحاث", "Search Papers", "Rechercher")),
-        h("button", { class: "btn", type: "button", onclick: () => m.remove() }, t("close"))
+          onclick: () => { US.scope = "global"; go("univ"); }
+        }, ic(S.lang === "ar" ? "arrow-right" : "arrow-left", { s: 15 }), " ", tr3("العودة إلى الجامعات العالمية", "Back to Global Directory", "Retour à l'annuaire mondial"))
+      ),
+      h("div", { class: "univ-shell" },
+        h("section", { class: "card univ-profile-hero" },
+          globalCoverNode(g, "is-profile-banner"),
+          h("div", { class: "univ-profile-head" },
+            h("div", { class: "univ-profile-crest" },
+              h("div", { class: "univ-logo-box", style: "width:74px;height:74px" },
+                h("span", { class: "univ-mono", dir: "ltr", style: "font-size:1.1rem" }, (g.shortName || "GU").slice(0, 4).toUpperCase())
+              )
+            ),
+            h("div", { class: "univ-profile-titleblock" },
+              h("div", { class: "univ-card-meta-line" },
+                countryStr + " · " + cityStr + (g.establishedYear ? " · " + tr3("تأسست " + g.establishedYear, "Est. " + g.establishedYear, "Fondée en " + g.establishedYear) : "")
+              ),
+              h("h1", { class: "univ-profile-title", dir: "auto" }, globalInstName(g)),
+              g.nameEn !== globalInstName(g) ? h("div", { class: "univ-profile-alt", dir: "ltr" }, g.nameEn) : null,
+              buildLocationLine(g, true)
+            )
+          ),
+          h("p", { class: "univ-profile-desc", dir: "auto" }, globalDistinction(g)),
+          globalAchievements(g) ? h("div", { class: "univ-card-achieve", style: "margin:0 18px 12px", dir: "auto" }, ic("award", { s: 14 }), " ", globalAchievements(g)) : null,
+          h("div", { class: "univ-profile-social" },
+            h("span", { class: "univ-profile-social-lbl" }, tr3("الموقع والحسابات الرسمية:", "Official Website & Social Channels:", "Site & Réseaux officiels :")),
+            buildSocialRow(g, true, true)
+          ),
+          h("div", { class: "univ-profile-actions" },
+            h("button", {
+              class: "btn univ-wayfinder-btn",
+              type: "button",
+              onclick: () => openWhereIsMyUniversityModal(g, true)
+            }, ic("navigation", { s: 15 }), " ", tr3("أين جامعتي؟ / الاتجاهات GPS", "Where is it? GPS", "Où est mon univ. ?")),
+            loc.mapUrl ? h("a", {
+              class: "btn",
+              href: loc.mapUrl,
+              target: "_blank",
+              rel: "noopener noreferrer"
+            }, ic("pin", { s: 15 }), " ", tr3("خرائط Google", "Google Maps", "Carte")) : null,
+            h("button", {
+              class: "btn fill",
+              type: "button",
+              onclick: () => {
+                S.q = g.shortName || g.nameEn;
+                S.sub = "res";
+                go("res");
+                if (typeof doSearch === "function") doSearch();
+              }
+            }, ic("search", { s: 15 }), " ", tr3("بحث الأبحاث", "Search Papers", "Rechercher"))
+          )
+        ),
+        majors.length ? h("section", { class: "card" },
+          h("h3", {}, ic("cap"), " ", tr3("أبرز التخصصات العلمية", "Key Academic Majors & Fields", "Filières principales")),
+          h("div", { class: "univ-card-majors", style: "margin-top:8px" }, majors.map((mj) =>
+            h("span", { class: "univ-major-tag", dir: "auto" }, mj)
+          ))
+        ) : null
       )
     );
   }
@@ -1150,8 +1199,15 @@
       const cards = matches.map((g) => {
         const majors = globalMajors(g);
         const cityDisplay = S.lang === "ar" ? (g.cityAr + " · " + g.countryAr) : S.lang === "fr" ? (g.cityFr + " · " + g.countryFr) : (g.cityEn + " · " + g.countryEn);
-        return h("article", { class: "univ-card is-global" },
-          h("div", { class: "univ-card-media", onclick: () => openGlobalUniversityModal(g) },
+        return h("article", {
+          class: "univ-card is-global",
+          style: "cursor:pointer",
+          onclick: (e) => {
+            if (e.target && e.target.closest && e.target.closest("button,a")) return;
+            openGlobalUniversityProfile(g);
+          }
+        },
+          h("div", { class: "univ-card-media", onclick: () => openGlobalUniversityProfile(g) },
             globalCoverNode(g, ""),
             h("span", { class: "univ-priority-pill is-global" }, g.shortName || g.countryCode),
             h("div", { class: "univ-card-crest" },
@@ -1162,7 +1218,7 @@
           ),
           h("div", { class: "univ-card-body" },
             h("div", { class: "univ-card-meta-line" }, cityDisplay + (g.establishedYear ? " · " + g.establishedYear : "")),
-            h("h3", { class: "univ-card-title", dir: "auto", onclick: () => openGlobalUniversityModal(g) }, globalInstName(g)),
+            h("h3", { class: "univ-card-title", dir: "auto", onclick: () => openGlobalUniversityProfile(g) }, globalInstName(g)),
             h("div", { class: "univ-card-sub", dir: "ltr" }, g.nameEn !== globalInstName(g) ? g.nameEn : (g.nameAr || "")),
             buildLocationLine(g, true),
             h("p", { class: "univ-card-highlight", dir: "auto" }, globalDistinction(g)),
@@ -1172,7 +1228,7 @@
             )) : null,
             buildSocialRow(g, true, false),
             h("div", { class: "univ-card-foot" },
-              h("button", { class: "btn fill", type: "button", onclick: () => openGlobalUniversityModal(g) }, tr3("التفاصيل", "Details", "Détails")),
+              h("button", { class: "btn fill", type: "button", onclick: () => openGlobalUniversityProfile(g) }, tr3("التفاصيل", "Details", "Détails")),
               h("button", {
                 class: "btn",
                 type: "button",
@@ -1241,7 +1297,7 @@
               ))
         ),
         h("div", { class: "univ-hero-actions" },
-          !isGlobal ? h("button", {
+          !isGlobal && Boolean(global.__7SALAH_IS_ADMIN__) ? h("button", {
             class: "btn univ-admin-btn",
             type: "button",
             onclick: () => openUniversitiesAdminModal()
@@ -1689,11 +1745,11 @@
             if (typeof newGroupModal === "function") newGroupModal({ university: inst.nameAr, institutionId: inst.id });
           }
         }, ic("users", { s: 15 }), " ", tr3("إنشاء مجموعة دراسية", "Create Study Group", "Créer un groupe")),
-        h("button", {
+        Boolean(global.__7SALAH_IS_ADMIN__) ? h("button", {
           class: "btn",
           type: "button",
           onclick: () => openUniversitiesAdminModal(inst)
-        }, ic("pencil", { s: 14 }), " ", tr3("تعديل (إدارة)", "Admin Edit", "Modifier"))
+        }, ic("pencil", { s: 14 }), " ", tr3("تعديل (إدارة)", "Admin Edit", "Modifier")) : null
       )
     );
     host.append(profileHero);
@@ -2580,16 +2636,34 @@
     TABS.splice(libIdx >= 0 ? libIdx + 1 : 3, 0, ["univ", "nUniv", icp("cap")]);
   }
   TABMAP.univp = "univ";
+  TABMAP.univg = "univ";
   VIEWS.univ = renderUniversitiesView;
   VIEWS.univp = renderUniversityProfileView;
+  VIEWS.univg = renderGlobalUniversityProfileView;
   if (typeof buildTabs === "function") buildTabs();
 
   // Override legacy openInst safely so any existing profile link opens our full national profile
   global.openInstitutionProfile = openInstitutionProfile;
+  global.openGlobalUniversityProfile = openGlobalUniversityProfile;
   global.openInst = openInstitutionProfile;
   global.createInstitutionPicker = createInstitutionPicker;
   global.openUniversitiesAdminModal = openUniversitiesAdminModal;
   global.joinInstitutionSilently = joinInstitutionSilently;
+
+  // Trigger cold-load route if page opened directly to #tab=univ, #univ=..., or #univg=...
+  try {
+    const rawH = location.hash || "";
+    const mUniv = rawH.match(/^#univ=([^&#]+)/);
+    const mUnivG = rawH.match(/^#univg=([^&#]+)/);
+    if (mUniv && mUniv[1]) {
+      openInstitutionProfile(decodeURIComponent(mUniv[1]));
+    } else if (mUnivG && mUnivG[1]) {
+      openGlobalUniversityProfile(decodeURIComponent(mUnivG[1]));
+    } else if (S.tab === "univ" || S.tab === "univp" || S.tab === "univg" || /^#tab=(univ|univp|univg)\b/i.test(rawH)) {
+      if (!VIEWS[S.tab]) S.tab = "univ";
+      if (typeof render === "function") render();
+    }
+  } catch (_) {}
 
   // Hook Home overview to surface Algerian Universities Directory card cleanly
   if (typeof global.renderAcademicOverview === "function") {

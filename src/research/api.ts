@@ -4,6 +4,8 @@ import { validateBriefQuality } from "./quality";
 import {
   AcademicSource,
   AdminMetrics,
+  AdminOverviewData,
+  AdminOverviewUser,
   ALL_PLATFORMS,
   BriefLanguage,
   ExplanationLevel,
@@ -640,4 +642,44 @@ export async function fetchAdminMetricsApi(
     STARTUP_API_TIMEOUT_MS
   );
   return res.metrics;
+}
+
+export async function fetchAdminOverviewApi(
+  uiLang: BriefLanguage
+): Promise<AdminOverviewData> {
+  return requestJson<AdminOverviewData>(
+    "/api/admin/overview",
+    "GET",
+    undefined,
+    uiLang,
+    STARTUP_API_TIMEOUT_MS
+  );
+}
+
+export async function deleteAdminPostApi(
+  postId: string,
+  uiLang: BriefLanguage
+): Promise<void> {
+  await requestJson(
+    `/api/admin/posts/${encodeURIComponent(postId)}`,
+    "DELETE",
+    undefined,
+    uiLang,
+    STARTUP_API_TIMEOUT_MS
+  );
+}
+
+export async function patchAdminUserApi(
+  userId: string,
+  patch: { verified?: boolean; isProfessor?: boolean; academicTitle?: string },
+  uiLang: BriefLanguage
+): Promise<AdminOverviewUser> {
+  const res = await requestJson<{ ok: boolean; user: AdminOverviewUser }>(
+    `/api/admin/users/${encodeURIComponent(userId)}`,
+    "PATCH",
+    patch,
+    uiLang,
+    STARTUP_API_TIMEOUT_MS
+  );
+  return res.user;
 }
