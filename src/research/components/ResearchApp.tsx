@@ -16,7 +16,6 @@ import {
   UserCircle2,
   Users
 } from "lucide-react";
-import type { Language as ProfileLanguage } from "../../profile/types";
 import {
   completeEmailLinkSignIn,
   getPendingEmailForLink,
@@ -24,6 +23,7 @@ import {
   isEmailLinkCallbackInUrl,
   ScholarAuth
 } from "../../lib/firebase";
+import { toBriefLanguage, useAppLanguage } from "../../lib/languageStore";
 import {
   askFollowUpQuestion,
   fetchQuotaStatus,
@@ -41,7 +41,6 @@ import {
 } from "../quality";
 import {
   ALL_PLATFORMS,
-  BriefLanguage,
   ExplanationLevel,
   FollowUpMessage,
   HistoryEntry,
@@ -53,9 +52,29 @@ import {
 } from "../types";
 import { SearchForm } from "./SearchForm";
 
-const AcademicBriefView = lazy(() =>
-  import("./AcademicBriefView").then((m) => ({ default: m.AcademicBriefView }))
-);
+// Preloadable dynamic imports for all main tab routes & tools
+const loadHomeTab = () => import("../../tabs/HomeTab").then((m) => ({ default: m.HomeTab }));
+const loadUniversitiesTab = () =>
+  import("../../tabs/UniversitiesTab").then((m) => ({ default: m.UniversitiesTab }));
+const loadCommunityTab = () =>
+  import("../../tabs/CommunityTab").then((m) => ({ default: m.CommunityTab }));
+const loadProfilePage = () =>
+  import("../../profile/ProfilePage").then((m) => ({ default: m.ProfilePage }));
+const loadAcademicBriefView = () =>
+  import("./AcademicBriefView").then((m) => ({ default: m.AcademicBriefView }));
+const loadCompareView = () =>
+  import("./CompareView").then((m) => ({ default: m.CompareView }));
+const loadHistoryView = () =>
+  import("./HistoryView").then((m) => ({ default: m.HistoryView }));
+
+const HomeTab = lazy(loadHomeTab);
+const UniversitiesTab = lazy(loadUniversitiesTab);
+const CommunityTab = lazy(loadCommunityTab);
+const ProfilePage = lazy(loadProfilePage);
+const AcademicBriefView = lazy(loadAcademicBriefView);
+const CompareView = lazy(loadCompareView);
+const HistoryView = lazy(loadHistoryView);
+
 const AdminDashboard = lazy(() =>
   import("./AdminDashboard").then((m) => ({ default: m.AdminDashboard }))
 );
@@ -68,23 +87,14 @@ const BriefFeedbackBar = lazy(() =>
 const CommunitySection = lazy(() =>
   import("./CommunitySection").then((m) => ({ default: m.CommunitySection }))
 );
-const CompareView = lazy(() =>
-  import("./CompareView").then((m) => ({ default: m.CompareView }))
-);
 const FollowUpChat = lazy(() =>
   import("./FollowUpChat").then((m) => ({ default: m.FollowUpChat }))
-);
-const HistoryView = lazy(() =>
-  import("./HistoryView").then((m) => ({ default: m.HistoryView }))
 );
 const LegalPage = lazy(() =>
   import("./LegalPage").then((m) => ({ default: m.LegalPage }))
 );
 const PremiumWaitlistPage = lazy(() =>
   import("./PremiumWaitlistPage").then((m) => ({ default: m.PremiumWaitlistPage }))
-);
-const ProfilePage = lazy(() =>
-  import("../../profile/ProfilePage").then((m) => ({ default: m.ProfilePage }))
 );
 const SettingsModal = lazy(() =>
   import("./SettingsModal").then((m) => ({ default: m.SettingsModal }))
@@ -94,7 +104,10 @@ const StudyPlanPanel = lazy(() =>
 );
 
 type ActiveTab =
+  | "home"
   | "research"
+  | "universities"
+  | "community"
   | "compare"
   | "history"
   | "profile"
@@ -129,34 +142,54 @@ function stripBasePrefix(pathname: string): string {
   return p.replace(/\/+$/, "") || "/";
 }
 
+function normalizeTabToken(raw?: string | null): ActiveTab | null {
+  const tok = (raw || "").trim().toLowerCase();
+  if (!tok) return null;
+  if (tok === "home") return "home";
+  if (tok === "univ" || tok === "universities") return "universities";
+  if (tok === "com" || tok === "community") return "community";
+  if (tok === "res" || tok === "research" || tok === "search") return "research";
+  if (tok === "me" || tok === "profile" || tok === "account") return "profile";
+  if (tok === "compare") return "compare";
+  if (tok === "history") return "history";
+  if (tok === "premium") return "premium";
+  if (tok === "admin") return "admin";
+  if (tok === "terms") return "terms";
+  if (tok === "privacy") return "privacy";
+  return null;
+}
+
 function tabFromPathname(pathname: string): ActiveTab {
   const clean = stripBasePrefix(pathname);
-  if (clean === "/admin") return "admin";
-  if (clean === "/profile" || clean.startsWith("/profile/")) return "profile";
+  if (clean === "/research") return "research";
+  if (clean === "/universities") return "universities";
+  if (clean === "/community") return "community";
   if (clean === "/compare") return "compare";
   if (clean === "/history") return "history";
+  if (clean === "/profile" || clean.startsWith("/profile/")) return "profile";
   if (clean === "/premium") return "premium";
+  if (clean === "/admin") return "admin";
   if (clean === "/terms") return "terms";
   if (clean === "/privacy") return "privacy";
-  return "research";
+  return "home";
 }
 
 function tabFromLocation(): ActiveTab {
-  if (typeof window === "undefined") return "research";
+  if (typeof window === "undefined") return "home";
   const params = new URLSearchParams(window.location.search);
-  const qTab = params.get("tab")?.trim().toLowerCase();
-  if (
-    qTab === "admin" ||
-    qTab === "profile" ||
-    qTab === "compare" ||
-    qTab === "history" ||
-    qTab === "premium" ||
-    qTab === "terms" ||
-    qTab === "privacy" ||
-    qTab === "research"
-  ) {
-    return qTab;
+  const qTab = normalizeTabToken(params.get("tab"));
+  if (qTab) return qTab;
+
+  const go = params.get("go")?.trim().toLowerCase();
+  if (go === "search") return "research";
+  if (go === "study") return "home";
+
+  const hashMatch = window.location.hash.match(/(?:^|[#&])tab=([^&]+)/i);
+  if (hashMatch && hashMatch[1]) {
+    const hTab = normalizeTabToken(decodeURIComponent(hashMatch[1]));
+    if (hTab) return hTab;
   }
+
   return tabFromPathname(window.location.pathname);
 }
 
@@ -176,27 +209,36 @@ function profileHandleFromLocation(): string | null {
 function pathForTab(tab: ActiveTab, handle?: string | null): string {
   const prefix = activeBasePrefix();
   switch (tab) {
-    case "admin":
-      return `${prefix}/admin`;
-    case "profile":
-      return handle ? `${prefix}/profile?u=${encodeURIComponent(handle)}` : `${prefix}/profile`;
+    case "home":
+      return `${prefix || "/"}`;
+    case "universities":
+      return `${prefix}/universities`;
+    case "community":
+      return `${prefix}/community`;
+    case "research":
+      return `${prefix}/research`;
     case "compare":
       return `${prefix}/compare`;
     case "history":
       return `${prefix}/history`;
+    case "profile":
+      return handle ? `${prefix}/profile?u=${encodeURIComponent(handle)}` : `${prefix}/profile`;
     case "premium":
       return `${prefix}/premium`;
+    case "admin":
+      return `${prefix}/admin`;
     case "terms":
       return `${prefix}/terms`;
     case "privacy":
       return `${prefix}/privacy`;
     default:
-      return `${prefix}/research`;
+      return `${prefix || "/"}`;
   }
 }
 
+// Theme-matched Suspense fallback (zero white flash on light OR dark mode)
 const LazySectionFallback: React.FC = () => (
-  <div className="research-card p-5 sm:p-6 space-y-4">
+  <div className="min-h-[45dvh] rounded-[22px] bg-[var(--bg-card)] border border-[var(--border-card)] shadow-[var(--card-shadow)] p-5 sm:p-6 space-y-4">
     <div className="flex items-center gap-3">
       <div className="skeleton-box w-10 h-10 rounded-full shrink-0" />
       <div className="flex-1 space-y-2">
@@ -204,7 +246,7 @@ const LazySectionFallback: React.FC = () => (
         <div className="skeleton-box h-3 w-1/3" />
       </div>
     </div>
-    <div className="skeleton-box h-20 w-full" />
+    <div className="skeleton-box h-24 w-full" />
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div className="skeleton-box h-24 w-full" />
       <div className="skeleton-box h-24 w-full" />
@@ -213,20 +255,9 @@ const LazySectionFallback: React.FC = () => (
 );
 
 export const ResearchApp: React.FC = () => {
-  const [uiLang, setUiLang] = useState<BriefLanguage>(() => {
-    try {
-      const saved = localStorage.getItem("7s_lang");
-      if (saved === "en") return "en";
-    } catch {}
-    return "ar";
-  });
-  const [profileLang, setProfileLang] = useState<ProfileLanguage>(() => {
-    try {
-      const saved = localStorage.getItem("7s_lang");
-      if (saved === "en" || saved === "fr" || saved === "ar") return saved;
-    } catch {}
-    return "ar";
-  });
+  const [appLang, setAppLang] = useAppLanguage();
+  const briefLang = toBriefLanguage(appLang);
+
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem("7s_theme");
@@ -237,10 +268,8 @@ export const ResearchApp: React.FC = () => {
       return false;
     }
   });
+
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => tabFromLocation());
-  const fullPlatformHref = activeBasePrefix()
-    ? `${activeBasePrefix()}/legacy-platform.html`
-    : "/";
   const [profileHandle, setProfileHandle] = useState<string | null>(() =>
     profileHandleFromLocation()
   );
@@ -297,7 +326,8 @@ export const ResearchApp: React.FC = () => {
   const resultsAnchorRef = useRef<HTMLDivElement | null>(null);
   const startupLoggedRef = useRef(false);
 
-  const t = getStrings(uiLang);
+  const t = getStrings(briefLang);
+  const emblemSrc = `${import.meta.env.BASE_URL}assets/aistudio/1796885451652_6dea4665.jpg`;
 
   const navigateTab = useCallback((nextTab: ActiveTab, nextProfileHandle: string | null = null) => {
     setActiveTab(nextTab);
@@ -314,6 +344,20 @@ export const ResearchApp: React.FC = () => {
     }
   }, []);
 
+  // Preload main tab routes right after initial mount so switching tabs never stalls
+  useEffect(() => {
+    const preloadTimer = window.setTimeout(() => {
+      void loadHomeTab();
+      void loadUniversitiesTab();
+      void loadCommunityTab();
+      void loadProfilePage();
+      void loadCompareView();
+      void loadHistoryView();
+      void loadAcademicBriefView();
+    }, 120);
+    return () => window.clearTimeout(preloadTimer);
+  }, []);
+
   useEffect(() => {
     if (!startupLoggedRef.current) {
       startupLoggedRef.current = true;
@@ -327,17 +371,12 @@ export const ResearchApp: React.FC = () => {
       setProfileHandle(profileHandleFromLocation());
     };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    window.addEventListener("hashchange", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("hashchange", onPop);
+    };
   }, []);
-
-  useEffect(() => {
-    const activeDocLang = activeTab === "profile" ? profileLang : uiLang;
-    document.documentElement.lang = activeDocLang;
-    document.documentElement.dir = activeDocLang === "ar" ? "rtl" : "ltr";
-    try {
-      localStorage.setItem("7s_lang", activeDocLang);
-    } catch {}
-  }, [uiLang, profileLang, activeTab]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
@@ -351,12 +390,12 @@ export const ResearchApp: React.FC = () => {
     async (signedInUser: User | null) => {
       try {
         if (signedInUser) {
-          const res = await syncAccountSession(uiLang);
+          const res = await syncAccountSession(briefLang);
           setQuota(res.quota);
           setIsAdmin(Boolean(res.isAdmin));
         } else {
           setIsAdmin(false);
-          const res = await fetchQuotaStatus(uiLang);
+          const res = await fetchQuotaStatus(briefLang);
           setQuota(res.quota);
         }
         console.info("[7Salah Startup] 6/6 Quota sync complete.");
@@ -365,7 +404,7 @@ export const ResearchApp: React.FC = () => {
         console.warn("[7Salah Startup] 6/6 Quota sync fell back to guest defaults:", err);
       }
     },
-    [uiLang]
+    [briefLang]
   );
 
   // Load Firebase Auth and quota completely in the background after initial guest render
@@ -393,7 +432,7 @@ export const ResearchApp: React.FC = () => {
       if (nextUser) {
         try {
           const fsService = await import("../firestoreService");
-          await fsService.ensureUserAccount(nextUser, uiLang);
+          await fsService.ensureUserAccount(nextUser, briefLang);
           const cloudEntries = await fsService.loadUserBriefsFromFirestore(nextUser.uid);
           if (active && cloudEntries.length > 0) {
             setHistory(cloudEntries);
@@ -407,7 +446,6 @@ export const ResearchApp: React.FC = () => {
       void refreshQuota(nextUser);
     });
 
-    // Trigger non-blocking background initialization
     initFirebaseAuthBackground();
 
     if (isEmailLinkCallbackInUrl()) {
@@ -424,7 +462,6 @@ export const ResearchApp: React.FC = () => {
       }
     }
 
-    // Immediate non-blocking guest quota fetch
     void refreshQuota(ScholarAuth.getUser());
 
     return () => {
@@ -432,7 +469,7 @@ export const ResearchApp: React.FC = () => {
       unsub();
       window.clearTimeout(authSafetyTimer);
     };
-  }, [refreshQuota, uiLang]);
+  }, [refreshQuota, briefLang]);
 
   useEffect(() => {
     if (!loadingBrief) {
@@ -491,7 +528,7 @@ export const ResearchApp: React.FC = () => {
           platforms,
           lang: "auto"
         },
-        uiLang
+        briefLang
       );
 
       if (result?.quota) setQuota(result.quota);
@@ -543,7 +580,7 @@ export const ResearchApp: React.FC = () => {
     setSwitchingLevel(true);
     setBriefError("");
     try {
-      const variant = await rewriteBriefLevel(currentBrief, targetLevel, uiLang);
+      const variant = await rewriteBriefLevel(currentBrief, targetLevel, briefLang);
       const nextCache = { ...levelCache, [targetLevel]: variant };
       setLevelCache(nextCache);
       setActiveLevel(targetLevel);
@@ -568,7 +605,7 @@ export const ResearchApp: React.FC = () => {
     setAskingFollowUp(true);
 
     try {
-      const res = await askFollowUpQuestion(currentBrief, question, optimistic, uiLang);
+      const res = await askFollowUpQuestion(currentBrief, question, optimistic, briefLang);
       const assistantMsg: FollowUpMessage = {
         id: `a_${Date.now()}`,
         role: "assistant",
@@ -599,7 +636,7 @@ export const ResearchApp: React.FC = () => {
     setGeneratingStudyPlan(true);
     setBriefError("");
     try {
-      const plan = await generateStudyPlan(currentBrief, uiLang);
+      const plan = await generateStudyPlan(currentBrief, briefLang);
       setStudyPlan(plan);
       syncEntryToHistory(currentBrief, levelCache, followUps, plan);
     } catch (err: any) {
@@ -641,21 +678,45 @@ export const ResearchApp: React.FC = () => {
     }
   };
 
+  const labelHome = appLang === "ar" ? "الرئيسية" : appLang === "fr" ? "Accueil" : "Home";
+  const labelSearch = appLang === "ar" ? "بحث" : appLang === "fr" ? "Recherche" : "Search";
+  const labelUniversities =
+    appLang === "ar" ? "الجامعات" : appLang === "fr" ? "Universités" : "Universities";
+  const labelCommunity =
+    appLang === "ar" ? "المجتمع" : appLang === "fr" ? "Communauté" : "Community";
+  const labelAccount = appLang === "ar" ? "حسابي" : appLang === "fr" ? "Compte" : "Account";
+  const labelAdmin = appLang === "ar" ? "لوحة المسؤول" : appLang === "fr" ? "Admin" : "Admin";
+  const labelCompare = appLang === "ar" ? "مقارنة" : appLang === "fr" ? "Comparer" : t.navCompare;
+  const labelHistory = appLang === "ar" ? "السجل" : appLang === "fr" ? "Historique" : t.navHistory;
+
+  const isSearchCluster =
+    activeTab === "research" ||
+    activeTab === "compare" ||
+    activeTab === "history" ||
+    activeTab === "premium";
+
   return (
-    <div className="min-h-dvh flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)] pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0">
-      {/* Top App Bar — Clean Brand + Verified Admin / Account */}
+    <div
+      dir={appLang === "ar" ? "rtl" : "ltr"}
+      className="min-h-dvh flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)] pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0"
+    >
+      {/* Top App Bar — Clean Brand w/ Wordless Student Collaboration Emblem + Account */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => navigateTab("research")}
+            onClick={() => navigateTab("home")}
             className="flex items-center gap-2.5 text-start shrink-0 whitespace-nowrap cursor-pointer"
           >
-            <span className="w-9 h-9 rounded-xl bg-[var(--navy-deep)] text-[var(--gold)] flex items-center justify-center border border-[var(--gold)]/55 shadow-xs">
-              <GraduationCap className="w-5 h-5" />
+            <span className="w-9 h-9 rounded-xl overflow-hidden border border-[var(--gold)]/65 bg-[#050A2E] shadow-xs shrink-0">
+              <img
+                src={emblemSrc}
+                alt="7Salah Scholar"
+                className="w-full h-full object-cover"
+              />
             </span>
             <span className="text-base sm:text-lg font-extrabold tracking-tight text-[var(--text-primary)]">
-              {t.brandName}
+              7Salah Scholar
             </span>
           </button>
 
@@ -671,7 +732,7 @@ export const ResearchApp: React.FC = () => {
                 }`}
               >
                 <ShieldCheck className="w-4 h-4 text-[var(--gold-dark)]" />
-                <span>{uiLang === "ar" ? "لوحة المسؤول" : "Admin"}</span>
+                <span>{labelAdmin}</span>
               </button>
             )}
 
@@ -686,7 +747,7 @@ export const ResearchApp: React.FC = () => {
                 }`}
               >
                 <UserCircle2 className="w-4 h-4" />
-                <span>{user.displayName?.split(/\s+/)[0] || t.accountBtn}</span>
+                <span>{user.displayName?.split(/\s+/)[0] || labelAccount}</span>
               </button>
             ) : (
               <button
@@ -705,26 +766,25 @@ export const ResearchApp: React.FC = () => {
         </div>
       </header>
 
-      {/* Desktop Sub-Navigation Bar (outside clean <header>) */}
+      {/* Desktop Sub-Navigation Bar (unified in-app routes, zero full-page reloads) */}
       <nav
         aria-label="Primary navigation"
         className="hidden md:block border-b border-[var(--border-card)] bg-[var(--bg-surface)]/80 backdrop-blur-sm"
       >
         <div className="max-w-5xl mx-auto px-6 py-2 flex items-center gap-1.5 overflow-x-auto">
-          <a
-            href={fullPlatformHref}
-            className="min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors"
+          <button
+            type="button"
+            onClick={() => navigateTab("home")}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              activeTab === "home"
+                ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
           >
             <Home className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
-            <span>{t.navFullPlatform}</span>
-          </a>
-          <a
-            href={`${fullPlatformHref}#tab=univ`}
-            className="min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors"
-          >
-            <GraduationCap className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
-            <span>{profileLang === "ar" ? "الجامعات" : profileLang === "fr" ? "Universités" : "Universities"}</span>
-          </a>
+            <span>{labelHome}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => navigateTab("research")}
@@ -735,8 +795,35 @@ export const ResearchApp: React.FC = () => {
             }`}
           >
             <Search className="w-3.5 h-3.5" />
-            <span>{t.navResearch}</span>
+            <span>{labelSearch}</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTab("universities")}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              activeTab === "universities"
+                ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <GraduationCap className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+            <span>{labelUniversities}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTab("community")}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              activeTab === "community"
+                ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs border border-[var(--border-card)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Users className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+            <span>{labelCommunity}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => navigateTab("compare")}
@@ -747,8 +834,9 @@ export const ResearchApp: React.FC = () => {
             }`}
           >
             <Columns2 className="w-3.5 h-3.5" />
-            <span>{t.navCompare}</span>
+            <span>{labelCompare}</span>
           </button>
+
           <button
             type="button"
             onClick={() => navigateTab("history")}
@@ -759,8 +847,9 @@ export const ResearchApp: React.FC = () => {
             }`}
           >
             <History className="w-3.5 h-3.5" />
-            <span>{t.navHistory}</span>
+            <span>{labelHistory}</span>
           </button>
+
           <button
             type="button"
             onClick={() => navigateTab("premium")}
@@ -773,6 +862,7 @@ export const ResearchApp: React.FC = () => {
             <Sparkles className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
             <span>{t.navPremium}</span>
           </button>
+
           <button
             type="button"
             onClick={() => navigateTab("profile", null)}
@@ -783,8 +873,9 @@ export const ResearchApp: React.FC = () => {
             }`}
           >
             <UserIcon className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
-            <span>{t.navProfile}</span>
+            <span>{labelAccount}</span>
           </button>
+
           {isAdmin && (
             <button
               type="button"
@@ -796,7 +887,7 @@ export const ResearchApp: React.FC = () => {
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
-              <span>{uiLang === "ar" ? "لوحة المسؤول" : "Admin"}</span>
+              <span>{labelAdmin}</span>
             </button>
           )}
         </div>
@@ -830,249 +921,290 @@ export const ResearchApp: React.FC = () => {
         )}
 
         <div key={activeTab} className="animate-page-enter space-y-5">
-        {activeTab === "research" && (
-          <>
-            <SearchForm
-              uiLang={uiLang}
-              topic={topic}
-              onTopicChange={setTopic}
-              timeWindow={timeWindow}
-              onTimeWindowChange={setTimeWindow}
-              level={level}
-              onLevelChange={setLevel}
-              includeCommunity={includeCommunity}
-              onIncludeCommunityChange={setIncludeCommunity}
-              loading={loadingBrief}
-              quota={quota}
-              userName={user?.displayName || user?.email?.split("@")[0] || null}
-              onOpenAuth={() => {
-                setPendingEmailLinkPrompt(false);
-                setAuthModalOpen(true);
-              }}
-              onSubmit={() => runSearch()}
-            />
+          {activeTab === "home" && (
+            <Suspense fallback={<LazySectionFallback />}>
+              <HomeTab
+                lang={appLang}
+                user={user}
+                history={history}
+                onRunSearch={(q) => void runSearch(q)}
+                onOpenSearch={() => navigateTab("research")}
+                onOpenCompare={() => navigateTab("compare")}
+                onOpenHistory={() => navigateTab("history")}
+                onOpenUniversities={() => navigateTab("universities")}
+                onOpenCommunity={() => navigateTab("community")}
+                onOpenProfile={(handle) => navigateTab("profile", handle || null)}
+              />
+            </Suspense>
+          )}
 
-            {/* Calm Loading State with Shimmering Brief Skeleton */}
-            {loadingBrief && (
-              <div className="space-y-4 animate-page-enter">
-                <section
-                  aria-live="polite"
-                  className="research-card p-5 sm:p-6 space-y-3 border-[var(--gold)]/45"
+          {activeTab === "universities" && (
+            <Suspense fallback={<LazySectionFallback />}>
+              <UniversitiesTab lang={appLang} user={user} />
+            </Suspense>
+          )}
+
+          {activeTab === "community" && (
+            <Suspense fallback={<LazySectionFallback />}>
+              <CommunityTab
+                lang={appLang}
+                user={user}
+                onOpenProfile={(handle) => navigateTab("profile", handle || null)}
+              />
+            </Suspense>
+          )}
+
+          {activeTab === "research" && (
+            <>
+              <div className="flex flex-wrap items-center gap-1.5 md:hidden">
+                <button
+                  type="button"
+                  onClick={() => navigateTab("compare")}
+                  className="min-h-[34px] px-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] text-xs font-bold text-[var(--text-secondary)] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <div className="flex items-center gap-3">
-                    <Loader2 className="w-5 h-5 text-[var(--gold-dark)] animate-spin shrink-0" />
-                    <p className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
-                      {t.loadingSteps[loadingStepIdx]}
-                    </p>
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)]">{t.loadingCalmNote}</p>
-                </section>
-
-                <div className="research-card p-5 sm:p-6 space-y-4" aria-hidden="true">
-                  <div className="flex flex-wrap gap-2">
-                    <div className="skeleton-box h-5 w-20" />
-                    <div className="skeleton-box h-5 w-24" />
-                  </div>
-                  <div className="skeleton-box h-7 w-3/4" />
-                  <div className="space-y-2 pt-2">
-                    <div className="skeleton-box h-3.5 w-full" />
-                    <div className="skeleton-box h-3.5 w-11/12" />
-                    <div className="skeleton-box h-3.5 w-4/5" />
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
-                    <div className="skeleton-box h-24 w-full" />
-                    <div className="skeleton-box h-24 w-full" />
-                    <div className="skeleton-box h-24 w-full" />
-                  </div>
-                </div>
+                  <Columns2 className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+                  <span>{labelCompare}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTab("history")}
+                  className="min-h-[34px] px-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] text-xs font-bold text-[var(--text-secondary)] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <History className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+                  <span>{labelHistory}</span>
+                </button>
               </div>
-            )}
 
-            {/* Friendly Error State */}
-            {briefError && !loadingBrief && (
-              <section
-                role="alert"
-                className="research-card p-4 sm:p-5 border-[var(--status-err)]/40 bg-[var(--status-err-bg)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-              >
-                <div className="flex items-start gap-2.5 text-sm font-medium text-[var(--status-err)]">
-                  <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-                  <span>{briefError}</span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
-                  {briefDailyLimitHit && !user && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPendingEmailLinkPrompt(false);
-                        setAuthModalOpen(true);
-                      }}
-                      className="min-h-[38px] px-3.5 py-1.5 rounded-lg btn-gold-gradient text-xs font-bold inline-flex items-center gap-1.5"
-                    >
-                      <LogIn className="w-3.5 h-3.5" />
-                      <span>{t.signInForFiveBtn}</span>
-                    </button>
-                  )}
-                  {!briefDailyLimitHit && topic.trim().length >= 2 && (
-                    <button
-                      type="button"
-                      onClick={() => runSearch()}
-                      className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--status-err)]/35 text-xs font-bold text-[var(--status-err)] inline-flex items-center gap-1.5"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>{briefRateLimited ? t.tryAgainLaterBtn : t.retryBtn}</span>
-                    </button>
-                  )}
-                </div>
-              </section>
-            )}
+              <SearchForm
+                uiLang={briefLang}
+                topic={topic}
+                onTopicChange={setTopic}
+                timeWindow={timeWindow}
+                onTimeWindowChange={setTimeWindow}
+                level={level}
+                onLevelChange={setLevel}
+                includeCommunity={includeCommunity}
+                onIncludeCommunityChange={setIncludeCommunity}
+                loading={loadingBrief}
+                quota={quota}
+                userName={user?.displayName || user?.email?.split("@")[0] || null}
+                onOpenAuth={() => {
+                  setPendingEmailLinkPrompt(false);
+                  setAuthModalOpen(true);
+                }}
+                onSubmit={() => runSearch()}
+              />
 
-            {/* Active Brief Output */}
-            {currentBrief && !loadingBrief && (
-              <Suspense fallback={<LazySectionFallback />}>
-                <div
-                  ref={resultsAnchorRef}
-                  dir={currentBrief.language === "ar" ? "rtl" : "ltr"}
-                  className="animate-page-enter space-y-5"
+              {loadingBrief && (
+                <div className="space-y-4 animate-page-enter">
+                  <section
+                    aria-live="polite"
+                    className="research-card p-5 sm:p-6 space-y-3 border-[var(--gold)]/45"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Loader2 className="w-5 h-5 text-[var(--gold-dark)] animate-spin shrink-0" />
+                      <p className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
+                        {t.loadingSteps[loadingStepIdx]}
+                      </p>
+                    </div>
+                    <p className="text-xs text-[var(--text-secondary)]">{t.loadingCalmNote}</p>
+                  </section>
+
+                  <div className="research-card p-5 sm:p-6 space-y-4" aria-hidden="true">
+                    <div className="flex flex-wrap gap-2">
+                      <div className="skeleton-box h-5 w-20" />
+                      <div className="skeleton-box h-5 w-24" />
+                    </div>
+                    <div className="skeleton-box h-7 w-3/4" />
+                    <div className="space-y-2 pt-2">
+                      <div className="skeleton-box h-3.5 w-full" />
+                      <div className="skeleton-box h-3.5 w-11/12" />
+                      <div className="skeleton-box h-3.5 w-4/5" />
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
+                      <div className="skeleton-box h-24 w-full" />
+                      <div className="skeleton-box h-24 w-full" />
+                      <div className="skeleton-box h-24 w-full" />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {briefError && !loadingBrief && (
+                <section
+                  role="alert"
+                  className="research-card p-4 sm:p-5 border-[var(--status-err)]/40 bg-[var(--status-err-bg)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
                 >
-                  <AcademicBriefView
-                    uiLang={uiLang}
-                    brief={currentBrief}
-                    user={user}
-                    activeLevel={activeLevel}
-                    levelCache={levelCache}
-                    switchingLevel={switchingLevel}
-                    onSwitchLevel={handleSwitchLevel}
-                    onKeywordSearch={(kw) => runSearch(kw)}
-                    onGenerateStudyPlan={handleGenerateStudyPlan}
-                    generatingStudyPlan={generatingStudyPlan}
-                    hasStudyPlan={Boolean(studyPlan)}
-                    onNotify={showResearchToast}
-                  />
+                  <div className="flex items-start gap-2.5 text-sm font-medium text-[var(--status-err)]">
+                    <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                    <span>{briefError}</span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+                    {briefDailyLimitHit && !user && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingEmailLinkPrompt(false);
+                          setAuthModalOpen(true);
+                        }}
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-lg btn-gold-gradient text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>{t.signInForFiveBtn}</span>
+                      </button>
+                    )}
+                    {!briefDailyLimitHit && topic.trim().length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => runSearch()}
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--status-err)]/35 text-xs font-bold text-[var(--status-err)] inline-flex items-center gap-1.5"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{briefRateLimited ? t.tryAgainLaterBtn : t.retryBtn}</span>
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )}
 
-                  <BriefFeedbackBar
-                    uiLang={uiLang}
-                    briefId={currentBrief.id}
-                    topic={currentBrief.topic}
-                    briefLang={currentBrief.language}
-                    user={user}
-                  />
-
-                  {studyPlan && (
-                    <StudyPlanPanel
-                      uiLang={uiLang}
-                      plan={studyPlan}
-                      sources={currentBrief.sources}
+              {currentBrief && !loadingBrief && (
+                <Suspense fallback={<LazySectionFallback />}>
+                  <div
+                    ref={resultsAnchorRef}
+                    dir={currentBrief.language === "ar" ? "rtl" : "ltr"}
+                    className="animate-page-enter space-y-5"
+                  >
+                    <AcademicBriefView
+                      uiLang={briefLang}
+                      brief={currentBrief}
+                      user={user}
+                      activeLevel={activeLevel}
+                      levelCache={levelCache}
+                      switchingLevel={switchingLevel}
+                      onSwitchLevel={handleSwitchLevel}
+                      onKeywordSearch={(kw) => runSearch(kw)}
+                      onGenerateStudyPlan={handleGenerateStudyPlan}
+                      generatingStudyPlan={generatingStudyPlan}
+                      hasStudyPlan={Boolean(studyPlan)}
+                      onNotify={showResearchToast}
                     />
-                  )}
 
-                  <CommunitySection uiLang={uiLang} community={currentBrief.community} />
+                    <BriefFeedbackBar
+                      uiLang={briefLang}
+                      briefId={currentBrief.id}
+                      topic={currentBrief.topic}
+                      briefLang={currentBrief.language}
+                      user={user}
+                    />
 
-                  <FollowUpChat
-                    uiLang={uiLang}
-                    brief={currentBrief}
-                    messages={followUps}
-                    loading={askingFollowUp}
-                    onAsk={handleAskFollowUp}
-                    onTriggerNewSearch={(q) => runSearch(q)}
-                  />
-                </div>
-              </Suspense>
-            )}
-          </>
-        )}
+                    {studyPlan && (
+                      <StudyPlanPanel
+                        uiLang={briefLang}
+                        plan={studyPlan}
+                        sources={currentBrief.sources}
+                      />
+                    )}
 
-        {activeTab === "compare" && (
-          <Suspense fallback={<LazySectionFallback />}>
-            <CompareView
-              uiLang={uiLang}
-              history={history}
-              onSaveToHistory={(brief) => syncEntryToHistory(brief, {}, [], null)}
-              onQuotaUpdate={(q) => setQuota(q)}
-            />
-          </Suspense>
-        )}
+                    <CommunitySection uiLang={briefLang} community={currentBrief.community} />
 
-        {activeTab === "history" && (
-          <Suspense fallback={<LazySectionFallback />}>
-            <HistoryView
-              uiLang={uiLang}
-              history={history}
-              onOpenEntry={handleOpenHistoryEntry}
-              onDeleteEntry={handleDeleteHistoryEntry}
-              onClearAll={handleClearAllHistory}
-            />
-          </Suspense>
-        )}
+                    <FollowUpChat
+                      uiLang={briefLang}
+                      brief={currentBrief}
+                      messages={followUps}
+                      loading={askingFollowUp}
+                      onAsk={handleAskFollowUp}
+                      onTriggerNewSearch={(q) => runSearch(q)}
+                    />
+                  </div>
+                </Suspense>
+              )}
+            </>
+          )}
 
-        {activeTab === "premium" && (
-          <Suspense fallback={<LazySectionFallback />}>
-            <PremiumWaitlistPage uiLang={uiLang} user={user} />
-          </Suspense>
-        )}
+          {activeTab === "compare" && (
+            <Suspense fallback={<LazySectionFallback />}>
+              <CompareView
+                uiLang={briefLang}
+                history={history}
+                onSaveToHistory={(brief) => syncEntryToHistory(brief, {}, [], null)}
+                onQuotaUpdate={(q) => setQuota(q)}
+              />
+            </Suspense>
+          )}
 
-        {(activeTab === "terms" || activeTab === "privacy") && (
-          <Suspense fallback={<LazySectionFallback />}>
-            <LegalPage
-              uiLang={uiLang}
-              kind={activeTab}
-              onBack={() => navigateTab("research")}
-            />
-          </Suspense>
-        )}
+          {activeTab === "history" && (
+            <Suspense fallback={<LazySectionFallback />}>
+              <HistoryView
+                uiLang={briefLang}
+                history={history}
+                onOpenEntry={handleOpenHistoryEntry}
+                onDeleteEntry={handleDeleteHistoryEntry}
+                onClearAll={handleClearAllHistory}
+              />
+            </Suspense>
+          )}
 
-        {activeTab === "profile" && (
-          <Suspense fallback={<LazySectionFallback />}>
-            <ProfilePage
-              user={user}
-              lang={profileLang}
-              darkMode={darkMode}
-              isAdmin={isAdmin}
-              history={history}
-              targetHandle={profileHandle}
-              onChangeLang={(next) => {
-                setProfileLang(next);
-                if (next === "ar" || next === "en") {
-                  setUiLang(next);
-                }
-                try {
-                  localStorage.setItem("7s_lang", next);
-                } catch {}
-              }}
-              onToggleDarkMode={(nextDark) => {
-                setDarkMode((prev) => (typeof nextDark === "boolean" ? nextDark : !prev));
-              }}
-              onOpenAuth={() => {
-                setPendingEmailLinkPrompt(false);
-                setAuthModalOpen(true);
-              }}
-              onOpenAdmin={() => navigateTab("admin")}
-              onOpenResearchEntry={handleOpenHistoryEntry}
-              onBackToResearch={() => navigateTab("research")}
-              onSelectProfileHandle={(handle) => navigateTab("profile", handle)}
-              onOpenTerms={() => navigateTab("terms")}
-              onOpenPrivacy={() => navigateTab("privacy")}
-              onAccountDeleted={() => {
-                setHistory([]);
-                setCurrentBrief(null);
-                void refreshQuota(null);
-              }}
-            />
-          </Suspense>
-        )}
+          {activeTab === "premium" && (
+            <Suspense fallback={<LazySectionFallback />}>
+              <PremiumWaitlistPage uiLang={briefLang} user={user} />
+            </Suspense>
+          )}
 
-        {activeTab === "admin" && (
-          <Suspense fallback={<LazySectionFallback />}>
-            <AdminDashboard
-              uiLang={uiLang}
-              user={user}
-              authReady={authReady}
-              onOpenAuth={() => {
-                setPendingEmailLinkPrompt(false);
-                setAuthModalOpen(true);
-              }}
-            />
-          </Suspense>
-        )}
+          {(activeTab === "terms" || activeTab === "privacy") && (
+            <Suspense fallback={<LazySectionFallback />}>
+              <LegalPage
+                uiLang={briefLang}
+                kind={activeTab}
+                onBack={() => navigateTab("research")}
+              />
+            </Suspense>
+          )}
+
+          {activeTab === "profile" && (
+            <Suspense fallback={<LazySectionFallback />}>
+              <ProfilePage
+                user={user}
+                lang={appLang}
+                darkMode={darkMode}
+                isAdmin={isAdmin}
+                history={history}
+                targetHandle={profileHandle}
+                onChangeLang={(next) => setAppLang(next)}
+                onToggleDarkMode={(nextDark) => {
+                  setDarkMode((prev) => (typeof nextDark === "boolean" ? nextDark : !prev));
+                }}
+                onOpenAuth={() => {
+                  setPendingEmailLinkPrompt(false);
+                  setAuthModalOpen(true);
+                }}
+                onOpenAdmin={() => navigateTab("admin")}
+                onOpenResearchEntry={handleOpenHistoryEntry}
+                onBackToResearch={() => navigateTab("research")}
+                onSelectProfileHandle={(handle) => navigateTab("profile", handle)}
+                onOpenTerms={() => navigateTab("terms")}
+                onOpenPrivacy={() => navigateTab("privacy")}
+                onAccountDeleted={() => {
+                  setHistory([]);
+                  setCurrentBrief(null);
+                  void refreshQuota(null);
+                }}
+              />
+            </Suspense>
+          )}
+
+          {activeTab === "admin" && (
+            <Suspense fallback={<LazySectionFallback />}>
+              <AdminDashboard
+                uiLang={briefLang}
+                user={user}
+                authReady={authReady}
+                onOpenAuth={() => {
+                  setPendingEmailLinkPrompt(false);
+                  setAuthModalOpen(true);
+                }}
+              />
+            </Suspense>
+          )}
         </div>
       </main>
 
@@ -1096,7 +1228,7 @@ export const ResearchApp: React.FC = () => {
           <button
             type="button"
             onClick={() => navigateTab("terms")}
-            className="hover:text-[var(--text-primary)] hover:underline"
+            className="hover:text-[var(--text-primary)] hover:underline cursor-pointer"
           >
             {t.footerTermsLink}
           </button>
@@ -1104,7 +1236,7 @@ export const ResearchApp: React.FC = () => {
           <button
             type="button"
             onClick={() => navigateTab("privacy")}
-            className="hover:text-[var(--text-primary)] hover:underline"
+            className="hover:text-[var(--text-primary)] hover:underline cursor-pointer"
           >
             {t.footerPrivacyLink}
           </button>
@@ -1112,69 +1244,75 @@ export const ResearchApp: React.FC = () => {
           <button
             type="button"
             onClick={() => navigateTab("premium")}
-            className="hover:text-[var(--gold-text)] hover:underline"
+            className="hover:text-[var(--gold-text)] hover:underline cursor-pointer"
           >
             {t.footerPremiumLink}
           </button>
         </div>
       </footer>
 
-      {/* Fixed Bottom Navigation Bar on mobile (<768px) — Strictly 5 Unified Tabs */}
+      {/* Fixed Bottom Navigation Bar on mobile (<768px) — Strictly 5 Unified Active SPA Tabs */}
       <nav
         aria-label="Mobile navigation"
-        dir={profileLang === "ar" ? "rtl" : "ltr"}
+        dir={appLang === "ar" ? "rtl" : "ltr"}
         className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md pb-[max(0.375rem,env(safe-area-inset-bottom))]"
       >
         <div className="max-w-lg mx-auto grid grid-cols-5 gap-1 px-1 pt-1.5">
-          <a
-            href={`${fullPlatformHref}#tab=home`}
-            className="min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors text-center leading-tight"
+          <button
+            type="button"
+            onClick={() => navigateTab("home")}
+            aria-current={activeTab === "home" ? "page" : undefined}
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+              activeTab === "home"
+                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
+            }`}
           >
             <Home className="w-4 h-4 shrink-0" />
-            <span className="whitespace-nowrap">
-              {profileLang === "ar" ? "الرئيسية" : profileLang === "fr" ? "Accueil" : "Home"}
-            </span>
-          </a>
+            <span className="whitespace-nowrap">{labelHome}</span>
+          </button>
 
           <button
             type="button"
             onClick={() => navigateTab("research")}
-            aria-current={
-              activeTab === "research" || activeTab === "compare" || activeTab === "history" || activeTab === "premium"
-                ? "page"
-                : undefined
-            }
+            aria-current={isSearchCluster ? "page" : undefined}
             className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
-              activeTab === "research" || activeTab === "compare" || activeTab === "history" || activeTab === "premium"
+              isSearchCluster
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
             <Search className="w-4 h-4 shrink-0" />
-            <span className="whitespace-nowrap">
-              {profileLang === "ar" ? "بحث" : profileLang === "fr" ? "Recherche" : "Search"}
-            </span>
+            <span className="whitespace-nowrap">{labelSearch}</span>
           </button>
 
-          <a
-            href={`${fullPlatformHref}#tab=univ`}
-            className="min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors text-center leading-tight"
+          <button
+            type="button"
+            onClick={() => navigateTab("universities")}
+            aria-current={activeTab === "universities" ? "page" : undefined}
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+              activeTab === "universities"
+                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
+            }`}
           >
             <GraduationCap className="w-4 h-4 shrink-0" />
-            <span className="whitespace-nowrap">
-              {profileLang === "ar" ? "الجامعات" : profileLang === "fr" ? "Universités" : "Universities"}
-            </span>
-          </a>
+            <span className="whitespace-nowrap">{labelUniversities}</span>
+          </button>
 
-          <a
-            href={`${fullPlatformHref}#tab=com`}
-            className="min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent transition-colors text-center leading-tight"
+          <button
+            type="button"
+            onClick={() => navigateTab("community")}
+            aria-current={activeTab === "community" ? "page" : undefined}
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+              activeTab === "community"
+                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
+            }`}
           >
             <Users className="w-4 h-4 shrink-0" />
-            <span className="whitespace-nowrap">
-              {profileLang === "ar" ? "المجتمع" : profileLang === "fr" ? "Communauté" : "Community"}
-            </span>
-          </a>
+            <span className="whitespace-nowrap">{labelCommunity}</span>
+          </button>
 
           <button
             type="button"
@@ -1187,18 +1325,16 @@ export const ResearchApp: React.FC = () => {
             }`}
           >
             <UserIcon className="w-4 h-4 shrink-0" />
-            <span className="whitespace-nowrap">
-              {profileLang === "ar" ? "حسابي" : profileLang === "fr" ? "Compte" : "Account"}
-            </span>
+            <span className="whitespace-nowrap">{labelAccount}</span>
           </button>
         </div>
       </nav>
 
       {authModalOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<LazySectionFallback />}>
           <AuthModal
             open={authModalOpen}
-            uiLang={uiLang}
+            uiLang={briefLang}
             pendingEmailLinkCallback={pendingEmailLinkPrompt}
             onClose={() => {
               setAuthModalOpen(false);
@@ -1206,11 +1342,16 @@ export const ResearchApp: React.FC = () => {
             }}
             onSuccess={() => {
               const signedUser = ScholarAuth.getUser();
-              const label = signedUser?.displayName?.split(/\s+/)[0] || signedUser?.email?.split("@")[0] || "";
+              const label =
+                signedUser?.displayName?.split(/\s+/)[0] ||
+                signedUser?.email?.split("@")[0] ||
+                "";
               setWelcomeBanner(
-                uiLang === "ar"
+                appLang === "ar"
                   ? `مرحباً بك${label ? ` يا ${label}` : ""} في 7Salah Scholar — نتمنى لك رحلة علمية وبحثية مثمرة!`
-                  : `Welcome${label ? `, ${label},` : ""} to 7Salah Scholar — wishing you a productive research journey!`
+                  : appLang === "fr"
+                    ? `Bienvenue${label ? `, ${label},` : ""} sur 7Salah Scholar !`
+                    : `Welcome${label ? `, ${label},` : ""} to 7Salah Scholar — wishing you a productive research journey!`
               );
               window.setTimeout(() => setWelcomeBanner(null), 5000);
               void refreshQuota(signedUser);
@@ -1220,10 +1361,10 @@ export const ResearchApp: React.FC = () => {
       )}
 
       {settingsOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<LazySectionFallback />}>
           <SettingsModal
             open={settingsOpen}
-            uiLang={uiLang}
+            uiLang={briefLang}
             user={user}
             quota={quota}
             onClose={() => setSettingsOpen(false)}

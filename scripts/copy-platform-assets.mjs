@@ -10,17 +10,14 @@ if (!fs.existsSync(distDir)) {
   process.exit(1);
 }
 
-// Explicit allowlist of public frontend assets needed by the complete 7Salah Scholar platform.
+// Explicit allowlist of public frontend assets needed by the active 7Salah Scholar platform.
 const PUBLIC_ROOT_FILES = [
-  "legacy-platform.html",
   "manifest.json",
   "favicon-32.png",
   "favicon.ico",
   "icon-192.png",
   "icon-512.png",
   "icon-maskable-512.png",
-  "logo.svg",
-  "logo-animated.svg",
   "logo-source.jpg",
   "salah-face.png",
   "lion.png",

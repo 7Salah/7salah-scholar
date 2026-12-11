@@ -1,0 +1,1132 @@
+import React, { useMemo, useState } from "react";
+import type { User } from "firebase/auth";
+import {
+  AlertCircle,
+  BadgeCheck,
+  GraduationCap,
+  Heart,
+  MessageCircle,
+  Plus,
+  RotateCcw,
+  Search,
+  Send,
+  Sparkles,
+  UserPlus,
+  Users,
+  Video,
+  X
+} from "lucide-react";
+import type { AppLanguage } from "../lib/languageStore";
+import { fetchJsonWithTimeout, useSwrResource } from "../lib/swrFetch";
+
+interface CommunityComment {
+  id: string;
+  authorName: string;
+  authorHandle: string;
+  body: string;
+  createdAt: number;
+}
+
+interface CommunityPost {
+  id: string;
+  userId: string;
+  authorName: string;
+  authorHandle: string;
+  authorField?: string;
+  authorUniversity?: string;
+  kind: string;
+  field?: string;
+  title: string;
+  body: string;
+  mediaUrl?: string;
+  mediaType?: "image" | "video";
+  likes: string[];
+  comments: CommunityComment[];
+  pinned?: boolean;
+  createdAt: number;
+}
+
+interface InfluencerItem {
+  id: string;
+  name: string;
+  username: string;
+  university?: string;
+  field?: string;
+  avatarUrl?: string;
+  verified?: boolean;
+  isProfessor?: boolean;
+  badge?: string;
+  score: number;
+}
+
+interface DirectoryProfile {
+  id: string;
+  username: string;
+  name: string;
+  field?: string;
+  university?: string;
+  bio?: string;
+  avatarUrl?: string;
+  verified?: boolean;
+  isProfessor?: boolean;
+  online?: boolean;
+}
+
+interface StudyRoom {
+  id: string;
+  code: string;
+  title: string;
+  field: string;
+  description?: string;
+  hostName: string;
+  hostHandle?: string;
+  durationMin: number;
+  activeParticipants?: unknown[];
+}
+
+interface AcademicGroup {
+  id: string;
+  title: string;
+  field?: string;
+  university?: string;
+  description?: string;
+  members: Array<{ id: string; name: string }>;
+}
+
+interface CommunityBundle {
+  posts: CommunityPost[];
+  influencers: InfluencerItem[];
+  profiles: DirectoryProfile[];
+  rooms: StudyRoom[];
+  groups: AcademicGroup[];
+}
+
+interface CommunityTabProps {
+  lang: AppLanguage;
+  user: User | null;
+  onOpenProfile: (handle?: string | null) => void;
+}
+
+type SubView = "feed" | "researchers" | "rooms";
+
+const COPY: Record<
+  AppLanguage,
+  {
+    title: string;
+    subtitle: string;
+    tabFeed: string;
+    tabResearchers: string;
+    tabRooms: string;
+    influencersTitle: string;
+    newPostBtn: string;
+    newRoomBtn: string;
+    searchPlaceholder: string;
+    kinds: { all: string; post: string; moment: string; question: string; research: string };
+    retryBtn: string;
+    loadError: string;
+    emptyFeed: string;
+    emptyResearchers: string;
+    emptyRooms: string;
+    commentPlaceholder: string;
+    sendComment: string;
+    connectBtn: string;
+    connectSent: string;
+    joinGroupBtn: string;
+    joinedGroupBtn: string;
+    composeTitle: string;
+    postTitlePh: string;
+    postBodyPh: string;
+    postFieldPh: string;
+    publishBtn: string;
+    roomModalTitle: string;
+    roomTitlePh: string;
+    roomFieldPh: string;
+    createRoomBtn: string;
+    liveRoomActive: string;
+    participantsWord: string;
+    membersWord: string;
+    closeBtn: string;
+  }
+> = {
+  ar: {
+    title: "المجتمع الأكاديمي وغرف الدراسة",
+    subtitle: "تفاعل مع الباحثين والطلبة، شارك اللحظات الجامعية، وانضم إلى غرف النقاش والمراجعة.",
+    tabFeed: "المنشورات واللحظات",
+    tabResearchers: "الباحثون والشبكة",
+    tabRooms: "الغرف والمجموعات",
+    influencersTitle: "طلبة وباحثون مؤثرون",
+    newPostBtn: "مشاركة جديدة",
+    newRoomBtn: "إنشاء غرفة",
+    searchPlaceholder: "ابحث في المنشورات، التخصصات، أو الباحثين...",
+    kinds: {
+      all: "الكل",
+      post: "منشور",
+      moment: "لحظة جامعية",
+      question: "استفسار",
+      research: "ورقة بحثية"
+    },
+    retryBtn: "إعادة المحاولة",
+    loadError: "تعذّر تحميل بيانات المجتمع ضمن المهلة (8 ثوانٍ).",
+    emptyFeed: "لا توجد منشورات مطابقة بعد. ابدأ بأول مشاركة!",
+    emptyResearchers: "لا يوجد باحثون مطابقون لهذا البحث.",
+    emptyRooms: "لا توجد غرف دراسة أو مجموعات حالياً.",
+    commentPlaceholder: "أضف تعليقاً علمياً...",
+    sendComment: "نشر",
+    connectBtn: "تواصل",
+    connectSent: "تم الإرسال ✓",
+    joinGroupBtn: "انضمام",
+    joinedGroupBtn: "منضم ✓",
+    composeTitle: "نشر في المجتمع الأكاديمي",
+    postTitlePh: "عنوان المشاركة (اختياري)",
+    postBodyPh: "شارك فكرة بحثية، سؤالاً، أو لحظة من جامعتك...",
+    postFieldPh: "التخصص (مثلاً: علوم الحاسوب)",
+    publishBtn: "نشر الآن",
+    roomModalTitle: "إنشاء غرفة دراسة مباشرة",
+    roomTitlePh: "موضوع الجلسة الدراسية",
+    roomFieldPh: "التخصص",
+    createRoomBtn: "فتح الغرفة",
+    liveRoomActive: "مفتوحة الآن",
+    participantsWord: "مشارك",
+    membersWord: "عضو",
+    closeBtn: "إغلاق"
+  },
+  en: {
+    title: "Academic Community & Study Rooms",
+    subtitle: "Connect with researchers, share campus moments, and join live collaborative rooms.",
+    tabFeed: "Feed & Moments",
+    tabResearchers: "Researchers",
+    tabRooms: "Rooms & Groups",
+    influencersTitle: "Influential Scholars",
+    newPostBtn: "New Post",
+    newRoomBtn: "Create Room",
+    searchPlaceholder: "Search posts, topics, or researchers...",
+    kinds: {
+      all: "All",
+      post: "Post",
+      moment: "Campus Moment",
+      question: "Question",
+      research: "Research"
+    },
+    retryBtn: "Retry",
+    loadError: "Community feed timed out (8s) or could not connect.",
+    emptyFeed: "No matching posts yet. Start the first discussion!",
+    emptyResearchers: "No matching researchers found.",
+    emptyRooms: "No active rooms or groups right now.",
+    commentPlaceholder: "Write an academic comment...",
+    sendComment: "Reply",
+    connectBtn: "Connect",
+    connectSent: "Requested ✓",
+    joinGroupBtn: "Join",
+    joinedGroupBtn: "Joined ✓",
+    composeTitle: "Share to Academic Community",
+    postTitlePh: "Post title (optional)",
+    postBodyPh: "Share a research note, question, or campus moment...",
+    postFieldPh: "Field (e.g. Computer Science)",
+    publishBtn: "Publish",
+    roomModalTitle: "Start a Live Study Room",
+    roomTitlePh: "Study session title",
+    roomFieldPh: "Field of study",
+    createRoomBtn: "Launch Room",
+    liveRoomActive: "Live now",
+    participantsWord: "active",
+    membersWord: "members",
+    closeBtn: "Close"
+  },
+  fr: {
+    title: "Communauté & Salles d'étude",
+    subtitle: "Échangez avec des chercheurs, partagez la vie du campus et rejoignez des salles d'étude.",
+    tabFeed: "Publications",
+    tabResearchers: "Chercheurs",
+    tabRooms: "Salles & Groupes",
+    influencersTitle: "Étudiants & Chercheurs actifs",
+    newPostBtn: "Publier",
+    newRoomBtn: "Nouvelle salle",
+    searchPlaceholder: "Rechercher publications, disciplines ou chercheurs...",
+    kinds: {
+      all: "Tout",
+      post: "Publication",
+      moment: "Moment campus",
+      question: "Question",
+      research: "Recherche"
+    },
+    retryBtn: "Réessayer",
+    loadError: "Le chargement de la communauté a expiré (8 s).",
+    emptyFeed: "Aucune publication correspondante.",
+    emptyResearchers: "Aucun chercheur trouvé.",
+    emptyRooms: "Aucune salle ou groupe actif.",
+    commentPlaceholder: "Ajouter un commentaire...",
+    sendComment: "Envoyer",
+    connectBtn: "Se connecter",
+    connectSent: "Envoyée ✓",
+    joinGroupBtn: "Rejoindre",
+    joinedGroupBtn: "Membre ✓",
+    composeTitle: "Nouvelle publication",
+    postTitlePh: "Titre (optionnel)",
+    postBodyPh: "Partagez une note, une question ou un moment du campus...",
+    postFieldPh: "Discipline",
+    publishBtn: "Publier",
+    roomModalTitle: "Créer une salle d'étude",
+    roomTitlePh: "Sujet de la séance",
+    roomFieldPh: "Discipline",
+    createRoomBtn: "Créer",
+    liveRoomActive: "En direct",
+    participantsWord: "actifs",
+    membersWord: "membres",
+    closeBtn: "Fermer"
+  }
+};
+
+function getActor(user: User | null) {
+  let id = user?.uid || "";
+  if (!id) {
+    try {
+      id = localStorage.getItem("7s_peer_id") || "";
+    } catch {}
+  }
+  if (!id) id = "guest_scholar";
+  const name = user?.displayName || "Scholar";
+  const handle = (user?.email?.split("@")[0] || "scholar").toLowerCase();
+  return { id, name, handle };
+}
+
+export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenProfile }) => {
+  const copy = COPY[lang] || COPY.ar;
+  const actor = getActor(user);
+
+  const [subView, setSubView] = useState<SubView>("feed");
+  const [kindFilter, setKindFilter] = useState<"all" | "post" | "moment" | "question" | "research">("all");
+  const [search, setSearch] = useState("");
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [postKind, setPostKind] = useState<"post" | "moment" | "question" | "research">("post");
+  const [postTitle, setPostTitle] = useState("");
+  const [postBody, setPostBody] = useState("");
+  const [postField, setPostField] = useState("");
+  const [submittingPost, setSubmittingPost] = useState(false);
+
+  const [roomModalOpen, setRoomModalOpen] = useState(false);
+  const [roomTitle, setRoomTitle] = useState("");
+  const [roomField, setRoomField] = useState("");
+  const [creatingRoom, setCreatingRoom] = useState(false);
+
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [sentConnections, setSentConnections] = useState<Record<string, boolean>>({});
+  const [joinedGroups, setJoinedGroups] = useState<Record<string, boolean>>({});
+
+  const communitySwr = useSwrResource<CommunityBundle>(
+    "community_bundle_v1",
+    async (signal) => {
+      const [feedRes, infRes, dirRes, roomsRes, groupsRes] = await Promise.all([
+        fetchJsonWithTimeout<{ posts: CommunityPost[] }>("/api/community/feed", { signal }, 8000),
+        fetchJsonWithTimeout<{ influencers: InfluencerItem[] }>(
+          "/api/community/influencers",
+          { signal },
+          8000
+        ),
+        fetchJsonWithTimeout<{ profiles: DirectoryProfile[] }>("/api/directory", { signal }, 8000),
+        fetchJsonWithTimeout<{ rooms: StudyRoom[] }>(
+          `/api/rooms?peerId=${encodeURIComponent(actor.id)}`,
+          { signal },
+          8000
+        ),
+        fetchJsonWithTimeout<{ groups: AcademicGroup[] }>(
+          `/api/groups?peerId=${encodeURIComponent(actor.id)}`,
+          { signal },
+          8000
+        )
+      ]);
+      return {
+        posts: Array.isArray(feedRes?.posts) ? feedRes.posts : [],
+        influencers: Array.isArray(infRes?.influencers) ? infRes.influencers : [],
+        profiles: Array.isArray(dirRes?.profiles) ? dirRes.profiles : [],
+        rooms: Array.isArray(roomsRes?.rooms) ? roomsRes.rooms : [],
+        groups: Array.isArray(groupsRes?.groups) ? groupsRes.groups : []
+      };
+    },
+    { timeoutMs: 8000 }
+  );
+
+  const bundle = communitySwr.data;
+  const posts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (bundle?.posts || []).filter((p) => {
+      if (kindFilter !== "all" && p.kind !== kindFilter) return false;
+      if (q) {
+        const hay = [p.title, p.body, p.field, p.authorName, p.authorHandle]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [bundle?.posts, kindFilter, search]);
+
+  const researchers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (bundle?.profiles || []).filter((p) => {
+      if (!q) return true;
+      return [p.name, p.username, p.field, p.university]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [bundle?.profiles, search]);
+
+  const handleToggleLike = async (postId: string) => {
+    try {
+      const res = await fetchJsonWithTimeout<{ likes: string[] }>(
+        `/api/community/posts/${encodeURIComponent(postId)}/like`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: actor.id })
+        },
+        8000
+      );
+      communitySwr.setData((prev) => ({
+        posts: (prev?.posts || []).map((p) =>
+          p.id === postId ? { ...p, likes: res.likes || p.likes } : p
+        ),
+        influencers: prev?.influencers || [],
+        profiles: prev?.profiles || [],
+        rooms: prev?.rooms || [],
+        groups: prev?.groups || []
+      }));
+    } catch {}
+  };
+
+  const handleAddComment = async (postId: string) => {
+    const text = (commentDrafts[postId] || "").trim();
+    if (!text) return;
+    setCommentDrafts((prev) => ({ ...prev, [postId]: "" }));
+    try {
+      const res = await fetchJsonWithTimeout<{ comments: CommunityComment[] }>(
+        `/api/community/posts/${encodeURIComponent(postId)}/comments`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: actor.id,
+            authorName: actor.name,
+            authorHandle: actor.handle,
+            body: text
+          })
+        },
+        8000
+      );
+      communitySwr.setData((prev) => ({
+        posts: (prev?.posts || []).map((p) =>
+          p.id === postId ? { ...p, comments: res.comments || p.comments } : p
+        ),
+        influencers: prev?.influencers || [],
+        profiles: prev?.profiles || [],
+        rooms: prev?.rooms || [],
+        groups: prev?.groups || []
+      }));
+    } catch {}
+  };
+
+  const handlePublishPost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!postBody.trim() && !postTitle.trim()) return;
+    setSubmittingPost(true);
+    try {
+      const res = await fetchJsonWithTimeout<{ post: CommunityPost }>(
+        "/api/community/posts",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: actor.id,
+            authorName: actor.name,
+            authorHandle: actor.handle,
+            authorField: postField.trim(),
+            field: postField.trim(),
+            kind: postKind,
+            title: postTitle.trim(),
+            body: postBody.trim()
+          })
+        },
+        8000
+      );
+      if (res?.post) {
+        communitySwr.setData((prev) => ({
+          posts: [res.post, ...(prev?.posts || [])],
+          influencers: prev?.influencers || [],
+          profiles: prev?.profiles || [],
+          rooms: prev?.rooms || [],
+          groups: prev?.groups || []
+        }));
+        setPostTitle("");
+        setPostBody("");
+        setComposeOpen(false);
+      }
+    } finally {
+      setSubmittingPost(false);
+    }
+  };
+
+  const handleCreateRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!roomTitle.trim()) return;
+    setCreatingRoom(true);
+    try {
+      const res = await fetchJsonWithTimeout<{ room: StudyRoom }>(
+        "/api/rooms",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: roomTitle.trim(),
+            field: roomField.trim() || "General",
+            hostId: actor.id,
+            hostName: actor.name,
+            hostHandle: actor.handle,
+            visibility: "public"
+          })
+        },
+        8000
+      );
+      if (res?.room) {
+        communitySwr.setData((prev) => ({
+          posts: prev?.posts || [],
+          influencers: prev?.influencers || [],
+          profiles: prev?.profiles || [],
+          rooms: [res.room, ...(prev?.rooms || [])],
+          groups: prev?.groups || []
+        }));
+        setRoomTitle("");
+        setRoomField("");
+        setRoomModalOpen(false);
+      }
+    } finally {
+      setCreatingRoom(false);
+    }
+  };
+
+  const handleConnect = async (person: DirectoryProfile) => {
+    setSentConnections((prev) => ({ ...prev, [person.id]: true }));
+    try {
+      await fetchJsonWithTimeout(
+        "/api/connections/request",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fromId: actor.id,
+            fromName: actor.name,
+            fromHandle: actor.handle,
+            toId: person.id,
+            toName: person.name,
+            toHandle: person.username
+          })
+        },
+        8000
+      );
+    } catch {}
+  };
+
+  const handleJoinGroup = async (groupId: string) => {
+    setJoinedGroups((prev) => ({ ...prev, [groupId]: true }));
+    try {
+      await fetchJsonWithTimeout(
+        "/api/groups/join",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId,
+            userId: actor.id,
+            name: actor.name,
+            handle: actor.handle
+          })
+        },
+        8000
+      );
+    } catch {}
+  };
+
+  return (
+    <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-4">
+      {/* Community Header */}
+      <section className="research-card p-4 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-lg sm:text-xl font-extrabold text-[var(--text-primary)]">
+              {copy.title}
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-0.5">
+              {copy.subtitle}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setComposeOpen(true)}
+              className="btn-gold-gradient min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{copy.newPostBtn}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoomModalOpen(true)}
+              className="min-h-[38px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Video className="w-4 h-4 text-[var(--gold-dark)]" />
+              <span>{copy.newRoomBtn}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Sub-Tabs */}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setSubView("feed")}
+            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+              subView === "feed"
+                ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
+            }`}
+          >
+            {copy.tabFeed}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubView("researchers")}
+            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+              subView === "researchers"
+                ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
+            }`}
+          >
+            {copy.tabResearchers}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubView("rooms")}
+            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+              subView === "rooms"
+                ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
+            }`}
+          >
+            {copy.tabRooms}
+          </button>
+        </div>
+
+        {/* Search + Kind Filter */}
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <Search
+              className="w-4 h-4 text-[var(--text-secondary)] absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={copy.searchPlaceholder}
+              className="w-full min-h-[40px] ps-10 pe-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[var(--gold)] text-sm text-[var(--text-primary)]"
+            />
+          </div>
+          {subView === "feed" && (
+            <div className="horizontal-rail gap-1.5 items-center">
+              {(["all", "post", "moment", "question", "research"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setKindFilter(k)}
+                  className={`shrink-0 min-h-[36px] px-3 rounded-xl text-xs font-bold border cursor-pointer ${
+                    kindFilter === k
+                      ? "bg-[var(--tag-bg)] border-[var(--tag-border)] text-[var(--tag-text)]"
+                      : "bg-[var(--bg-surface)] border-[var(--border-card)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  {copy.kinds[k]}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Initial Loading Skeleton ONLY when no cached SWR data exists */}
+      {communitySwr.loading && !bundle && (
+        <div className="space-y-3">
+          {[0, 1, 2].map((idx) => (
+            <div key={idx} className="research-card p-5 space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="skeleton-box w-10 h-10 rounded-full shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="skeleton-box h-4 w-1/3" />
+                  <div className="skeleton-box h-3 w-1/4" />
+                </div>
+              </div>
+              <div className="skeleton-box h-16 w-full" />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Timeout / Error with Explicit Retry */}
+      {!communitySwr.loading && communitySwr.error && !bundle && (
+        <section
+          role="alert"
+          className="research-card p-5 border-[var(--status-err)]/40 bg-[var(--status-err-bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 text-sm font-bold text-[var(--status-err)]">
+            <AlertCircle className="w-5 h-5 shrink-0" />
+            <span>{copy.loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={communitySwr.retry}
+            className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>{copy.retryBtn}</span>
+          </button>
+        </section>
+      )}
+
+      {/* Influencers Horizontal Rail */}
+      {bundle && bundle.influencers.length > 0 && subView === "feed" && (
+        <section className="research-card p-4 space-y-2.5">
+          <div className="flex items-center gap-2 text-xs font-extrabold text-[var(--gold-text)]">
+            <Sparkles className="w-4 h-4" />
+            <span>{copy.influencersTitle}</span>
+          </div>
+          <div className="horizontal-rail gap-2.5">
+            {bundle.influencers.slice(0, 8).map((inf) => {
+              const initial = Array.from(inf.name || "S")[0] || "S";
+              return (
+                <button
+                  key={inf.id}
+                  type="button"
+                  onClick={() => onOpenProfile(inf.username || inf.id)}
+                  className="shrink-0 w-44 text-start rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] p-3 flex items-center gap-2.5 cursor-pointer"
+                >
+                  <div className="w-10 h-10 rounded-full overflow-hidden border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                    {inf.avatarUrl ? (
+                      <img src={inf.avatarUrl} alt={inf.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <span>{initial}</span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs font-extrabold text-[var(--text-primary)] truncate">
+                        {inf.name}
+                      </span>
+                      {inf.verified && (
+                        <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                      {inf.badge || inf.university || `@${inf.username}`}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Subview 1: Feed */}
+      {bundle && subView === "feed" && (
+        <div className="space-y-3">
+          {posts.length === 0 ? (
+            <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)]">
+              {copy.emptyFeed}
+            </div>
+          ) : (
+            posts.map((post) => {
+              const liked = (post.likes || []).includes(actor.id);
+              const initial = Array.from(post.authorName || "S")[0] || "S";
+              return (
+                <article key={post.id} className="research-card p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenProfile(post.authorHandle || post.userId)}
+                      className="flex items-center gap-2.5 min-w-0 text-start cursor-pointer"
+                    >
+                      <div className="w-10 h-10 rounded-full border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                        {initial}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-extrabold text-[var(--text-primary)] truncate hover:underline">
+                          {post.authorName}
+                        </div>
+                        <div className="text-[11.5px] text-[var(--text-secondary)] truncate">
+                          @{post.authorHandle}
+                          {post.authorUniversity ? ` · ${post.authorUniversity}` : ""}
+                        </div>
+                      </div>
+                    </button>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[11px] font-bold text-[var(--tag-text)] shrink-0">
+                      {(copy.kinds as Record<string, string>)[post.kind] || post.kind}
+                    </span>
+                  </div>
+
+                  {post.title && (
+                    <h2 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
+                      {post.title}
+                    </h2>
+                  )}
+                  {post.body && (
+                    <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed whitespace-pre-line">
+                      {post.body}
+                    </p>
+                  )}
+
+                  {post.mediaUrl && post.mediaType === "image" && (
+                    <img
+                      src={post.mediaUrl}
+                      alt={post.title || "Campus moment"}
+                      loading="lazy"
+                      className="w-full max-h-80 object-cover rounded-xl border border-[var(--border-card)]"
+                    />
+                  )}
+
+                  <div className="flex items-center gap-3 pt-2 border-t border-[var(--border-card)]">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleLike(post.id)}
+                      className={`min-h-[34px] px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                        liked
+                          ? "bg-[var(--tag-bg)] border-[var(--gold)] text-[var(--gold-text)]"
+                          : "bg-[var(--bg-surface)] border-[var(--border-card)] text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      <Heart className={`w-3.5 h-3.5 ${liked ? "fill-current" : ""}`} />
+                      <span className="tabular-nums">{(post.likes || []).length}</span>
+                    </button>
+                    <span className="min-h-[34px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs font-bold text-[var(--text-secondary)] inline-flex items-center gap-1.5 tabular-nums">
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>{(post.comments || []).length}</span>
+                    </span>
+                  </div>
+
+                  {(post.comments || []).length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      {post.comments.slice(-3).map((c) => (
+                        <div
+                          key={c.id}
+                          className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] px-3 py-2 text-xs"
+                        >
+                          <span className="font-extrabold text-[var(--text-primary)]">
+                            {c.authorName}:{" "}
+                          </span>
+                          <span className="text-[var(--text-secondary)]">{c.body}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={commentDrafts[post.id] || ""}
+                      onChange={(e) =>
+                        setCommentDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleAddComment(post.id);
+                        }
+                      }}
+                      placeholder={copy.commentPlaceholder}
+                      className="flex-1 min-h-[36px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs text-[var(--text-primary)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleAddComment(post.id)}
+                      className="min-h-[36px] px-3 rounded-xl btn-gold-gradient text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{copy.sendComment}</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* Subview 2: Researchers */}
+      {bundle && subView === "researchers" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {researchers.length === 0 ? (
+            <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)] col-span-full">
+              {copy.emptyResearchers}
+            </div>
+          ) : (
+            researchers.map((person) => {
+              const initial = Array.from(person.name || "S")[0] || "S";
+              const isSent = Boolean(sentConnections[person.id]);
+              return (
+                <article
+                  key={person.id}
+                  className="research-card p-4 flex items-center justify-between gap-3"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenProfile(person.username || person.id)}
+                    className="flex items-center gap-3 min-w-0 text-start cursor-pointer"
+                  >
+                    <div className="w-11 h-11 rounded-full overflow-hidden border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+                      {person.avatarUrl ? (
+                        <img src={person.avatarUrl} alt={person.name} className="w-full h-full object-cover" />
+                      ) : (
+                        <span>{initial}</span>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1">
+                        <span className="text-sm font-extrabold text-[var(--text-primary)] truncate hover:underline">
+                          {person.name}
+                        </span>
+                        {person.verified && (
+                          <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
+                        )}
+                        {person.isProfessor && (
+                          <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" />
+                        )}
+                      </div>
+                      <div className="text-xs text-[var(--text-secondary)] truncate">
+                        {[person.field, person.university].filter(Boolean).join(" · ") ||
+                          `@${person.username}`}
+                      </div>
+                    </div>
+                  </button>
+                  {person.id !== actor.id && (
+                    <button
+                      type="button"
+                      disabled={isSent}
+                      onClick={() => void handleConnect(person)}
+                      className={`min-h-[36px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
+                        isSent
+                          ? "bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)]"
+                          : "btn-gold-gradient"
+                      }`}
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>{isSent ? copy.connectSent : copy.connectBtn}</span>
+                    </button>
+                  )}
+                </article>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* Subview 3: Rooms & Groups */}
+      {bundle && subView === "rooms" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {bundle.rooms.length === 0 && bundle.groups.length === 0 ? (
+            <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)] col-span-full">
+              {copy.emptyRooms}
+            </div>
+          ) : (
+            <>
+              {bundle.rooms.map((room) => (
+                <article key={room.id} className="research-card p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-[var(--status-ok-bg)] text-[var(--status-ok)] text-[11px] font-extrabold">
+                      {copy.liveRoomActive}
+                    </span>
+                    <span className="text-xs font-bold text-[var(--text-secondary)] tabular-nums">
+                      # {room.code}
+                    </span>
+                  </div>
+                  <h3 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
+                    {room.title}
+                  </h3>
+                  <div className="text-xs text-[var(--text-secondary)] flex items-center justify-between">
+                    <span>
+                      {room.field} · {room.hostName}
+                    </span>
+                    <span className="font-bold tabular-nums">
+                      {(room.activeParticipants || []).length} {copy.participantsWord}
+                    </span>
+                  </div>
+                </article>
+              ))}
+
+              {bundle.groups.map((grp) => {
+                const isMember =
+                  Boolean(joinedGroups[grp.id]) ||
+                  grp.members.some((m) => m.id === actor.id);
+                return (
+                  <article key={grp.id} className="research-card p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--gold-text)]">
+                        <Users className="w-3.5 h-3.5" />
+                        <span>{grp.field || "Academic Group"}</span>
+                      </span>
+                      <span className="text-xs font-bold text-[var(--text-secondary)] tabular-nums">
+                        {grp.members.length} {copy.membersWord}
+                      </span>
+                    </div>
+                    <h3 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
+                      {grp.title}
+                    </h3>
+                    {grp.description && (
+                      <p className="text-xs text-[var(--text-secondary)]">{grp.description}</p>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isMember}
+                      onClick={() => void handleJoinGroup(grp.id)}
+                      className={`min-h-[36px] px-4 rounded-xl text-xs font-extrabold cursor-pointer ${
+                        isMember
+                          ? "bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)]"
+                          : "btn-gold-gradient"
+                      }`}
+                    >
+                      {isMember ? copy.joinedGroupBtn : copy.joinGroupBtn}
+                    </button>
+                  </article>
+                );
+              })}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Compose Post Modal */}
+      {composeOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050A2E]/70 backdrop-blur-sm flex items-center justify-center p-3"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setComposeOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handlePublishPost}
+            className="w-full max-w-lg rounded-[22px] bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-[var(--text-primary)]">
+                {copy.composeTitle}
+              </h3>
+              <button
+                type="button"
+                aria-label={copy.closeBtn}
+                onClick={() => setComposeOpen(false)}
+                className="w-8 h-8 rounded-full border border-[var(--border-card)] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(["post", "moment", "question", "research"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setPostKind(k)}
+                  className={`min-h-[34px] px-3 rounded-xl text-xs font-bold border cursor-pointer ${
+                    postKind === k
+                      ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                      : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
+                  }`}
+                >
+                  {copy.kinds[k]}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="text"
+              value={postTitle}
+              onChange={(e) => setPostTitle(e.target.value)}
+              placeholder={copy.postTitlePh}
+              className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
+            />
+            <input
+              type="text"
+              value={postField}
+              onChange={(e) => setPostField(e.target.value)}
+              placeholder={copy.postFieldPh}
+              className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
+            />
+            <textarea
+              rows={4}
+              value={postBody}
+              onChange={(e) => setPostBody(e.target.value)}
+              placeholder={copy.postBodyPh}
+              className="w-full p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
+            />
+            <button
+              type="submit"
+              disabled={submittingPost}
+              className="btn-gold-gradient w-full min-h-[42px] rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-60"
+            >
+              {copy.publishBtn}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Create Room Modal */}
+      {roomModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050A2E]/70 backdrop-blur-sm flex items-center justify-center p-3"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRoomModalOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleCreateRoom}
+            className="w-full max-w-md rounded-[22px] bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-[var(--text-primary)]">
+                {copy.roomModalTitle}
+              </h3>
+              <button
+                type="button"
+                aria-label={copy.closeBtn}
+                onClick={() => setRoomModalOpen(false)}
+                className="w-8 h-8 rounded-full border border-[var(--border-card)] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              type="text"
+              required
+              value={roomTitle}
+              onChange={(e) => setRoomTitle(e.target.value)}
+              placeholder={copy.roomTitlePh}
+              className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
+            />
+            <input
+              type="text"
+              value={roomField}
+              onChange={(e) => setRoomField(e.target.value)}
+              placeholder={copy.roomFieldPh}
+              className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
+            />
+            <button
+              type="submit"
+              disabled={creatingRoom}
+              className="btn-gold-gradient w-full min-h-[42px] rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-60"
+            >
+              {copy.createRoomBtn}
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};

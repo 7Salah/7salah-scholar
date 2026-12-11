@@ -46,10 +46,10 @@ function remindersHref(): string {
   if (typeof window !== "undefined") {
     const p = window.location.pathname;
     if (p === "/7salah-scholar" || p.startsWith("/7salah-scholar/")) {
-      return "/7salah-scholar/legacy-platform.html#tab=rem";
+      return "/7salah-scholar/?tab=home";
     }
   }
-  return "/#tab=rem";
+  return "/home";
 }
 
 export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({

@@ -12,7 +12,9 @@ export default defineConfig(({ command }) => ({
   server: {
     host: "0.0.0.0",
     port: 3000,
-    allowedHosts: true
+    allowedHosts: true,
+    hmr: false,
+    ws: false
   },
   build: {
     outDir: fileURLToPath(new URL("./dist", import.meta.url)),

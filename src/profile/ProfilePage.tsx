@@ -15,6 +15,7 @@ import {
   Sparkles,
   UserPlus
 } from "lucide-react";
+import { useAppLanguage } from "../lib/languageStore";
 import type { HistoryEntry } from "../research/types";
 import { splitBio } from "./bioUtils";
 import { PROFILE_I18N } from "./i18n";
@@ -102,13 +103,13 @@ export function ProfilePage({
   onOpenPrivacy,
   onAccountDeleted
 }: ProfilePageProps) {
-  const [internalLang, setInternalLang] = useState<Language>("ar");
-  const lang = controlledLang ?? internalLang;
+  const [storeLang, setStoreLang] = useAppLanguage();
+  const lang = controlledLang ?? storeLang;
   const copy = PROFILE_I18N[lang];
 
   const handleLanguageChange = (next: Language) => {
+    setStoreLang(next);
     if (onChangeLang) onChangeLang(next);
-    else setInternalLang(next);
   };
 
   const handleThemeToggle = (next?: boolean) => {

@@ -209,6 +209,13 @@ body {
   animation: toastSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.univ-hero,
+.univ-hero::before,
+.univ-hero::after {
+  opacity: 1 !important;
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

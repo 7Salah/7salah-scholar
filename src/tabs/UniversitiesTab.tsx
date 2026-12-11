@@ -1,0 +1,1391 @@
+import React, { useMemo, useState } from "react";
+import type { User } from "firebase/auth";
+import {
+  AlertCircle,
+  Check,
+  Compass,
+  ExternalLink,
+  Globe2,
+  GraduationCap,
+  MapPin,
+  Navigation,
+  RotateCcw,
+  Search,
+  Users,
+  X
+} from "lucide-react";
+import {
+  GLOBAL_COUNTRIES,
+  GLOBAL_UNIVERSITIES,
+  ORAN_ENRICHMENTS,
+  WILAYA_COORDS,
+  type GlobalUniversity,
+  type SocialLinks
+} from "../data/globalUniversities";
+import { getFreshIdToken } from "../lib/firebase";
+import type { AppLanguage } from "../lib/languageStore";
+import { fetchJsonWithTimeout, fetchWithTimeout, useSwrResource } from "../lib/swrFetch";
+
+interface NationalInstitution {
+  id: number;
+  slug: string;
+  nameAr: string;
+  nameFr: string;
+  shortName?: string;
+  institutionType: string;
+  wilayaCode: string;
+  wilayaAr: string;
+  wilayaFr: string;
+  communeCode?: string;
+  communeAr?: string;
+  communeFr?: string;
+  cityAr?: string;
+  cityFr?: string;
+  region: string;
+  isSouth?: boolean;
+  isFeatured?: boolean;
+  establishedYear?: number | null;
+  officialWebsite?: string | null;
+  descriptionAr?: string | null;
+  descriptionFr?: string | null;
+  coverPath?: string | null;
+  memberCount?: number;
+  joined?: boolean;
+  faculties?: Array<{ nameAr: string; nameFr: string; specialties?: string[] }>;
+}
+
+interface WilayaFacet {
+  code: string;
+  ar: string;
+  fr: string;
+  region: string;
+  isSouth?: boolean;
+  count?: number;
+}
+
+interface NationalBundle {
+  institutions: NationalInstitution[];
+  wilayas: WilayaFacet[];
+  totalWilayas: number;
+  totalCommunes: number;
+}
+
+interface UniversitiesTabProps {
+  lang: AppLanguage;
+  user: User | null;
+}
+
+type DirectoryScope = "national" | "global";
+type SelectedDetail =
+  | { kind: "national"; item: NationalInstitution }
+  | { kind: "global"; item: GlobalUniversity };
+
+const COVER_FALLBACK_POOL = [
+  "campus-covers/oran-mediterranean.jpg",
+  "campus-covers/oran-usto-tower.jpg",
+  "campus-covers/oran-belgaid-campus.jpg",
+  "campus-covers/oran-polytech-campus.jpg",
+  "campus-covers/polytech-lab.jpg",
+  "campus-covers/biomed-research.jpg"
+];
+
+function assetPath(relPath?: string | null, seedKey = "default"): string {
+  const base = import.meta.env.BASE_URL || "/";
+  if (relPath && /^https?:\/\//i.test(relPath)) return relPath;
+  if (relPath && relPath.trim()) {
+    const clean = relPath.replace(/^\/+/, "");
+    return `${base}${clean}`;
+  }
+  let hash = 0;
+  for (let i = 0; i < seedKey.length; i++) {
+    hash = ((hash << 5) - hash + seedKey.charCodeAt(i)) | 0;
+  }
+  const picked = COVER_FALLBACK_POOL[Math.abs(hash) % COVER_FALLBACK_POOL.length];
+  return `${base}${picked}`;
+}
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function getActorMeta(user: User | null) {
+  let memberKey = user?.uid || "";
+  if (!memberKey) {
+    try {
+      memberKey = localStorage.getItem("7s_peer_id") || "";
+    } catch {}
+  }
+  if (!memberKey) memberKey = "guest_scholar";
+  return {
+    memberKey,
+    memberName: user?.displayName || "Scholar",
+    memberHandle: (user?.email?.split("@")[0] || "scholar").toLowerCase()
+  };
+}
+
+const COPY: Record<
+  AppLanguage,
+  {
+    heroEyebrow: string;
+    heroTitle: string;
+    heroSubtitle: string;
+    nationalTab: string;
+    globalTab: string;
+    searchPlaceholder: string;
+    allWilayas: string;
+    allRegions: string;
+    allTypes: string;
+    allCountries: string;
+    regions: Record<string, string>;
+    types: Record<string, string>;
+    oranBadge: string;
+    joinedBadge: string;
+    joinBtn: string;
+    joinedBtn: string;
+    whereBtn: string;
+    detailsBtn: string;
+    websiteBtn: string;
+    closeBtn: string;
+    retryBtn: string;
+    loadError: string;
+    emptyResult: string;
+    facultiesTitle: string;
+    distinctionTitle: string;
+    achievementsTitle: string;
+    majorsTitle: string;
+    socialTitle: string;
+    wayfinderTitle: string;
+    detectLocation: string;
+    locating: string;
+    openGoogleMaps: string;
+    distanceLabel: string;
+    estTimeLabel: string;
+    locationFallbackNote: string;
+    statsUnis: string;
+    statsWilayas: string;
+    statsCommunes: string;
+    statsGlobal: string;
+    kmUnit: string;
+    minUnit: string;
+    membersWord: string;
+  }
+> = {
+  ar: {
+    heroEyebrow: "دليل التعليم العالي الرسمي · MESRS 2026",
+    heroTitle: "دليل الجامعات والمؤسسات البحثية",
+    heroSubtitle:
+      "استعرض جميع الجامعات والمدارس العليا الجزائرية عبر 69 ولاية، إلى جانب أبرز الجامعات العالمية مع الموقع الجغرافي والحسابات الرسمية.",
+    nationalTab: "الجامعات الجزائرية",
+    globalTab: "الجامعات العالمية",
+    searchPlaceholder: "ابحث باسم الجامعة، الولاية، البلدية، أو التخصص...",
+    allWilayas: "كل الولايات (69)",
+    allRegions: "كل الجهات",
+    allTypes: "كل الأنواع",
+    allCountries: "كل الدول",
+    regions: { center: "الوسط", east: "الشرق", west: "الغرب", south: "الجنوب" },
+    types: {
+      university: "جامعة",
+      university_center: "مركز جامعي",
+      national_higher_school: "مدرسة وطنية عليا",
+      higher_normal_school: "مدرسة عليا للأساتذة",
+      continuing_education: "التكوين المتواصل"
+    },
+    oranBadge: "ولاية وهران",
+    joinedBadge: "جامعتي",
+    joinBtn: "انضمام وتعيين كجامعتي",
+    joinedBtn: "منضم ✓",
+    whereBtn: "أين جامعتي؟",
+    detailsBtn: "صفحة الجامعة",
+    websiteBtn: "الموقع الرسمي",
+    closeBtn: "إغلاق",
+    retryBtn: "إعادة المحاولة",
+    loadError: "استغرق تحميل الدليل وقتاً أطول من المعتاد أو تعذّر الاتصال.",
+    emptyResult: "لا توجد مؤسسات مطابقة لخيارات البحث الحالية.",
+    facultiesTitle: "الكليات والمعاهد",
+    distinctionTitle: "ما يميّز المؤسسة",
+    achievementsTitle: "أبرز الإنجازات البحثية",
+    majorsTitle: "التخصصات البارزة",
+    socialTitle: "الحسابات الرسمية",
+    wayfinderTitle: "أين جامعتي؟ — التوجيه والخرائط",
+    detectLocation: "تحديد موقعي الحالي",
+    locating: "جارٍ تحديد الموقع...",
+    openGoogleMaps: "فتح الاتجاهات في خرائط Google",
+    distanceLabel: "المسافة التقديرية",
+    estTimeLabel: "الوقت التقديري بالسيارة",
+    locationFallbackNote: "يمكنك فتح الموقع مباشرة في خرائط Google دون الحاجة لتفعيل GPS.",
+    statsUnis: "مؤسسة وطنية",
+    statsWilayas: "ولاية معتمدة",
+    statsCommunes: "بلدية",
+    statsGlobal: "جامعة عالمية",
+    kmUnit: "كم",
+    minUnit: "دقيقة",
+    membersWord: "طالب"
+  },
+  en: {
+    heroEyebrow: "OFFICIAL HIGHER EDUCATION DIRECTORY · MESRS 2026",
+    heroTitle: "Universities & Research Institutions",
+    heroSubtitle:
+      "Browse Algerian universities and higher schools across all 69 wilayas alongside flagship global universities, maps, and official social links.",
+    nationalTab: "Algerian Universities",
+    globalTab: "Global Universities",
+    searchPlaceholder: "Search university, wilaya, city, or specialty...",
+    allWilayas: "All Wilayas (69)",
+    allRegions: "All Regions",
+    allTypes: "All Types",
+    allCountries: "All Countries",
+    regions: { center: "Center", east: "East", west: "West", south: "South" },
+    types: {
+      university: "University",
+      university_center: "University Center",
+      national_higher_school: "National Higher School",
+      higher_normal_school: "Higher Normal School",
+      continuing_education: "Continuing Education"
+    },
+    oranBadge: "Oran Hub",
+    joinedBadge: "My University",
+    joinBtn: "Join & Set Primary",
+    joinedBtn: "Joined ✓",
+    whereBtn: "Where is my uni?",
+    detailsBtn: "University Page",
+    websiteBtn: "Official Site",
+    closeBtn: "Close",
+    retryBtn: "Retry",
+    loadError: "Loading the directory took too long or could not reach the server.",
+    emptyResult: "No matching institutions found.",
+    facultiesTitle: "Faculties & Institutes",
+    distinctionTitle: "Academic Distinction",
+    achievementsTitle: "Key Research Achievements",
+    majorsTitle: "Key Majors",
+    socialTitle: "Official Channels",
+    wayfinderTitle: "Where is my university? — Maps & Distance",
+    detectLocation: "Detect My Location",
+    locating: "Locating...",
+    openGoogleMaps: "Open Directions in Google Maps",
+    distanceLabel: "Estimated Distance",
+    estTimeLabel: "Estimated Drive Time",
+    locationFallbackNote: "You can open Google Maps directions directly even without GPS permission.",
+    statsUnis: "National Institutions",
+    statsWilayas: "Official Wilayas",
+    statsCommunes: "Communes",
+    statsGlobal: "Global Universities",
+    kmUnit: "km",
+    minUnit: "min",
+    membersWord: "scholars"
+  },
+  fr: {
+    heroEyebrow: "ANNUAIRE OFFICIEL MESRS 2026",
+    heroTitle: "Universités & Institutions de Recherche",
+    heroSubtitle:
+      "Explorez toutes les universités et écoles nationales à travers les 69 wilayas d'Algérie ainsi que les pôles mondiaux majeurs.",
+    nationalTab: "Universités d'Algérie",
+    globalTab: "Universités Mondiales",
+    searchPlaceholder: "Rechercher par université, wilaya, ville ou filière...",
+    allWilayas: "Toutes les wilayas (69)",
+    allRegions: "Toutes les régions",
+    allTypes: "Tous les types",
+    allCountries: "Tous les pays",
+    regions: { center: "Centre", east: "Est", west: "Ouest", south: "Sud" },
+    types: {
+      university: "Université",
+      university_center: "Centre universitaire",
+      national_higher_school: "École nationale supérieure",
+      higher_normal_school: "École normale supérieure",
+      continuing_education: "Formation continue"
+    },
+    oranBadge: "Pôle d'Oran",
+    joinedBadge: "Mon université",
+    joinBtn: "Rejoindre",
+    joinedBtn: "Inscrit ✓",
+    whereBtn: "Localiser",
+    detailsBtn: "Page complète",
+    websiteBtn: "Site officiel",
+    closeBtn: "Fermer",
+    retryBtn: "Réessayer",
+    loadError: "Le chargement de l'annuaire a expiré ou échoué.",
+    emptyResult: "Aucun établissement trouvé.",
+    facultiesTitle: "Facultés & Instituts",
+    distinctionTitle: "Distinction Académique",
+    achievementsTitle: "Réalisations de Recherche",
+    majorsTitle: "Filières Clés",
+    socialTitle: "Réseaux Officiels",
+    wayfinderTitle: "Localisation & Itinéraire",
+    detectLocation: "Détecter ma position",
+    locating: "Localisation...",
+    openGoogleMaps: "Ouvrir sur Google Maps",
+    distanceLabel: "Distance estimée",
+    estTimeLabel: "Temps de trajet",
+    locationFallbackNote: "Vous pouvez ouvrir Google Maps directement sans activer le GPS.",
+    statsUnis: "Établissements",
+    statsWilayas: "Wilayas",
+    statsCommunes: "Communes",
+    statsGlobal: "Universités mondiales",
+    kmUnit: "km",
+    minUnit: "min",
+    membersWord: "étudiants"
+  }
+};
+
+export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) => {
+  const copy = COPY[lang] || COPY.ar;
+  const actor = getActorMeta(user);
+  const base = import.meta.env.BASE_URL || "/";
+  const emblemSrc = `${base}assets/aistudio/1796885451652_6dea4665.jpg`;
+
+  const [scope, setScope] = useState<DirectoryScope>("national");
+  const [search, setSearch] = useState("");
+  const [wilayaFilter, setWilayaFilter] = useState("");
+  const [regionFilter, setRegionFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [countryFilter, setCountryFilter] = useState("");
+  const [selectedDetail, setSelectedDetail] = useState<SelectedDetail | null>(null);
+  const [joiningId, setJoiningId] = useState<number | null>(null);
+
+  // Wayfinder state
+  const [wayfinderTarget, setWayfinderTarget] = useState<{
+    name: string;
+    coords?: [number, number];
+    mapQuery: string;
+  } | null>(null);
+  const [userCoords, setUserCoords] = useState<[number, number] | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [geoErr, setGeoErr] = useState<string | null>(null);
+
+  // SWR + 8s AbortController timeout with static JSON fallback if DB/API unavailable
+  const nationalSwr = useSwrResource<NationalBundle>(
+    "universities_national_v2",
+    async (signal) => {
+      try {
+        const [instRes, facetsRes] = await Promise.all([
+          fetchJsonWithTimeout<{ institutions: NationalInstitution[] }>(
+            `/api/institutions?memberKey=${encodeURIComponent(actor.memberKey)}`,
+            { signal },
+            8000
+          ),
+          fetchJsonWithTimeout<{
+            wilayas: WilayaFacet[];
+            totalWilayas: number;
+            totalCommunes: number;
+          }>("/api/institutions/facets", { signal }, 8000)
+        ]);
+        if (Array.isArray(instRes?.institutions) && instRes.institutions.length > 0) {
+          return {
+            institutions: instRes.institutions,
+            wilayas: facetsRes?.wilayas || [],
+            totalWilayas: facetsRes?.totalWilayas || 69,
+            totalCommunes: facetsRes?.totalCommunes || 1541
+          };
+        }
+      } catch {
+        // Fallback to static MESRS JSON bundles (works offline & on GitHub Pages)
+      }
+
+      const [rawInstsRes, rawGeoRes] = await Promise.all([
+        fetchWithTimeout(`${base}data/algerian-institutions.json`, { signal }, 8000),
+        fetchWithTimeout(`${base}data/algerian-geo-2026.json`, { signal }, 8000)
+      ]);
+      if (!rawInstsRes.ok) {
+        throw new Error(`Institutions fallback HTTP ${rawInstsRes.status}`);
+      }
+      const rawInsts = (await rawInstsRes.json()) as NationalInstitution[];
+      const rawGeo = rawGeoRes.ok ? await rawGeoRes.json() : { wilayas: [], metadata: {} };
+      return {
+        institutions: Array.isArray(rawInsts)
+          ? rawInsts.map((item, idx) => ({ ...item, id: item.id || idx + 1 }))
+          : [],
+        wilayas: Array.isArray(rawGeo?.wilayas) ? rawGeo.wilayas : [],
+        totalWilayas: Number(rawGeo?.metadata?.totalWilayas) || 69,
+        totalCommunes: Number(rawGeo?.metadata?.totalCommunes) || 1541
+      };
+    },
+    { timeoutMs: 8000 }
+  );
+
+  const nationalList = nationalSwr.data?.institutions || [];
+  const wilayaList = nationalSwr.data?.wilayas || [];
+
+  const filteredNational = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = nationalList.filter((inst) => {
+      if (wilayaFilter && inst.wilayaCode !== wilayaFilter) return false;
+      if (regionFilter) {
+        if (regionFilter === "south" ? !inst.isSouth : inst.region !== regionFilter) {
+          return false;
+        }
+      }
+      if (typeFilter && inst.institutionType !== typeFilter) return false;
+      if (q) {
+        const hay = [
+          inst.nameAr,
+          inst.nameFr,
+          inst.shortName,
+          inst.wilayaAr,
+          inst.wilayaFr,
+          inst.communeAr,
+          inst.communeFr,
+          inst.cityAr,
+          inst.cityFr
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    // Prioritize Oran & featured universities first
+    return list.sort((a, b) => {
+      const aOran = a.wilayaCode === "31" ? 1 : 0;
+      const bOran = b.wilayaCode === "31" ? 1 : 0;
+      if (aOran !== bOran) return bOran - aOran;
+      return (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
+    });
+  }, [nationalList, search, wilayaFilter, regionFilter, typeFilter]);
+
+  const filteredGlobal = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return GLOBAL_UNIVERSITIES.filter((g) => {
+      if (countryFilter && g.countryCode !== countryFilter) return false;
+      if (q) {
+        const hay = [
+          g.nameAr,
+          g.nameEn,
+          g.nameFr,
+          g.shortName,
+          g.countryAr,
+          g.countryEn,
+          g.countryFr,
+          g.cityAr,
+          g.cityEn
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [search, countryFilter]);
+
+  const handleJoinInstitution = async (inst: NationalInstitution) => {
+    if (joiningId === inst.id) return;
+    setJoiningId(inst.id);
+    try {
+      const token = await getFreshIdToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const res = await fetchWithTimeout(
+        `/api/institutions/${encodeURIComponent(inst.slug || String(inst.id))}/join`,
+        {
+          method: inst.joined ? "DELETE" : "POST",
+          headers,
+          body: JSON.stringify({
+            memberKey: actor.memberKey,
+            memberName: actor.memberName,
+            memberHandle: actor.memberHandle,
+            setAsPrimary: true
+          })
+        },
+        8000
+      );
+      if (res.ok) {
+        const payload = await res.json();
+        const nextJoined = !inst.joined;
+        const nextCount =
+          typeof payload?.memberCount === "number"
+            ? payload.memberCount
+            : Math.max(0, (inst.memberCount || 0) + (nextJoined ? 1 : -1));
+        nationalSwr.setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                institutions: prev.institutions.map((row) =>
+                  row.id === inst.id
+                    ? { ...row, joined: nextJoined, memberCount: nextCount }
+                    : row
+                )
+              }
+            : {
+                institutions: [],
+                wilayas: [],
+                totalWilayas: 69,
+                totalCommunes: 1541
+              }
+        );
+        setSelectedDetail((curr) =>
+          curr && curr.kind === "national" && curr.item.id === inst.id
+            ? { kind: "national", item: { ...curr.item, joined: nextJoined, memberCount: nextCount } }
+            : curr
+        );
+      }
+    } catch {
+      // Ignore transient offline join error cleanly
+    } finally {
+      setJoiningId(null);
+    }
+  };
+
+  const openWayfinder = (name: string, coords: [number, number] | undefined, mapQuery: string) => {
+    setGeoErr(null);
+    setWayfinderTarget({ name, coords, mapQuery });
+  };
+
+  const handleDetectLocation = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGeoErr(copy.locationFallbackNote);
+      return;
+    }
+    setLocating(true);
+    setGeoErr(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords([pos.coords.latitude, pos.coords.longitude]);
+        setLocating(false);
+      },
+      () => {
+        setGeoErr(copy.locationFallbackNote);
+        setLocating(false);
+      },
+      { enableHighAccuracy: false, timeout: 7000 }
+    );
+  };
+
+  const renderSocialLinks = (social?: SocialLinks, website?: string | null) => {
+    const links: Array<{ label: string; url: string }> = [];
+    if (website) links.push({ label: copy.websiteBtn, url: website });
+    if (social?.facebook) links.push({ label: "Facebook", url: social.facebook });
+    if (social?.linkedin) links.push({ label: "LinkedIn", url: social.linkedin });
+    if (social?.x) links.push({ label: "X", url: social.x });
+    if (social?.youtube) links.push({ label: "YouTube", url: social.youtube });
+    if (!links.length) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {links.map((l) => (
+          <a
+            key={l.label}
+            href={l.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[34px] px-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5"
+          >
+            <span>{l.label}</span>
+            <ExternalLink className="w-3 h-3 opacity-75" />
+          </a>
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-4">
+      {/* Universities Hero — Explicitly full opacity (zero fade/transparency overlay) */}
+      <section
+        className="univ-hero rounded-[22px] p-5 sm:p-6 border border-[#D4AE74]/45 shadow-[var(--card-shadow)] space-y-4 text-white"
+        style={{
+          opacity: 1,
+          animation: "none",
+          background: "linear-gradient(135deg, #050A2E 0%, #0E1546 58%, #14226B 100%)"
+        }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0 flex-1">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden border border-[#D4AE74]/70 bg-[#050A2E] shrink-0">
+              <img src={emblemSrc} alt="7Salah Scholar" className="w-full h-full object-cover" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-extrabold tracking-wide text-[#E5C793] uppercase">
+                {copy.heroEyebrow}
+              </p>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5 leading-snug">
+                {copy.heroTitle}
+              </h1>
+              <p className="text-xs sm:text-sm text-[#DCE4FA] mt-1 leading-relaxed max-w-3xl">
+                {copy.heroSubtitle}
+              </p>
+            </div>
+          </div>
+
+          {/* Scope Toggle: National vs Global */}
+          <div
+            role="tablist"
+            className="inline-flex rounded-xl bg-[#050A2E] p-1 border border-[#D4AE74]/45 shrink-0"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scope === "national"}
+              onClick={() => setScope("national")}
+              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                scope === "national"
+                  ? "btn-gold-gradient text-[#050A2E]"
+                  : "text-[#D7E0F7] hover:text-white"
+              }`}
+            >
+              <GraduationCap className="w-4 h-4" />
+              <span>{copy.nationalTab}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scope === "global"}
+              onClick={() => setScope("global")}
+              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                scope === "global"
+                  ? "btn-gold-gradient text-[#050A2E]"
+                  : "text-[#D7E0F7] hover:text-white"
+              }`}
+            >
+              <Globe2 className="w-4 h-4" />
+              <span>{copy.globalTab}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Summary Counters Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-center">
+            <div className="text-base sm:text-lg font-extrabold text-[#E5C793] tabular-nums">
+              {nationalList.length || 117}
+            </div>
+            <div className="text-[11px] font-semibold text-[#DCE4FA]">{copy.statsUnis}</div>
+          </div>
+          <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-center">
+            <div className="text-base sm:text-lg font-extrabold text-[#E5C793] tabular-nums">
+              {nationalSwr.data?.totalWilayas || 69}
+            </div>
+            <div className="text-[11px] font-semibold text-[#DCE4FA]">{copy.statsWilayas}</div>
+          </div>
+          <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-center">
+            <div className="text-base sm:text-lg font-extrabold text-[#E5C793] tabular-nums">
+              {nationalSwr.data?.totalCommunes || 1541}
+            </div>
+            <div className="text-[11px] font-semibold text-[#DCE4FA]">{copy.statsCommunes}</div>
+          </div>
+          <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-center">
+            <div className="text-base sm:text-lg font-extrabold text-[#E5C793] tabular-nums">
+              {GLOBAL_UNIVERSITIES.length}
+            </div>
+            <div className="text-[11px] font-semibold text-[#DCE4FA]">{copy.statsGlobal}</div>
+          </div>
+        </div>
+      </section>
+
+      {/* Filters Card */}
+      <section className="research-card p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <Search
+              className="w-4 h-4 text-[var(--text-secondary)] absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={copy.searchPlaceholder}
+              className="w-full min-h-[42px] ps-10 pe-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[var(--gold)] text-sm text-[var(--text-primary)]"
+            />
+          </div>
+
+          {scope === "national" ? (
+            <div className="flex flex-wrap gap-2">
+              <select
+                value={wilayaFilter}
+                onChange={(e) => setWilayaFilter(e.target.value)}
+                aria-label={copy.allWilayas}
+                className="min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
+              >
+                <option value="">{copy.allWilayas}</option>
+                {wilayaList.map((w) => (
+                  <option key={w.code} value={w.code}>
+                    {w.code} — {lang === "ar" ? w.ar : w.fr}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={regionFilter}
+                onChange={(e) => setRegionFilter(e.target.value)}
+                aria-label={copy.allRegions}
+                className="min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
+              >
+                <option value="">{copy.allRegions}</option>
+                {Object.entries(copy.regions).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                aria-label={copy.allTypes}
+                className="min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
+              >
+                <option value="">{copy.allTypes}</option>
+                {Object.entries(copy.types).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <select
+              value={countryFilter}
+              onChange={(e) => setCountryFilter(e.target.value)}
+              aria-label={copy.allCountries}
+              className="min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
+            >
+              <option value="">{copy.allCountries}</option>
+              {GLOBAL_COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {lang === "ar" ? c.ar : lang === "fr" ? c.fr : c.en}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </section>
+
+      {/* Initial Loading Skeleton (Only shown if NO cached SWR data exists yet; never exceeds 8s) */}
+      {scope === "national" && nationalSwr.loading && nationalList.length === 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[0, 1, 2, 3, 4, 5].map((idx) => (
+            <div key={idx} className="research-card p-4 space-y-3">
+              <div className="skeleton-box h-36 w-full" />
+              <div className="skeleton-box h-5 w-3/4" />
+              <div className="skeleton-box h-4 w-1/2" />
+              <div className="skeleton-box h-9 w-full" />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Error + Explicit Retry Banner */}
+      {scope === "national" && !nationalSwr.loading && nationalSwr.error && nationalList.length === 0 && (
+        <section
+          role="alert"
+          className="research-card p-5 border-[var(--status-err)]/40 bg-[var(--status-err-bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 text-sm font-bold text-[var(--status-err)]">
+            <AlertCircle className="w-5 h-5 shrink-0" />
+            <span>{copy.loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={nationalSwr.retry}
+            className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>{copy.retryBtn}</span>
+          </button>
+        </section>
+      )}
+
+      {/* National Universities Grid */}
+      {scope === "national" && (!nationalSwr.loading || nationalList.length > 0) && (
+        <>
+          {filteredNational.length === 0 && !nationalSwr.error ? (
+            <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)]">
+              {copy.emptyResult}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredNational.map((inst) => {
+                const enrich = ORAN_ENRICHMENTS[inst.slug];
+                const coverUrl = assetPath(inst.coverPath || enrich?.coverPath, inst.slug);
+                const coords = enrich?.coords || WILAYA_COORDS[inst.wilayaCode];
+                const title = lang === "ar" ? inst.nameAr : inst.nameFr || inst.nameAr;
+                const secondary = lang === "ar" ? inst.nameFr : inst.nameAr;
+                const distinction =
+                  lang === "ar"
+                    ? enrich?.distinctionAr || inst.descriptionAr
+                    : lang === "fr"
+                      ? enrich?.distinctionFr || inst.descriptionFr
+                      : enrich?.distinctionEn || inst.descriptionFr;
+                const locLabel = [
+                  lang === "ar" ? inst.wilayaAr : inst.wilayaFr,
+                  lang === "ar" ? inst.communeAr || inst.cityAr : inst.communeFr || inst.cityFr
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+
+                return (
+                  <article
+                    key={inst.id || inst.slug}
+                    className={`research-card interactive-card overflow-hidden flex flex-col ${
+                      inst.wilayaCode === "31" ? "border-[var(--gold)]/65" : ""
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDetail({ kind: "national", item: inst })}
+                      className="relative h-40 w-full bg-[#050A2E] overflow-hidden text-start cursor-pointer"
+                    >
+                      <img
+                        src={coverUrl}
+                        alt={title}
+                        loading="lazy"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = assetPath(null, inst.slug);
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/25 to-transparent" />
+                      <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2">
+                        <span className="px-2.5 py-1 rounded-lg bg-[#050A2E]/85 border border-[#D4AE74]/60 text-[11px] font-extrabold text-[#F3D286]">
+                          {copy.types[inst.institutionType] || inst.institutionType}
+                        </span>
+                        {inst.wilayaCode === "31" && (
+                          <span className="px-2.5 py-1 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold">
+                            {copy.oranBadge}
+                          </span>
+                        )}
+                      </div>
+                      <div className="absolute bottom-2.5 inset-x-3 flex items-end justify-between gap-2">
+                        <span className="text-xs font-extrabold text-white truncate">
+                          {inst.shortName || inst.wilayaCode}
+                        </span>
+                        {typeof inst.memberCount === "number" && inst.memberCount > 0 && (
+                          <span className="text-[11px] font-bold text-[#F3D286] inline-flex items-center gap-1 shrink-0 tabular-nums">
+                            <Users className="w-3 h-3" />
+                            {inst.memberCount}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDetail({ kind: "national", item: inst })}
+                          className="text-start cursor-pointer"
+                        >
+                          <h2 className="text-sm sm:text-[15px] font-extrabold text-[var(--text-primary)] leading-snug hover:text-[var(--gold-text)] transition-colors">
+                            {title}
+                          </h2>
+                        </button>
+                        {secondary && secondary !== title && (
+                          <p className="text-[11.5px] font-semibold text-[var(--text-secondary)] truncate">
+                            {secondary}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--gold-text)]">
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{locLabel}</span>
+                        </div>
+                        {distinction && (
+                          <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+                            {distinction}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-card)]">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDetail({ kind: "national", item: inst })}
+                          className="btn-gold-gradient flex-1 min-h-[36px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <span>{copy.detailsBtn}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openWayfinder(
+                              title,
+                              coords,
+                              enrich?.mapQuery || `${inst.nameFr || inst.nameAr} ${inst.wilayaFr} Algeria`
+                            )
+                          }
+                          title={copy.whereBtn}
+                          className="min-h-[36px] px-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Compass className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+                          <span>{copy.whereBtn}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Global Universities Grid */}
+      {scope === "global" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredGlobal.map((g) => {
+            const title =
+              lang === "ar" ? g.nameAr : lang === "fr" ? g.nameFr : g.nameEn;
+            const countryName =
+              lang === "ar" ? g.countryAr : lang === "fr" ? g.countryFr : g.countryEn;
+            const cityName = lang === "ar" ? g.cityAr : lang === "fr" ? g.cityFr : g.cityEn;
+            const distinction =
+              lang === "ar"
+                ? g.distinctionAr
+                : lang === "fr"
+                  ? g.distinctionFr
+                  : g.distinctionEn;
+
+            return (
+              <article
+                key={g.slug}
+                className="research-card interactive-card overflow-hidden flex flex-col"
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedDetail({ kind: "global", item: g })}
+                  className="relative h-40 w-full bg-[#050A2E] overflow-hidden text-start cursor-pointer"
+                >
+                  <img
+                    src={assetPath(g.coverPath, g.slug)}
+                    alt={title}
+                    loading="lazy"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = assetPath(null, g.slug);
+                    }}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/25 to-transparent" />
+                  <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-1 rounded-lg bg-[#050A2E]/85 border border-white/25 text-[11px] font-extrabold text-white">
+                      {countryName}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold tabular-nums">
+                      {g.establishedYear}
+                    </span>
+                  </div>
+                  <div className="absolute bottom-2.5 inset-x-3 text-xs font-extrabold text-[#F3D286]">
+                    {g.shortName}
+                  </div>
+                </button>
+
+                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDetail({ kind: "global", item: g })}
+                      className="text-start cursor-pointer"
+                    >
+                      <h2 className="text-sm sm:text-[15px] font-extrabold text-[var(--text-primary)] leading-snug hover:text-[var(--gold-text)] transition-colors">
+                        {title}
+                      </h2>
+                    </button>
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--gold-text)]">
+                      <MapPin className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{cityName}</span>
+                    </div>
+                    <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+                      {distinction}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-card)]">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDetail({ kind: "global", item: g })}
+                      className="btn-gold-gradient flex-1 min-h-[36px] px-3 rounded-xl text-xs font-extrabold cursor-pointer"
+                    >
+                      {copy.detailsBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openWayfinder(title, g.coords, g.mapQuery)}
+                      className="min-h-[36px] px-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Compass className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+                      <span>{copy.whereBtn}</span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Institution Full Profile Modal */}
+      {selectedDetail && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050A2E]/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedDetail(null);
+          }}
+        >
+          <div className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-[22px] bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl">
+            {selectedDetail.kind === "national" ? (
+              (() => {
+                const inst = selectedDetail.item;
+                const enrich = ORAN_ENRICHMENTS[inst.slug];
+                const title = lang === "ar" ? inst.nameAr : inst.nameFr || inst.nameAr;
+                const coverUrl = assetPath(inst.coverPath || enrich?.coverPath, inst.slug);
+                const coords = enrich?.coords || WILAYA_COORDS[inst.wilayaCode];
+                const distinction =
+                  lang === "ar"
+                    ? enrich?.distinctionAr || inst.descriptionAr
+                    : lang === "fr"
+                      ? enrich?.distinctionFr || inst.descriptionFr
+                      : enrich?.distinctionEn || inst.descriptionFr;
+                const achievements =
+                  lang === "ar"
+                    ? enrich?.achievementsAr
+                    : lang === "fr"
+                      ? enrich?.achievementsFr
+                      : enrich?.achievementsEn;
+                const majors =
+                  lang === "ar"
+                    ? enrich?.majorsAr
+                    : lang === "fr"
+                      ? enrich?.majorsFr
+                      : enrich?.majorsEn;
+
+                return (
+                  <>
+                    <div className="relative h-48 sm:h-56 bg-[#050A2E]">
+                      <img src={coverUrl} alt={title} className="w-full h-full object-cover" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/30 to-transparent" />
+                      <button
+                        type="button"
+                        aria-label={copy.closeBtn}
+                        onClick={() => setSelectedDetail(null)}
+                        className="absolute top-3 end-3 w-9 h-9 rounded-full bg-[#050A2E]/85 text-white border border-white/25 flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                      <div className="absolute bottom-3 inset-x-4 text-white">
+                        <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold mb-1.5">
+                          {copy.types[inst.institutionType] || inst.institutionType}
+                        </span>
+                        <h2 className="text-lg sm:text-xl font-extrabold leading-snug">{title}</h2>
+                        <p className="text-xs text-[#E5C793] font-semibold">
+                          {[
+                            lang === "ar" ? inst.wilayaAr : inst.wilayaFr,
+                            lang === "ar"
+                              ? enrich?.campusAr || inst.communeAr || inst.cityAr
+                              : lang === "fr"
+                                ? enrich?.campusFr || inst.communeFr || inst.cityFr
+                                : enrich?.campusEn || inst.communeFr || inst.cityFr
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="p-5 space-y-4">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={joiningId === inst.id}
+                          onClick={() => void handleJoinInstitution(inst)}
+                          className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+                            inst.joined
+                              ? "bg-[var(--status-ok-bg)] text-[var(--status-ok)] border border-[var(--status-ok)]/40"
+                              : "btn-gold-gradient"
+                          }`}
+                        >
+                          <Check className="w-4 h-4" />
+                          <span>{inst.joined ? copy.joinedBtn : copy.joinBtn}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openWayfinder(
+                              title,
+                              coords,
+                              enrich?.mapQuery || `${inst.nameFr || inst.nameAr} ${inst.wilayaFr} Algeria`
+                            )
+                          }
+                          className="min-h-[40px] px-4 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Navigation className="w-4 h-4 text-[var(--gold-dark)]" />
+                          <span>{copy.whereBtn}</span>
+                        </button>
+                      </div>
+
+                      {distinction && (
+                        <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3.5 space-y-1">
+                          <h3 className="text-xs font-extrabold text-[var(--gold-text)]">
+                            {copy.distinctionTitle}
+                          </h3>
+                          <p className="text-xs sm:text-sm text-[var(--text-primary)] leading-relaxed">
+                            {distinction}
+                          </p>
+                        </div>
+                      )}
+
+                      {achievements && (
+                        <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3.5 space-y-1">
+                          <h3 className="text-xs font-extrabold text-[var(--gold-text)]">
+                            {copy.achievementsTitle}
+                          </h3>
+                          <p className="text-xs sm:text-sm text-[var(--text-primary)] leading-relaxed">
+                            {achievements}
+                          </p>
+                        </div>
+                      )}
+
+                      {majors && majors.length > 0 && (
+                        <div className="space-y-2">
+                          <h3 className="text-xs font-extrabold text-[var(--text-secondary)]">
+                            {copy.majorsTitle}
+                          </h3>
+                          <div className="flex flex-wrap gap-1.5">
+                            {majors.map((m) => (
+                              <span
+                                key={m}
+                                className="px-2.5 py-1 rounded-lg bg-[var(--tag-bg)] border border-[var(--tag-border)] text-xs font-bold text-[var(--tag-text)]"
+                              >
+                                {m}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {inst.faculties && inst.faculties.length > 0 && (
+                        <div className="space-y-2">
+                          <h3 className="text-xs font-extrabold text-[var(--text-secondary)]">
+                            {copy.facultiesTitle} ({inst.faculties.length})
+                          </h3>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {inst.faculties.map((f, idx) => (
+                              <div
+                                key={`${f.nameFr}-${idx}`}
+                                className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-bold text-[var(--text-primary)]"
+                              >
+                                {lang === "ar" ? f.nameAr : f.nameFr || f.nameAr}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {(inst.officialWebsite || enrich?.social) && (
+                        <div className="space-y-2 pt-2 border-t border-[var(--border-card)]">
+                          <h3 className="text-xs font-extrabold text-[var(--text-secondary)]">
+                            {copy.socialTitle}
+                          </h3>
+                          {renderSocialLinks(enrich?.social, inst.officialWebsite)}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                );
+              })()
+            ) : (
+              (() => {
+                const g = selectedDetail.item;
+                const title = lang === "ar" ? g.nameAr : lang === "fr" ? g.nameFr : g.nameEn;
+                const countryName =
+                  lang === "ar" ? g.countryAr : lang === "fr" ? g.countryFr : g.countryEn;
+                const cityName = lang === "ar" ? g.cityAr : lang === "fr" ? g.cityFr : g.cityEn;
+                const distinction =
+                  lang === "ar" ? g.distinctionAr : lang === "fr" ? g.distinctionFr : g.distinctionEn;
+                const achievements =
+                  lang === "ar" ? g.achievementsAr : lang === "fr" ? g.achievementsFr : g.achievementsEn;
+                const majors =
+                  lang === "ar" ? g.majorsAr : lang === "fr" ? g.majorsFr : g.majorsEn;
+
+                return (
+                  <>
+                    <div className="relative h-48 sm:h-56 bg-[#050A2E]">
+                      <img
+                        src={assetPath(g.coverPath, g.slug)}
+                        alt={title}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/30 to-transparent" />
+                      <button
+                        type="button"
+                        aria-label={copy.closeBtn}
+                        onClick={() => setSelectedDetail(null)}
+                        className="absolute top-3 end-3 w-9 h-9 rounded-full bg-[#050A2E]/85 text-white border border-white/25 flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                      <div className="absolute bottom-3 inset-x-4 text-white">
+                        <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold mb-1.5">
+                          {countryName} · {g.establishedYear}
+                        </span>
+                        <h2 className="text-lg sm:text-xl font-extrabold leading-snug">{title}</h2>
+                        <p className="text-xs text-[#E5C793] font-semibold">{cityName}</p>
+                      </div>
+                    </div>
+
+                    <div className="p-5 space-y-4">
+                      <button
+                        type="button"
+                        onClick={() => openWayfinder(title, g.coords, g.mapQuery)}
+                        className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Navigation className="w-4 h-4" />
+                        <span>{copy.whereBtn}</span>
+                      </button>
+
+                      <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3.5 space-y-1">
+                        <h3 className="text-xs font-extrabold text-[var(--gold-text)]">
+                          {copy.distinctionTitle}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-[var(--text-primary)] leading-relaxed">
+                          {distinction}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3.5 space-y-1">
+                        <h3 className="text-xs font-extrabold text-[var(--gold-text)]">
+                          {copy.achievementsTitle}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-[var(--text-primary)] leading-relaxed">
+                          {achievements}
+                        </p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <h3 className="text-xs font-extrabold text-[var(--text-secondary)]">
+                          {copy.majorsTitle}
+                        </h3>
+                        <div className="flex flex-wrap gap-1.5">
+                          {majors.map((m) => (
+                            <span
+                              key={m}
+                              className="px-2.5 py-1 rounded-lg bg-[var(--tag-bg)] border border-[var(--tag-border)] text-xs font-bold text-[var(--tag-text)]"
+                            >
+                              {m}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 pt-2 border-t border-[var(--border-card)]">
+                        <h3 className="text-xs font-extrabold text-[var(--text-secondary)]">
+                          {copy.socialTitle}
+                        </h3>
+                        {renderSocialLinks(g.social, g.officialWebsite)}
+                      </div>
+                    </div>
+                  </>
+                );
+              })()
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Wayfinder Modal ("أين جامعتي؟") */}
+      {wayfinderTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050A2E]/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setWayfinderTarget(null);
+          }}
+        >
+          <div className="w-full max-w-md rounded-[22px] bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-extrabold text-[var(--text-primary)] flex items-center gap-2">
+                <Compass className="w-5 h-5 text-[var(--gold-dark)]" />
+                <span>{copy.wayfinderTitle}</span>
+              </h3>
+              <button
+                type="button"
+                aria-label={copy.closeBtn}
+                onClick={() => setWayfinderTarget(null)}
+                className="w-8 h-8 rounded-full border border-[var(--border-card)] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3.5">
+              <div className="text-sm font-extrabold text-[var(--text-primary)]">
+                {wayfinderTarget.name}
+              </div>
+              {wayfinderTarget.coords && (
+                <div className="text-xs text-[var(--text-secondary)] mt-1 tabular-nums" dir="ltr">
+                  {wayfinderTarget.coords[0].toFixed(4)}, {wayfinderTarget.coords[1].toFixed(4)}
+                </div>
+              )}
+            </div>
+
+            {userCoords && wayfinderTarget.coords && (
+              <div className="grid grid-cols-2 gap-2.5">
+                {(() => {
+                  const km = haversineKm(
+                    userCoords[0],
+                    userCoords[1],
+                    wayfinderTarget.coords[0],
+                    wayfinderTarget.coords[1]
+                  );
+                  const mins = Math.max(5, Math.round((km / 55) * 60));
+                  return (
+                    <>
+                      <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 text-center">
+                        <div className="text-[11px] font-bold text-[var(--text-secondary)]">
+                          {copy.distanceLabel}
+                        </div>
+                        <div className="text-base font-extrabold text-[var(--text-primary)] tabular-nums mt-0.5">
+                          {km.toFixed(1)} {copy.kmUnit}
+                        </div>
+                      </div>
+                      <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 text-center">
+                        <div className="text-[11px] font-bold text-[var(--text-secondary)]">
+                          {copy.estTimeLabel}
+                        </div>
+                        <div className="text-base font-extrabold text-[var(--text-primary)] tabular-nums mt-0.5">
+                          ~{mins} {copy.minUnit}
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+
+            {geoErr && <p className="text-xs text-[var(--text-secondary)]">{geoErr}</p>}
+
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={locating}
+                onClick={handleDetectLocation}
+                className="min-h-[42px] px-4 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <MapPin className="w-4 h-4 text-[var(--gold-dark)]" />
+                <span>{locating ? copy.locating : copy.detectLocation}</span>
+              </button>
+
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                  wayfinderTarget.coords
+                    ? `${wayfinderTarget.coords[0]},${wayfinderTarget.coords[1]}`
+                    : wayfinderTarget.mapQuery
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-gold-gradient min-h-[42px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-2"
+              >
+                <Navigation className="w-4 h-4" />
+                <span>{copy.openGoogleMaps}</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

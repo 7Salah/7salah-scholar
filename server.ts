@@ -24,7 +24,27 @@ import {
 } from "./src/db/users.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT || 3000);
+function resolveServerPort(): number {
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg.startsWith("--port=")) {
+      const n = Number(arg.slice(7));
+      if (Number.isFinite(n) && n > 0) return n;
+    } else if (arg === "--port" && argv[i + 1]) {
+      const n = Number(argv[i + 1]);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+  }
+  const envPort = Number(process.env.PORT);
+  const nginxPort = Number(process.env.NGINX_PORT);
+  const defaultAppPort = Number(process.env.DEFAULT_APP_PORT || 3000);
+  if (Number.isFinite(envPort) && envPort > 0 && envPort !== nginxPort) {
+    return envPort;
+  }
+  return Number.isFinite(defaultAppPort) && defaultAppPort > 0 ? defaultAppPort : 3000;
+}
+const PORT = resolveServerPort();
 const IS_PROD = process.env.NODE_ENV === "production";
 const DATA_DIR = path.join(__dirname, ".data");
 const STORE_PATH = path.join(DATA_DIR, "academic-network.json");
@@ -1928,6 +1948,10 @@ async function startServer() {
   const isReactAppRoute = (reqPath: string) => {
     const clean = stripDeployBase(reqPath).replace(/\/+$/, "") || "/";
     return (
+      clean === "/" ||
+      clean === "/home" ||
+      clean === "/universities" ||
+      clean === "/community" ||
       clean === "/research" ||
       clean === "/compare" ||
       clean === "/history" ||
@@ -1936,35 +1960,19 @@ async function startServer() {
       clean === "/premium" ||
       clean === "/admin" ||
       clean === "/terms" ||
-      clean === "/privacy"
-    );
-  };
-
-  const isFullPlatformRoute = (reqPath: string) => {
-    const clean = stripDeployBase(reqPath).replace(/\/+$/, "") || "/";
-    return (
-      clean === "/" ||
+      clean === "/privacy" ||
       clean === "/app" ||
       clean === "/platform" ||
       clean === "/legacy-platform.html"
     );
   };
 
-  const legacyCssFiles = new Set([
-    "/styles.css",
-    "/x.css",
-    "/lecture.css",
-    "/redesign.css",
-    "/languages.css",
-    "/design-tokens.css"
-  ]);
-
   let viteDevServer: any = null;
   if (!IS_PROD) {
     try {
       const { createServer: createViteServer } = await import("vite");
       viteDevServer = await createViteServer({
-        server: { middlewareMode: true, hmr: false },
+        server: { middlewareMode: true, hmr: false, ws: false },
         appType: "mpa"
       });
     } catch {
@@ -1975,51 +1983,28 @@ async function startServer() {
   if (viteDevServer) {
     app.use(async (req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
-      if (legacyCssFiles.has(req.path)) {
-        const cssPath = path.join(__dirname, req.path.slice(1));
-        if (fs.existsSync(cssPath)) {
-          res.setHeader("Content-Type", "text/css; charset=utf-8");
-          res.sendFile(cssPath);
-          return;
-        }
-      }
-      if (isFullPlatformRoute(req.path)) {
-        try {
-          const platformHtmlPath = path.join(__dirname, "legacy-platform.html");
-          const rawPlatform = fs.readFileSync(platformHtmlPath, "utf8");
-          res
-            .status(200)
-            .setHeader("Cache-Control", "no-store, no-cache, must-revalidate")
-            .setHeader("Content-Type", "text/html; charset=utf-8")
-            .end(rawPlatform);
-        } catch (err) {
-          next(err);
-        }
+      if (req.path === "/legacy-platform.html" || stripDeployBase(req.path) === "/legacy-platform.html") {
+        const prefix = req.path.startsWith("/7salah-scholar") ? "/7salah-scholar" : "";
+        res.redirect(302, `${prefix || "/"}`);
         return;
       }
-      if (isViteOrAssetPath(req.path)) return next();
+      if (isViteOrAssetPath(req.path) && !isReactAppRoute(req.path)) return next();
       if (isReactAppRoute(req.path)) {
         try {
           const htmlPath = path.join(__dirname, "index.html");
           const rawHtml = fs.readFileSync(htmlPath, "utf8");
           const transformed = await viteDevServer.transformIndexHtml(req.originalUrl, rawHtml);
-          res.status(200).setHeader("Content-Type", "text/html; charset=utf-8").end(transformed);
+          res
+            .status(200)
+            .setHeader("Cache-Control", "no-store, no-cache, must-revalidate")
+            .setHeader("Content-Type", "text/html; charset=utf-8")
+            .end(transformed);
         } catch (err) {
           next(err);
         }
         return;
       }
-      try {
-        const platformHtmlPath = path.join(__dirname, "legacy-platform.html");
-        const rawPlatform = fs.readFileSync(platformHtmlPath, "utf8");
-        res
-          .status(200)
-          .setHeader("Cache-Control", "no-store, no-cache, must-revalidate")
-          .setHeader("Content-Type", "text/html; charset=utf-8")
-          .end(rawPlatform);
-      } catch (err) {
-        next(err);
-      }
+      next();
     });
     app.use(express.static(path.join(__dirname, "public")));
     app.use(viteDevServer.middlewares);
@@ -2027,8 +2012,6 @@ async function startServer() {
     const distDir = path.join(__dirname, "dist");
     const distAssetsDir = path.resolve(distDir, "assets");
     const distIndex = path.join(distDir, "index.html");
-    const distPlatformHtml = path.join(distDir, "legacy-platform.html");
-    const rootPlatformHtml = path.join(__dirname, "legacy-platform.html");
     const gzipCache = new Map<string, Buffer>();
 
     const serveGzippedAsset = (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -2092,34 +2075,14 @@ async function startServer() {
     );
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
-      if (isFullPlatformRoute(req.path)) {
-        const targetPlatform = fs.existsSync(distPlatformHtml) ? distPlatformHtml : rootPlatformHtml;
-        if (!fs.existsSync(targetPlatform)) {
-          res.status(500).send("Platform build missing. Please run npm run build.");
-          return;
-        }
-        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-        res.sendFile(targetPlatform);
+      if (req.path === "/legacy-platform.html" || stripDeployBase(req.path) === "/legacy-platform.html") {
+        const prefix = req.path.startsWith("/7salah-scholar") ? "/7salah-scholar" : "";
+        res.redirect(302, `${prefix || "/"}`);
         return;
       }
-      if (isViteOrAssetPath(req.path)) return next();
-      if (isReactAppRoute(req.path)) {
-        if (!fs.existsSync(distIndex)) {
-          console.error("[server] Production dist/index.html missing at:", distIndex);
-          res.status(500).send("Production build missing. Please run npm run build.");
-          return;
-        }
-        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-        res.sendFile(distIndex);
-        return;
-      }
-      const fallbackPlatform = fs.existsSync(distPlatformHtml) ? distPlatformHtml : rootPlatformHtml;
-      if (fs.existsSync(fallbackPlatform)) {
-        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-        res.sendFile(fallbackPlatform);
-        return;
-      }
+      if (isViteOrAssetPath(req.path) && !isReactAppRoute(req.path)) return next();
       if (!fs.existsSync(distIndex)) {
+        console.error("[server] Production dist/index.html missing at:", distIndex);
         res.status(500).send("Production build missing. Please run npm run build.");
         return;
       }
