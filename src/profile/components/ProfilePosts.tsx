@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ChangeEvent, type FormEvent } from "react";
 import {
+  Award,
   BadgeCheck,
   Bookmark,
   Camera,
@@ -15,6 +16,7 @@ import {
   Trash2,
   X
 } from "lucide-react";
+import { hasRecordedPostView } from "../../lib/scholarIntegrity";
 import type { ProfileCopy } from "../i18n";
 import { uploadMomentMedia } from "../profileService";
 import type { PostKind, ProfilePost } from "../types";
@@ -40,7 +42,7 @@ interface ProfilePostsProps {
   onToggleSave: (postId: string) => void;
   onSharePost: (post: ProfilePost) => void;
   onAddComment: (postId: string, body: string) => Promise<void>;
-  onRecordView?: (postId: string) => void;
+  onRecordView?: (postId: string, authorId?: string) => void;
 }
 
 export function ProfilePosts({
@@ -84,19 +86,27 @@ export function ProfilePosts({
     };
   }, [mediaPreviewUrl]);
 
-  // Track real views when posts enter the viewport
+  // Track real deduplicated views when posts enter the viewport (excluding self-views)
   useEffect(() => {
     if (!onRecordView || posts.length === 0) return;
     if (typeof IntersectionObserver === "undefined") return;
+
+    const postAuthorById = new Map(posts.map((p) => [p.id, p.userId]));
 
     const obs = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
           const postId = entry.target.getAttribute("data-post-id");
-          if (postId && !recordedViewsRef.current.has(postId)) {
+          const authorId = postId ? postAuthorById.get(postId) : undefined;
+          if (
+            postId &&
+            authorId !== viewerId &&
+            !recordedViewsRef.current.has(postId) &&
+            !hasRecordedPostView(viewerId, postId)
+          ) {
             recordedViewsRef.current.add(postId);
-            onRecordView(postId);
+            onRecordView(postId, authorId);
           }
           obs.unobserve(entry.target);
         }
@@ -107,7 +117,13 @@ export function ProfilePosts({
     const nodes = document.querySelectorAll<HTMLElement>("[data-post-id]");
     nodes.forEach((node) => {
       const pid = node.getAttribute("data-post-id");
-      if (pid && !recordedViewsRef.current.has(pid)) {
+      const authorId = pid ? postAuthorById.get(pid) : undefined;
+      if (
+        pid &&
+        authorId !== viewerId &&
+        !recordedViewsRef.current.has(pid) &&
+        !hasRecordedPostView(viewerId, pid)
+      ) {
         obs.observe(node);
       }
     });
@@ -425,7 +441,7 @@ export function ProfilePosts({
       ) : (
         <div className="space-y-3">
           {posts.map((post, idx) => {
-            const initial = Array.from(post.authorName || "7")[0] || "7";
+            const initial = Array.from(post.authorName || "S")[0] || "S";
             const commentsOpen = Boolean(openCommentsMap[post.id]);
             const showDistinctTitle =
               post.title &&
@@ -465,6 +481,15 @@ export function ProfilePosts({
                             className="w-4 h-4 fill-[#2563EB] text-white shrink-0"
                             aria-label={copy.verifiedBadge}
                           />
+                        )}
+                        {post.isInfluentialVerified && (
+                          <span
+                            title={copy.influentialVerifiedBadge}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] text-[10px] font-extrabold"
+                          >
+                            <Award className="w-3 h-3 text-[#D4AE74]" aria-hidden="true" />
+                            <span>{copy.influentialVerifiedBadge}</span>
+                          </span>
                         )}
                         {post.pinned && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--tag-bg)] border border-[#D4AE74]/60 text-[10.5px] font-extrabold text-[var(--gold-text)]">

@@ -17,6 +17,11 @@ import type { ProfileAchievement } from "../types";
 interface AchievementsSectionProps {
   achievements: ProfileAchievement[];
   copy: ProfileCopy;
+  xpSummary?: {
+    totalXp: number;
+    dailyXp: number;
+    dailyLimit: number;
+  };
 }
 
 function renderAchievementIcon(key: ProfileAchievement["iconKey"], unlocked: boolean) {
@@ -37,7 +42,7 @@ function renderAchievementIcon(key: ProfileAchievement["iconKey"], unlocked: boo
   }
 }
 
-export function AchievementsSection({ achievements, copy }: AchievementsSectionProps) {
+export function AchievementsSection({ achievements, copy, xpSummary }: AchievementsSectionProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [barsReady, setBarsReady] = useState(false);
   const modalTitleId = useId();
@@ -62,14 +67,30 @@ export function AchievementsSection({ achievements, copy }: AchievementsSectionP
   return (
     <>
       <section aria-labelledby="achievements-heading" className="profile-card p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2 mb-3.5">
-          <h2
-            id="achievements-heading"
-            className="text-[15.5px] sm:text-[17px] font-extrabold text-[var(--text-primary)] inline-flex items-center gap-2"
-          >
-            <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-[#C99A5B]" aria-hidden="true" />
-            <span>{copy.achievementsTitle}</span>
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2
+              id="achievements-heading"
+              className="text-[15.5px] sm:text-[17px] font-extrabold text-[var(--text-primary)] inline-flex items-center gap-2"
+            >
+              <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-[#C99A5B]" aria-hidden="true" />
+              <span>{copy.achievementsTitle}</span>
+            </h2>
+            {xpSummary && (
+              <span
+                title={`${copy.xpTotalLabel}: ${xpSummary.totalXp} · ${copy.dailyXpProgressLabel}: ${xpSummary.dailyXp}/${xpSummary.dailyLimit}`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--tag-text)]"
+              >
+                <span>{xpSummary.totalXp} XP</span>
+                <span aria-hidden="true" className="opacity-45">
+                  ·
+                </span>
+                <span>
+                  {xpSummary.dailyXp}/{xpSummary.dailyLimit}
+                </span>
+              </span>
+            )}
+          </div>
 
           <button
             type="button"

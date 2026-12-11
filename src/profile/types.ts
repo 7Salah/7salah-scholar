@@ -55,6 +55,10 @@ export interface UserProfile {
   bio: string;
   isVerified: boolean;
   isProfessor: boolean;
+  isInfluentialVerified?: boolean;
+  xp?: number;
+  dailyXp?: number;
+  dailyLimit?: number;
   isGuest?: boolean;
   stats: {
     posts: number;
@@ -74,6 +78,8 @@ export interface FollowPerson {
   avatarEmoji?: string;
   isVerified?: boolean;
   isProfessor?: boolean;
+  isInfluentialVerified?: boolean;
+  xp?: number;
   isFollowing?: boolean;
   online?: boolean;
 }
@@ -119,6 +125,7 @@ export interface ProfilePost {
   authorAvatar?: string;
   authorAvatarUrl?: string;
   authorVerified?: boolean;
+  isInfluentialVerified?: boolean;
   kind: PostKind;
   title: string;
   excerpt: string;

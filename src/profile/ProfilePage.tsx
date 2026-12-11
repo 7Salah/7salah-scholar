@@ -16,6 +16,7 @@ import {
   UserPlus
 } from "lucide-react";
 import { useAppLanguage } from "../lib/languageStore";
+import { getClientXpSummary, MAX_DAILY_XP } from "../lib/scholarIntegrity";
 import type { HistoryEntry } from "../research/types";
 import { splitBio } from "./bioUtils";
 import { PROFILE_I18N } from "./i18n";
@@ -312,8 +313,8 @@ export function ProfilePage({
   };
 
   const handleRecordPostView = useCallback(
-    async (postId: string) => {
-      const nextViews = await recordPostView(postId, viewerId);
+    async (postId: string, authorId?: string) => {
+      const nextViews = await recordPostView(postId, viewerId, authorId);
       if (typeof nextViews === "number") {
         setPosts((prev) =>
           prev.map((post) => (post.id === postId ? { ...post, views: nextViews } : post))
@@ -587,6 +588,7 @@ export function ProfilePage({
           bioLine={bioText}
           isVerified={displayedProfile.isVerified}
           isProfessor={displayedProfile.isProfessor}
+          isInfluentialVerified={Boolean(displayedProfile.isInfluentialVerified)}
           isOwner={isOwner}
           copy={copy}
           onCopyUid={() => showToast(copy.uidCopied)}
@@ -637,7 +639,26 @@ export function ProfilePage({
         onEditClick={() => setEditOpen(true)}
       />
 
-      <AchievementsSection achievements={achievements} copy={copy} />
+      <AchievementsSection
+        achievements={achievements}
+        copy={copy}
+        xpSummary={(() => {
+          const limit = displayedProfile.dailyLimit ?? MAX_DAILY_XP;
+          if (!isOwner) {
+            return {
+              totalXp: displayedProfile.xp ?? 0,
+              dailyXp: Math.min(limit, displayedProfile.dailyXp ?? 0),
+              dailyLimit: limit
+            };
+          }
+          const localXp = getClientXpSummary();
+          return {
+            totalXp: Math.max(displayedProfile.xp ?? 0, localXp.totalXp),
+            dailyXp: Math.min(limit, Math.max(displayedProfile.dailyXp ?? 0, localXp.dailyXp)),
+            dailyLimit: limit
+          };
+        })()}
+      />
 
       {/* Profile Tabs (4 for visitors, 5 incl. Settings & Privacy for owner) */}
       <ProfileTabs
@@ -663,7 +684,7 @@ export function ProfilePage({
             onToggleSave={handleTogglePostSave}
             onSharePost={(post) => void handleSharePost(post)}
             onAddComment={handleAddComment}
-            onRecordView={(postId) => void handleRecordPostView(postId)}
+            onRecordView={(postId, authorId) => void handleRecordPostView(postId, authorId)}
           />
         )}
 
@@ -840,7 +861,7 @@ export function ProfilePage({
               ) : (
                 <ul className="divide-y divide-[var(--border-card)] m-0 p-0 list-none">
                   {directoryPeers.slice(0, 12).map((person) => {
-                    const initial = Array.from(person.name || "7")[0] || "7";
+                    const initial = Array.from(person.name || "S")[0] || "S";
                     return (
                       <li key={person.id} className="py-2.5 flex items-center justify-between gap-2.5">
                         <button

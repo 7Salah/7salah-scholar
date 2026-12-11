@@ -240,6 +240,11 @@ export interface AdminOverviewUser {
   university?: string;
   academicTitle?: string;
   verified?: boolean;
+  influentialVerified?: boolean;
+  isInfluentialVerified?: boolean;
+  xp?: number;
+  dailyXp?: number;
+  dailyLimit?: number;
   isProfessor?: boolean;
   isModerator?: boolean;
   banned?: boolean;
@@ -271,6 +276,15 @@ export interface AdminOverviewData {
     rooms: number;
     groups: number;
     online: number;
+  };
+  kpis?: {
+    totalUsers: number;
+    verifiedUsers: number;
+    influentialVerifiedUsers?: number;
+    totalPosts: number;
+    totalMoments: number;
+    totalRooms: number;
+    dailyXpCap?: number;
   };
   users: AdminOverviewUser[];
   posts: AdminOverviewPost[];

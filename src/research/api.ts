@@ -629,6 +629,7 @@ export async function patchAdminUserApi(
   userId: string,
   patch: {
     verified?: boolean;
+    influentialVerified?: boolean | null;
     isProfessor?: boolean;
     isModerator?: boolean;
     banned?: boolean;

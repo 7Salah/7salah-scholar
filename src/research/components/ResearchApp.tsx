@@ -23,7 +23,9 @@ import {
   isEmailLinkCallbackInUrl,
   ScholarAuth
 } from "../../lib/firebase";
+import { SplashIntro } from "../../components/SplashIntro";
 import { toBriefLanguage, useAppLanguage } from "../../lib/languageStore";
+import { awardClientDailyXp } from "../../lib/scholarIntegrity";
 import {
   askFollowUpQuestion,
   fetchQuotaStatus,
@@ -554,6 +556,7 @@ export const ResearchApp: React.FC = () => {
       setFollowUps([]);
       setStudyPlan(null);
       syncEntryToHistory(brief, initialCache, [], null);
+      awardClientDailyXp("search");
 
       setTimeout(() => {
         resultsAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -700,6 +703,7 @@ export const ResearchApp: React.FC = () => {
       dir={appLang === "ar" ? "rtl" : "ltr"}
       className="min-h-dvh flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)] pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0"
     >
+      <SplashIntro emblemSrc={emblemSrc} />
       {/* Top App Bar — Clean Brand w/ Wordless Student Collaboration Emblem + Account */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">

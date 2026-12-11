@@ -1,6 +1,14 @@
 import type { User } from "firebase/auth";
 import campusCoverDefault from "../assets/images/university_campus_cover_1796661331595.jpg";
 import { getFreshIdToken } from "../lib/firebase";
+import {
+  awardClientDailyXp,
+  computeInfluentialVerifiedStatus,
+  getClientXpSummary,
+  hasRecordedPostView,
+  markPostViewRecorded,
+  MAX_DAILY_XP
+} from "../lib/scholarIntegrity";
 import type { HistoryEntry } from "../research/types";
 import { splitBio } from "./bioUtils";
 import { PROFILE_I18N } from "./i18n";
@@ -169,6 +177,10 @@ export function buildImmediateOwnerProfile(user: User | null, lang: Language): U
     bio: stored?.bio || "",
     isVerified: Boolean(stored?.isVerified ?? user?.emailVerified),
     isProfessor: Boolean(stored?.isProfessor),
+    isInfluentialVerified: Boolean(stored?.isInfluentialVerified),
+    xp: typeof stored?.xp === "number" ? stored.xp : getClientXpSummary().totalXp,
+    dailyXp: typeof stored?.dailyXp === "number" ? stored.dailyXp : getClientXpSummary().dailyXp,
+    dailyLimit: typeof stored?.dailyLimit === "number" ? stored.dailyLimit : MAX_DAILY_XP,
     isGuest: !user,
     stats: {
       posts: stored?.stats?.posts || 0,
@@ -216,6 +228,9 @@ interface RawServerPost {
   authorField?: string;
   authorUniversity?: string;
   authorAvatar?: string;
+  authorAvatarUrl?: string;
+  authorVerified?: boolean;
+  isInfluentialVerified?: boolean;
   kind?: PostKind;
   field?: string;
   title?: string;
@@ -244,7 +259,8 @@ export function mapServerPost(
   lang: Language,
   savedSet: Set<string>,
   authorAvatarUrl?: string,
-  authorVerified?: boolean
+  authorVerified?: boolean,
+  isInfluentialVerified?: boolean
 ): ProfilePost {
   const likeIds = Array.isArray(raw.likes) ? raw.likes : [];
   const commentItems = Array.isArray(raw.comments) ? raw.comments : [];
@@ -256,8 +272,9 @@ export function mapServerPost(
     authorHandle: raw.authorHandle || "scholar",
     authorUniversity: raw.authorUniversity || "",
     authorAvatar: raw.authorAvatar || undefined,
-    authorAvatarUrl,
-    authorVerified,
+    authorAvatarUrl: authorAvatarUrl || raw.authorAvatarUrl,
+    authorVerified: Boolean(authorVerified ?? raw.authorVerified),
+    isInfluentialVerified: Boolean(isInfluentialVerified ?? raw.isInfluentialVerified),
     kind: raw.kind || "post",
     title: raw.title || "",
     excerpt: raw.body || "",
@@ -388,6 +405,22 @@ export async function fetchOwnerRemoteUpdates(
           `${sqlProf?.academicLevel || ""} ${sqlProf?.academicTitle || ""}`
         )
     ),
+    isInfluentialVerified:
+      typeof dirSelf?.isInfluentialVerified === "boolean"
+        ? dirSelf.isInfluentialVerified
+        : computeInfluentialVerifiedStatus({
+            verified: Boolean(
+              user?.emailVerified ||
+                sqlRes?.user?.isVerifiedScholar ||
+                dirSelf?.verified ||
+                currentProfile.isVerified
+            ),
+            influentialVerified: dirSelf?.influentialVerified,
+            xp: typeof dirSelf?.xp === "number" ? dirSelf.xp : currentProfile.xp
+          }),
+    xp: typeof dirSelf?.xp === "number" ? dirSelf.xp : currentProfile.xp,
+    dailyXp: typeof dirSelf?.dailyXp === "number" ? dirSelf.dailyXp : currentProfile.dailyXp,
+    dailyLimit: typeof dirSelf?.dailyLimit === "number" ? dirSelf.dailyLimit : MAX_DAILY_XP,
     isGuest: !user
   };
 
@@ -399,7 +432,15 @@ export async function fetchOwnerRemoteUpdates(
         (merged.username && p.authorHandle?.toLowerCase() === merged.username.toLowerCase())
     )
     .map((p) =>
-      mapServerPost(p, viewerId, lang, savedSet, merged.avatarUrl, merged.isVerified)
+      mapServerPost(
+        p,
+        viewerId,
+        lang,
+        savedSet,
+        merged.avatarUrl,
+        merged.isVerified,
+        merged.isInfluentialVerified
+      )
     )
     .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt - a.createdAt);
 
@@ -435,6 +476,8 @@ export async function fetchOwnerRemoteUpdates(
       avatarEmoji: p.avatar || undefined,
       isVerified: Boolean(p.verified),
       isProfessor: Boolean(p.isProfessor),
+      isInfluentialVerified: Boolean(p.isInfluentialVerified),
+      xp: typeof p.xp === "number" ? p.xp : undefined,
       isFollowing: connectedPeerIds.has(String(p.id)),
       online: Boolean(p.online)
     }));
@@ -511,6 +554,17 @@ export async function fetchVisitorProfileBundle(
     bio: String(target.bio || ""),
     isVerified: Boolean(target.verified),
     isProfessor: Boolean(target.isProfessor),
+    isInfluentialVerified:
+      typeof target.isInfluentialVerified === "boolean"
+        ? target.isInfluentialVerified
+        : computeInfluentialVerifiedStatus({
+            verified: Boolean(target.verified),
+            influentialVerified: target.influentialVerified,
+            xp: typeof target.xp === "number" ? target.xp : 0
+          }),
+    xp: typeof target.xp === "number" ? target.xp : 0,
+    dailyXp: typeof target.dailyXp === "number" ? target.dailyXp : 0,
+    dailyLimit: typeof target.dailyLimit === "number" ? target.dailyLimit : MAX_DAILY_XP,
     isGuest: false,
     stats: {
       posts: 0,
@@ -527,7 +581,15 @@ export async function fetchVisitorProfileBundle(
           p.authorHandle?.toLowerCase() === targetProfile.username.toLowerCase())
     )
     .map((p) =>
-      mapServerPost(p, viewerId, lang, savedSet, targetProfile.avatarUrl, targetProfile.isVerified)
+      mapServerPost(
+        p,
+        viewerId,
+        lang,
+        savedSet,
+        targetProfile.avatarUrl,
+        targetProfile.isVerified,
+        targetProfile.isInfluentialVerified
+      )
     )
     .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt - a.createdAt);
 
@@ -546,6 +608,8 @@ export async function fetchVisitorProfileBundle(
       avatarEmoji: p.avatar || undefined,
       isVerified: Boolean(p.verified),
       isProfessor: Boolean(p.isProfessor),
+      isInfluentialVerified: Boolean(p.isInfluentialVerified),
+      xp: typeof p.xp === "number" ? p.xp : undefined,
       online: Boolean(p.online)
     }));
 
@@ -699,7 +763,14 @@ export async function uploadMomentMedia(
   }
 }
 
-export async function recordPostView(postId: string, viewerId: string): Promise<number | null> {
+export async function recordPostView(
+  postId: string,
+  viewerId: string,
+  authorId?: string
+): Promise<number | null> {
+  if (!postId || !viewerId) return null;
+  if (authorId && authorId === viewerId) return null;
+  if (hasRecordedPostView(viewerId, postId)) return null;
   try {
     const res = await fetchJsonWithTimeout<{ views?: number }>(
       `/api/community/posts/${encodeURIComponent(postId)}/view`,
@@ -709,6 +780,7 @@ export async function recordPostView(postId: string, viewerId: string): Promise<
         body: JSON.stringify({ viewerId })
       }
     );
+    markPostViewRecorded(viewerId, postId);
     return typeof res.views === "number" ? res.views : null;
   } catch {
     return null;
@@ -746,13 +818,15 @@ export async function createRealPost(params: {
       mediaType: mediaType || undefined
     })
   });
+  awardClientDailyXp(kind === "moment" ? "moment" : "post");
   return mapServerPost(
     res.post,
     profile.id,
     lang,
     getSavedPostIds(profile.id),
     profile.avatarUrl,
-    profile.isVerified
+    profile.isVerified,
+    profile.isInfluentialVerified
   );
 }
 
@@ -773,7 +847,7 @@ export async function addRealPostComment(
   actor: Pick<UserProfile, "id" | "name" | "username">,
   body: string
 ) {
-  return fetchJsonWithTimeout<{
+  const res = await fetchJsonWithTimeout<{
     comment: ProfilePost["commentItems"][number];
     comments: ProfilePost["commentItems"];
   }>(`/api/community/posts/${encodeURIComponent(postId)}/comments`, {
@@ -786,6 +860,8 @@ export async function addRealPostComment(
       body
     })
   });
+  awardClientDailyXp("comment");
+  return res;
 }
 
 export async function deleteRealPost(postId: string, actorId: string): Promise<void> {

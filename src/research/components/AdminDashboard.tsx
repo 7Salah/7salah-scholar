@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   AlertCircle,
+  Award,
   BadgeCheck,
   Ban,
   BarChart3,
@@ -19,6 +20,7 @@ import {
   Trash2,
   Users
 } from "lucide-react";
+import { getInfluentialVerifiedLabel, MAX_DAILY_XP } from "../../lib/scholarIntegrity";
 import {
   createAdminInstitutionApi,
   deleteAdminPostApi,
@@ -182,7 +184,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleToggleUserFlag = async (
     userId: string,
-    field: "verified" | "isProfessor" | "isModerator" | "banned",
+    field: "verified" | "influentialVerified" | "isProfessor" | "isModerator" | "banned",
     currentVal: boolean
   ) => {
     setBusyActionId(userId);
@@ -502,12 +504,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <span className="text-sm font-extrabold text-[var(--text-primary)] truncate">{u.name}</span>
                       <span className="text-xs text-[var(--text-secondary)]" dir="ltr">@{u.username}</span>
                       {u.verified && <BadgeCheck className="w-4 h-4 text-blue-600 shrink-0" />}
+                      {u.isInfluentialVerified && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]">
+                          <Award className="w-3 h-3 text-[#D4AE74]" />
+                          <span>{getInfluentialVerifiedLabel(uiLang)}</span>
+                        </span>
+                      )}
                       {u.isModerator && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0E1546] text-[#E5C793] border border-[#D4AE74]/60">
                           {ar ? "مشرف" : "Moderator"}
                         </span>
                       )}
                       {u.isProfessor && <GraduationCap className="w-4 h-4 text-[var(--gold-dark)] shrink-0" />}
+                      {typeof u.xp === "number" && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--tag-text)]">
+                          {u.xp} XP · {u.dailyXp ?? 0}/{u.dailyLimit ?? MAX_DAILY_XP}
+                        </span>
+                      )}
                       {u.banned && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-500/15 text-red-600 border border-red-500/35">
                           {ar ? "محظور" : "Banned"}
@@ -530,6 +543,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       }`}
                     >
                       {u.verified ? (ar ? "موثّق ✓" : "Verified ✓") : ar ? "توثيق" : "Verify"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyActionId === u.id}
+                      onClick={() =>
+                        void handleToggleUserFlag(
+                          u.id,
+                          "influentialVerified",
+                          Boolean(u.isInfluentialVerified)
+                        )
+                      }
+                      className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                        u.isInfluentialVerified
+                          ? "border-[#D4AE74] bg-[#0E1546] text-[#F4D992]"
+                          : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                      }`}
+                    >
+                      <Award className="w-3.5 h-3.5 text-[#D4AE74]" />
+                      <span>
+                        {u.isInfluentialVerified
+                          ? ar
+                            ? "مؤثر موثّق ✓"
+                            : "Influential ✓"
+                          : ar
+                            ? "الطالب المؤثر"
+                            : "Influential"}
+                      </span>
                     </button>
                     <button
                       type="button"

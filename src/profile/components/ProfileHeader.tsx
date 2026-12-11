@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BadgeCheck, BookOpen, Check, Copy, GraduationCap, Pencil } from "lucide-react";
+import { Award, BadgeCheck, BookOpen, Check, Copy, GraduationCap, Pencil } from "lucide-react";
 import type { ProfileCopy } from "../i18n";
 
 interface ProfileHeaderProps {
@@ -12,6 +12,7 @@ interface ProfileHeaderProps {
   bioLine: string;
   isVerified: boolean;
   isProfessor: boolean;
+  isInfluentialVerified?: boolean;
   isOwner: boolean;
   copy: ProfileCopy;
   onCopyUid?: (uid: string) => void;
@@ -28,6 +29,7 @@ export function ProfileHeader({
   bioLine,
   isVerified,
   isProfessor,
+  isInfluentialVerified = false,
   isOwner,
   copy,
   onCopyUid,
@@ -79,6 +81,17 @@ export function ProfileHeader({
           >
             <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{copy.professorBadge}</span>
+          </span>
+        )}
+
+        {isInfluentialVerified && (
+          <span
+            title={copy.influentialVerifiedBadge}
+            aria-label={copy.influentialVerifiedBadge}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] shrink-0 whitespace-nowrap"
+          >
+            <Award className="w-3.5 h-3.5 text-[#D4AE74]" aria-hidden="true" />
+            <span>{copy.influentialVerifiedBadge}</span>
           </span>
         )}
       </div>

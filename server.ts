@@ -22,6 +22,12 @@ import {
   findOpenSqlRoomByCode,
   listOpenSqlRooms
 } from "./src/db/users.ts";
+import {
+  computeCappedServerXp,
+  computeInfluentialVerifiedStatus,
+  MAX_DAILY_XP,
+  MAX_STORED_VIEWERS_PER_POST
+} from "./src/lib/scholarIntegrity.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 function resolveServerPort(): number {
@@ -96,6 +102,7 @@ interface ScholarProfile {
   avatarUrl?: string;
   coverUrl?: string;
   verified?: boolean;
+  influentialVerified?: boolean;
   isProfessor?: boolean;
   isModerator?: boolean;
   banned?: boolean;
@@ -642,6 +649,49 @@ async function startServer() {
   });
 
   // ---- Researcher Directory ----
+  const buildUserIntegritySnapshot = (profile: Pick<ScholarProfile, "id" | "verified" | "influentialVerified" | "banned">) => {
+    const userPosts = store.posts
+      .filter((p) => p.userId === profile.id)
+      .map((p) => ({
+        kind: p.kind,
+        createdAt: p.createdAt,
+        likesCount: (p.likes || []).length,
+        viewsCount: Number(p.views) || 0
+      }));
+    const userComments: Array<{ createdAt: number }> = [];
+    for (const post of store.posts) {
+      for (const c of post.comments || []) {
+        if (c.userId === profile.id) {
+          userComments.push({ createdAt: c.createdAt });
+        }
+      }
+    }
+    const userRooms = store.rooms
+      .filter((r) => r.hostId === profile.id)
+      .map((r) => ({ createdAt: r.createdAt }));
+
+    const xpStats = computeCappedServerXp({
+      userId: profile.id,
+      posts: userPosts,
+      comments: userComments,
+      rooms: userRooms
+    });
+    const isInfluentialVerified = computeInfluentialVerifiedStatus({
+      verified: profile.verified,
+      banned: profile.banned,
+      influentialVerified: profile.influentialVerified,
+      score: xpStats.impactScore,
+      xp: xpStats.totalXp
+    });
+    return {
+      xp: xpStats.totalXp,
+      dailyXp: xpStats.dailyXp,
+      dailyLimit: xpStats.dailyLimit,
+      impactScore: xpStats.impactScore,
+      isInfluentialVerified
+    };
+  };
+
   app.get("/api/directory", (req, res) => {
     const q = cleanStr(req.query.q, 80).toLowerCase();
     const field = cleanStr(req.query.field, 80).toLowerCase();
@@ -658,10 +708,17 @@ async function startServer() {
     }
     list.sort((a, b) => b.updatedAt - a.updatedAt);
     res.json({
-      profiles: list.slice(0, 60).map((p) => ({
-        ...p,
-        online: onlinePeers.has(p.id)
-      }))
+      profiles: list.slice(0, 60).map((p) => {
+        const snap = buildUserIntegritySnapshot(p);
+        return {
+          ...p,
+          xp: snap.xp,
+          dailyXp: snap.dailyXp,
+          dailyLimit: snap.dailyLimit,
+          isInfluentialVerified: snap.isInfluentialVerified,
+          online: onlinePeers.has(p.id)
+        };
+      })
     });
   });
 
@@ -697,7 +754,17 @@ async function startServer() {
       res.status(404).json({ error: "Profile not found" });
       return;
     }
-    res.json({ profile: { ...profile, online: onlinePeers.has(profile.id) } });
+    const snap = buildUserIntegritySnapshot(profile);
+    res.json({
+      profile: {
+        ...profile,
+        xp: snap.xp,
+        dailyXp: snap.dailyXp,
+        dailyLimit: snap.dailyLimit,
+        isInfluentialVerified: snap.isInfluentialVerified,
+        online: onlinePeers.has(profile.id)
+      }
+    });
   });
 
   // ---- Verified Admin Moderation & Overview APIs ----
@@ -734,11 +801,18 @@ async function startServer() {
       .slice()
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
       .slice(0, 120)
-      .map((u) => ({
-        ...u,
-        handle: u.username,
-        online: onlinePeers.has(u.id)
-      }));
+      .map((u) => {
+        const snap = buildUserIntegritySnapshot(u);
+        return {
+          ...u,
+          handle: u.username,
+          xp: snap.xp,
+          dailyXp: snap.dailyXp,
+          dailyLimit: snap.dailyLimit,
+          isInfluentialVerified: snap.isInfluentialVerified,
+          online: onlinePeers.has(u.id)
+        };
+      });
     const postsList = store.posts
       .slice()
       .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0))
@@ -750,6 +824,7 @@ async function startServer() {
       }));
     const momentsCount = store.posts.filter((p) => p.kind === "moment").length;
     const verifiedUsersCount = allUsers.filter((u) => u.verified).length;
+    const influentialVerifiedUsersCount = usersList.filter((u) => u.isInfluentialVerified).length;
     res.json({
       counts: {
         users: allUsers.length,
@@ -762,9 +837,11 @@ async function startServer() {
       kpis: {
         totalUsers: allUsers.length,
         verifiedUsers: verifiedUsersCount,
+        influentialVerifiedUsers: influentialVerifiedUsersCount,
         totalPosts: store.posts.length,
         totalMoments: momentsCount,
-        totalRooms: store.rooms.length
+        totalRooms: store.rooms.length,
+        dailyXpCap: MAX_DAILY_XP
       },
       users: usersList,
       posts: postsList,
@@ -820,6 +897,12 @@ async function startServer() {
       target.banned = req.body.banned;
     }
     if (typeof req.body?.verified === "boolean") target.verified = req.body.verified;
+    if (req.body?.influentialVerified === null) {
+      delete target.influentialVerified;
+    } else if (typeof req.body?.influentialVerified === "boolean") {
+      target.influentialVerified = req.body.influentialVerified;
+      if (req.body.influentialVerified) target.verified = true;
+    }
     if (typeof req.body?.isProfessor === "boolean") target.isProfessor = req.body.isProfessor;
     if (typeof req.body?.isModerator === "boolean") target.isModerator = req.body.isModerator;
     if (typeof req.body?.academicTitle === "string") {
@@ -828,7 +911,18 @@ async function startServer() {
     target.updatedAt = Date.now();
     store.profiles[target.id] = target;
     scheduleSave();
-    res.json({ ok: true, user: { ...target, handle: target.username } });
+    const snap = buildUserIntegritySnapshot(target);
+    res.json({
+      ok: true,
+      user: {
+        ...target,
+        handle: target.username,
+        xp: snap.xp,
+        dailyXp: snap.dailyXp,
+        dailyLimit: snap.dailyLimit,
+        isInfluentialVerified: snap.isInfluentialVerified
+      }
+    });
   });
 
   const cleanImageRef = (v: unknown): string | undefined => {
@@ -877,6 +971,9 @@ async function startServer() {
       avatarUrl: hasAvatarUrl ? cleanImageRef(req.body?.avatarUrl) : prev?.avatarUrl,
       coverUrl: hasCoverUrl ? cleanImageRef(req.body?.coverUrl) : prev?.coverUrl,
       verified: isAdminAccount ? true : callerIsAdmin ? Boolean(req.body?.verified ?? prev?.verified) : Boolean(prev?.verified),
+      influentialVerified: callerIsAdmin && typeof req.body?.influentialVerified === "boolean"
+        ? req.body.influentialVerified
+        : prev?.influentialVerified,
       isProfessor: callerIsAdmin ? Boolean(req.body?.isProfessor ?? prev?.isProfessor) : Boolean(prev?.isProfessor),
       isModerator: callerIsAdmin ? Boolean(req.body?.isModerator ?? prev?.isModerator) : Boolean(prev?.isModerator),
       banned: Boolean(prev?.banned),
@@ -884,7 +981,16 @@ async function startServer() {
     };
     store.profiles[id] = next;
     scheduleSave();
-    res.json({ profile: next });
+    const snap = buildUserIntegritySnapshot(next);
+    res.json({
+      profile: {
+        ...next,
+        xp: snap.xp,
+        dailyXp: snap.dailyXp,
+        dailyLimit: snap.dailyLimit,
+        isInfluentialVerified: snap.isInfluentialVerified
+      }
+    });
   });
 
   // ---- Peer-to-Peer Academic Connection Requests ----
@@ -1246,11 +1352,18 @@ async function startServer() {
       );
     }
     list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt - a.createdAt);
-    const safePosts = list.slice(0, 60).map(({ viewers: _v, ...rest }) => ({
-      ...rest,
-      views: rest.views || 0,
-      pinned: Boolean(rest.pinned)
-    }));
+    const safePosts = list.slice(0, 60).map(({ viewers: _v, ...rest }) => {
+      const authorProf = store.profiles[rest.userId];
+      const authorSnap = authorProf ? buildUserIntegritySnapshot(authorProf) : null;
+      return {
+        ...rest,
+        authorVerified: Boolean(authorProf?.verified),
+        authorAvatarUrl: authorProf?.avatarUrl,
+        isInfluentialVerified: Boolean(authorSnap?.isInfluentialVerified),
+        views: rest.views || 0,
+        pinned: Boolean(rest.pinned)
+      };
+    });
     res.json({ posts: safePosts });
   });
 
@@ -1329,17 +1442,31 @@ async function startServer() {
       res.status(404).json({ error: "Post not found" });
       return;
     }
-    const viewerId = cleanStr(req.body?.viewerId || req.ip || "anon", 120);
+    const rawViewerId = cleanStr(req.body?.viewerId || "", 120);
+    const viewerKey = rawViewerId ? `id:${rawViewerId}` : `ip:${cleanStr(req.ip || "anon", 80)}`;
     if (!Array.isArray(post.viewers)) post.viewers = [];
-    if (viewerId && !post.viewers.includes(viewerId)) {
-      post.viewers.push(viewerId);
-      if (post.viewers.length > 500) post.viewers.shift();
+
+    // Do not count self-views from the author
+    if (rawViewerId && post.userId && rawViewerId === post.userId) {
+      res.json({ views: post.views || 0, counted: false, deduplicated: true });
+      return;
+    }
+
+    const legacyMatch = rawViewerId && post.viewers.includes(rawViewerId);
+    const alreadyViewed = legacyMatch || post.viewers.includes(viewerKey);
+    if (!alreadyViewed) {
+      if (post.viewers.length < MAX_STORED_VIEWERS_PER_POST) {
+        post.viewers.push(viewerKey);
+      }
       post.views = (post.views || 0) + 1;
       scheduleSave();
-    } else if (!post.views && post.viewers.length) {
+      res.json({ views: post.views, counted: true, deduplicated: false });
+      return;
+    }
+    if (!post.views && post.viewers.length) {
       post.views = post.viewers.length;
     }
-    res.json({ views: post.views || 0 });
+    res.json({ views: post.views || 0, counted: false, deduplicated: true });
   });
 
   app.post("/api/community/posts/:id/like", (req, res) => {
@@ -1412,6 +1539,7 @@ async function startServer() {
         avatar: string;
         avatarUrl?: string;
         verified: boolean;
+        influentialVerified?: boolean;
         isProfessor: boolean;
         postsCount: number;
         momentsCount: number;
@@ -1437,6 +1565,7 @@ async function startServer() {
           avatar: prof?.avatar || fallback?.avatar || "🎓",
           avatarUrl: prof?.avatarUrl,
           verified: Boolean(prof?.verified),
+          influentialVerified: prof?.influentialVerified,
           isProfessor: Boolean(prof?.isProfessor),
           postsCount: 0,
           momentsCount: 0,
@@ -1479,23 +1608,33 @@ async function startServer() {
 
     const influencers = Array.from(statsMap.values())
       .map((item) => {
-        const score =
-          item.momentsCount * 15 +
-          item.postsCount * 10 +
-          item.totalLikes * 4 +
-          item.totalComments * 5 +
-          Math.floor(item.totalViews / 5) +
-          item.hostedRooms * 12;
-        const badge =
-          item.momentsCount >= 2 || item.hostedRooms >= 2
+        const prof = store.profiles[item.id];
+        const snap = buildUserIntegritySnapshot({
+          id: item.id,
+          verified: item.verified,
+          influentialVerified: prof?.influentialVerified ?? item.influentialVerified,
+          banned: Boolean(prof?.banned)
+        });
+        const score = snap.impactScore;
+        const badge = snap.isInfluentialVerified
+          ? "الطالب المؤثر الموثّق"
+          : item.momentsCount >= 2 || item.hostedRooms >= 2
             ? "صانع أثر جامعي"
             : item.isProfessor
               ? "أستاذ ملهم"
               : "طالب مبادر";
-        return { ...item, score, badge };
+        return {
+          ...item,
+          xp: snap.xp,
+          dailyXp: snap.dailyXp,
+          dailyLimit: snap.dailyLimit,
+          isInfluentialVerified: snap.isInfluentialVerified,
+          score,
+          badge
+        };
       })
-      .filter((x) => x.score > 0 || x.verified)
-      .sort((a, b) => b.score - a.score)
+      .filter((x) => x.score > 0 || x.verified || x.isInfluentialVerified)
+      .sort((a, b) => b.xp - a.xp || b.score - a.score)
       .slice(0, 12);
 
     res.json({ influencers });

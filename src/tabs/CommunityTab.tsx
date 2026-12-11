@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   AlertCircle,
+  Award,
   BadgeCheck,
+  Eye,
   GraduationCap,
   Heart,
   MessageCircle,
@@ -17,6 +19,12 @@ import {
   X
 } from "lucide-react";
 import type { AppLanguage } from "../lib/languageStore";
+import {
+  awardClientDailyXp,
+  getInfluentialVerifiedLabel,
+  hasRecordedPostView,
+  markPostViewRecorded
+} from "../lib/scholarIntegrity";
 import { fetchJsonWithTimeout, useSwrResource } from "../lib/swrFetch";
 
 interface CommunityComment {
@@ -34,12 +42,16 @@ interface CommunityPost {
   authorHandle: string;
   authorField?: string;
   authorUniversity?: string;
+  authorAvatarUrl?: string;
+  authorVerified?: boolean;
+  isInfluentialVerified?: boolean;
   kind: string;
   field?: string;
   title: string;
   body: string;
   mediaUrl?: string;
   mediaType?: "image" | "video";
+  views?: number;
   likes: string[];
   comments: CommunityComment[];
   pinned?: boolean;
@@ -54,8 +66,11 @@ interface InfluencerItem {
   field?: string;
   avatarUrl?: string;
   verified?: boolean;
+  isInfluentialVerified?: boolean;
   isProfessor?: boolean;
   badge?: string;
+  xp?: number;
+  dailyXp?: number;
   score: number;
 }
 
@@ -68,7 +83,9 @@ interface DirectoryProfile {
   bio?: string;
   avatarUrl?: string;
   verified?: boolean;
+  isInfluentialVerified?: boolean;
   isProfessor?: boolean;
+  xp?: number;
   online?: boolean;
 }
 
@@ -311,6 +328,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [sentConnections, setSentConnections] = useState<Record<string, boolean>>({});
   const [joinedGroups, setJoinedGroups] = useState<Record<string, boolean>>({});
+  const recordedViewsRef = useRef<Set<string>>(new Set());
 
   const communitySwr = useSwrResource<CommunityBundle>(
     "community_bundle_v1",
@@ -373,6 +391,79 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     });
   }, [bundle?.profiles, search]);
 
+  const influentialBadgeLabel = getInfluentialVerifiedLabel(lang);
+
+  // Deduplicated view tracking when Community feed cards enter viewport (no repeat or self-views)
+  useEffect(() => {
+    if (subView !== "feed" || posts.length === 0) return;
+    if (typeof IntersectionObserver === "undefined") return;
+
+    const postAuthorById = new Map(posts.map((p) => [p.id, p.userId]));
+
+    const recordViewOnce = async (postId: string) => {
+      try {
+        const res = await fetchJsonWithTimeout<{ views?: number }>(
+          `/api/community/posts/${encodeURIComponent(postId)}/view`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ viewerId: actor.id })
+          },
+          8000
+        );
+        markPostViewRecorded(actor.id, postId);
+        if (typeof res?.views === "number") {
+          communitySwr.setData((prev) => ({
+            posts: (prev?.posts || []).map((p) =>
+              p.id === postId ? { ...p, views: res.views } : p
+            ),
+            influencers: prev?.influencers || [],
+            profiles: prev?.profiles || [],
+            rooms: prev?.rooms || [],
+            groups: prev?.groups || []
+          }));
+        }
+      } catch {}
+    };
+
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const postId = entry.target.getAttribute("data-community-post-id");
+          const authorId = postId ? postAuthorById.get(postId) : undefined;
+          if (
+            postId &&
+            authorId !== actor.id &&
+            !recordedViewsRef.current.has(postId) &&
+            !hasRecordedPostView(actor.id, postId)
+          ) {
+            recordedViewsRef.current.add(postId);
+            void recordViewOnce(postId);
+          }
+          obs.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.45 }
+    );
+
+    const nodes = document.querySelectorAll<HTMLElement>("[data-community-post-id]");
+    nodes.forEach((node) => {
+      const pid = node.getAttribute("data-community-post-id");
+      const authorId = pid ? postAuthorById.get(pid) : undefined;
+      if (
+        pid &&
+        authorId !== actor.id &&
+        !recordedViewsRef.current.has(pid) &&
+        !hasRecordedPostView(actor.id, pid)
+      ) {
+        obs.observe(node);
+      }
+    });
+
+    return () => obs.disconnect();
+  }, [subView, posts, actor.id, communitySwr]);
+
   const handleToggleLike = async (postId: string) => {
     try {
       const res = await fetchJsonWithTimeout<{ likes: string[] }>(
@@ -415,6 +506,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         },
         8000
       );
+      awardClientDailyXp("comment");
       communitySwr.setData((prev) => ({
         posts: (prev?.posts || []).map((p) =>
           p.id === postId ? { ...p, comments: res.comments || p.comments } : p
@@ -451,6 +543,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         8000
       );
       if (res?.post) {
+        awardClientDailyXp(postKind === "moment" ? "moment" : "post");
         communitySwr.setData((prev) => ({
           posts: [res.post, ...(prev?.posts || [])],
           influencers: prev?.influencers || [],
@@ -489,6 +582,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         8000
       );
       if (res?.room) {
+        awardClientDailyXp("room");
         communitySwr.setData((prev) => ({
           posts: prev?.posts || [],
           influencers: prev?.influencers || [],
@@ -724,9 +818,17 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                       {inf.verified && (
                         <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
                       )}
+                      {inf.isInfluentialVerified && (
+                        <Award
+                          aria-label={influentialBadgeLabel}
+                          className="w-3.5 h-3.5 text-[#C99A5B] shrink-0"
+                        />
+                      )}
                     </div>
                     <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                      {inf.badge || inf.university || `@${inf.username}`}
+                      {inf.isInfluentialVerified
+                        ? influentialBadgeLabel
+                        : inf.badge || inf.university || `@${inf.username}`}
                     </div>
                   </div>
                 </button>
@@ -748,19 +850,42 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               const liked = (post.likes || []).includes(actor.id);
               const initial = Array.from(post.authorName || "S")[0] || "S";
               return (
-                <article key={post.id} className="research-card p-4 sm:p-5 space-y-3">
+                <article
+                  key={post.id}
+                  data-community-post-id={post.id}
+                  className="research-card p-4 sm:p-5 space-y-3"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => onOpenProfile(post.authorHandle || post.userId)}
                       className="flex items-center gap-2.5 min-w-0 text-start cursor-pointer"
                     >
-                      <div className="w-10 h-10 rounded-full border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
-                        {initial}
+                      <div className="w-10 h-10 rounded-full overflow-hidden border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                        {post.authorAvatarUrl ? (
+                          <img
+                            src={post.authorAvatarUrl}
+                            alt={post.authorName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span>{initial}</span>
+                        )}
                       </div>
                       <div className="min-w-0">
-                        <div className="text-sm font-extrabold text-[var(--text-primary)] truncate hover:underline">
-                          {post.authorName}
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="text-sm font-extrabold text-[var(--text-primary)] truncate hover:underline">
+                            {post.authorName}
+                          </span>
+                          {post.authorVerified && (
+                            <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
+                          )}
+                          {post.isInfluentialVerified && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] text-[10px] font-extrabold shrink-0">
+                              <Award className="w-2.5 h-2.5 text-[#D4AE74]" />
+                              <span>{influentialBadgeLabel}</span>
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11.5px] text-[var(--text-secondary)] truncate">
                           @{post.authorHandle}
@@ -793,7 +918,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                     />
                   )}
 
-                  <div className="flex items-center gap-3 pt-2 border-t border-[var(--border-card)]">
+                  <div className="flex items-center gap-2.5 pt-2 border-t border-[var(--border-card)]">
                     <button
                       type="button"
                       onClick={() => void handleToggleLike(post.id)}
@@ -809,6 +934,10 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                     <span className="min-h-[34px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs font-bold text-[var(--text-secondary)] inline-flex items-center gap-1.5 tabular-nums">
                       <MessageCircle className="w-3.5 h-3.5" />
                       <span>{(post.comments || []).length}</span>
+                    </span>
+                    <span className="min-h-[34px] px-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs font-bold text-[var(--text-secondary)] inline-flex items-center gap-1 tabular-nums">
+                      <Eye className="w-3.5 h-3.5 opacity-80" />
+                      <span>{post.views ?? 0}</span>
                     </span>
                   </div>
 
@@ -898,6 +1027,12 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                         )}
                         {person.isProfessor && (
                           <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" />
+                        )}
+                        {person.isInfluentialVerified && (
+                          <Award
+                            aria-label={influentialBadgeLabel}
+                            className="w-3.5 h-3.5 text-[#C99A5B] shrink-0"
+                          />
                         )}
                       </div>
                       <div className="text-xs text-[var(--text-secondary)] truncate">

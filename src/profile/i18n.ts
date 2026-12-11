@@ -4,6 +4,9 @@ export interface ProfileCopy {
   dir: "rtl" | "ltr";
   verifiedBadge: string;
   professorBadge: string;
+  influentialVerifiedBadge: string;
+  xpTotalLabel: string;
+  dailyXpProgressLabel: string;
   uidLabel: string;
   copyUid: string;
   uidCopied: string;
@@ -170,6 +173,9 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     dir: "rtl",
     verifiedBadge: "حساب موثّق",
     professorBadge: "أستاذ",
+    influentialVerifiedBadge: "الطالب المؤثر الموثّق",
+    xpTotalLabel: "نقاط التميّز",
+    dailyXpProgressLabel: "الحد اليومي",
     uidLabel: "معرّف الباحث",
     copyUid: "نسخ معرّف الباحث",
     uidCopied: "تم نسخ معرّف الباحث",
@@ -334,6 +340,9 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     dir: "ltr",
     verifiedBadge: "Verified scholar",
     professorBadge: "Professor",
+    influentialVerifiedBadge: "Verified Influential Student",
+    xpTotalLabel: "Scholar XP",
+    dailyXpProgressLabel: "Daily cap",
     uidLabel: "Researcher ID",
     copyUid: "Copy researcher ID",
     uidCopied: "Researcher ID copied",
@@ -498,6 +507,9 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     dir: "ltr",
     verifiedBadge: "Compte vérifié",
     professorBadge: "Professeur",
+    influentialVerifiedBadge: "Étudiant influent vérifié",
+    xpTotalLabel: "Points XP",
+    dailyXpProgressLabel: "Limite du jour",
     uidLabel: "ID Chercheur",
     copyUid: "Copier l'ID chercheur",
     uidCopied: "ID chercheur copié",
