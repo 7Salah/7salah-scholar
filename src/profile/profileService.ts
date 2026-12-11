@@ -818,7 +818,7 @@ export async function createRealPost(params: {
       mediaType: mediaType || undefined
     })
   });
-  awardClientDailyXp(kind === "moment" ? "moment" : "post");
+  awardClientDailyXp(kind === "reel" ? "reel" : kind === "moment" ? "moment" : "post");
   return mapServerPost(
     res.post,
     profile.id,

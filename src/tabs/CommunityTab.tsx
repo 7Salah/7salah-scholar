@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   AlertCircle,
   Award,
   BadgeCheck,
+  Clapperboard,
   Eye,
   GraduationCap,
   Heart,
@@ -26,6 +27,10 @@ import {
   markPostViewRecorded
 } from "../lib/scholarIntegrity";
 import { fetchJsonWithTimeout, useSwrResource } from "../lib/swrFetch";
+
+const ReelsViewer = lazy(() =>
+  import("../components/ReelsViewer").then((m) => ({ default: m.ReelsViewer }))
+);
 
 interface CommunityComment {
   id: string;
@@ -124,7 +129,7 @@ interface CommunityTabProps {
   onOpenProfile: (handle?: string | null) => void;
 }
 
-type SubView = "feed" | "researchers" | "rooms";
+type SubView = "feed" | "reels" | "researchers" | "rooms";
 
 const COPY: Record<
   AppLanguage,
@@ -132,6 +137,7 @@ const COPY: Record<
     title: string;
     subtitle: string;
     tabFeed: string;
+    tabReels: string;
     tabResearchers: string;
     tabRooms: string;
     influencersTitle: string;
@@ -169,6 +175,7 @@ const COPY: Record<
     title: "المجتمع الأكاديمي وغرف الدراسة",
     subtitle: "تفاعل مع الباحثين والطلبة، شارك اللحظات الجامعية، وانضم إلى غرف النقاش والمراجعة.",
     tabFeed: "المنشورات واللحظات",
+    tabReels: "الريلز القصيرة",
     tabResearchers: "الباحثون والشبكة",
     tabRooms: "الغرف والمجموعات",
     influencersTitle: "طلبة وباحثون مؤثرون",
@@ -211,6 +218,7 @@ const COPY: Record<
     title: "Academic Community & Study Rooms",
     subtitle: "Connect with researchers, share campus moments, and join live collaborative rooms.",
     tabFeed: "Feed & Moments",
+    tabReels: "Reels",
     tabResearchers: "Researchers",
     tabRooms: "Rooms & Groups",
     influencersTitle: "Influential Scholars",
@@ -253,6 +261,7 @@ const COPY: Record<
     title: "Communauté & Salles d'étude",
     subtitle: "Échangez avec des chercheurs, partagez la vie du campus et rejoignez des salles d'étude.",
     tabFeed: "Publications",
+    tabReels: "Reels",
     tabResearchers: "Chercheurs",
     tabRooms: "Salles & Groupes",
     influencersTitle: "Étudiants & Chercheurs actifs",
@@ -689,6 +698,18 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
           </button>
           <button
             type="button"
+            onClick={() => setSubView("reels")}
+            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold border transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+              subView === "reels"
+                ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
+            }`}
+          >
+            <Clapperboard className="w-3.5 h-3.5 text-[#D4AE74]" />
+            <span>{copy.tabReels}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setSubView("researchers")}
             className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
               subView === "researchers"
@@ -711,41 +732,56 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
           </button>
         </div>
 
-        {/* Search + Kind Filter */}
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
-            <Search
-              className="w-4 h-4 text-[var(--text-secondary)] absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={copy.searchPlaceholder}
-              className="w-full min-h-[40px] ps-10 pe-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[var(--gold)] text-sm text-[var(--text-primary)]"
-            />
-          </div>
-          {subView === "feed" && (
-            <div className="horizontal-rail gap-1.5 items-center">
-              {(["all", "post", "moment", "question", "research"] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setKindFilter(k)}
-                  className={`shrink-0 min-h-[36px] px-3 rounded-xl text-xs font-bold border cursor-pointer ${
-                    kindFilter === k
-                      ? "bg-[var(--tag-bg)] border-[var(--tag-border)] text-[var(--tag-text)]"
-                      : "bg-[var(--bg-surface)] border-[var(--border-card)] text-[var(--text-secondary)]"
-                  }`}
-                >
-                  {copy.kinds[k]}
-                </button>
-              ))}
+        {/* Search + Kind Filter (hidden on full-viewport Reels mode) */}
+        {subView !== "reels" && (
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search
+                className="w-4 h-4 text-[var(--text-secondary)] absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={copy.searchPlaceholder}
+                className="w-full min-h-[40px] ps-10 pe-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[var(--gold)] text-sm text-[var(--text-primary)]"
+              />
             </div>
-          )}
-        </div>
+            {subView === "feed" && (
+              <div className="horizontal-rail gap-1.5 items-center">
+                {(["all", "post", "moment", "question", "research"] as const).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setKindFilter(k)}
+                    className={`shrink-0 min-h-[36px] px-3 rounded-xl text-xs font-bold border cursor-pointer ${
+                      kindFilter === k
+                        ? "bg-[var(--tag-bg)] border-[var(--tag-border)] text-[var(--tag-text)]"
+                        : "bg-[var(--bg-surface)] border-[var(--border-card)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {copy.kinds[k]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </section>
+
+      {/* Subview: Lightweight Short Reels */}
+      {subView === "reels" && (
+        <Suspense
+          fallback={
+            <div className="mx-auto w-full max-w-[440px] h-[calc(100dvh-11.5rem)] min-h-[480px] rounded-[26px] bg-[#050A2E] border border-[#D4AE74]/40 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-full border-2 border-[#D4AE74]/40 border-t-[#D4AE74] animate-spin" />
+            </div>
+          }
+        >
+          <ReelsViewer lang={lang} user={user} onOpenProfile={onOpenProfile} />
+        </Suspense>
+      )}
 
       {/* Initial Loading Skeleton ONLY when no cached SWR data exists */}
       {communitySwr.loading && !bundle && (
@@ -916,6 +952,26 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                       loading="lazy"
                       className="w-full max-h-80 object-cover rounded-xl border border-[var(--border-card)]"
                     />
+                  )}
+
+                  {(post.kind === "reel" || post.mediaType === "video") && (
+                    <button
+                      type="button"
+                      onClick={() => setSubView("reels")}
+                      className="w-full rounded-xl bg-gradient-to-r from-[#050A2E] via-[#0E1546] to-[#14226B] border border-[#D4AE74]/50 p-3.5 flex items-center justify-between gap-3 text-white cursor-pointer hover:border-[#D4AE74]"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-9 h-9 rounded-lg bg-[#D4AE74]/20 border border-[#D4AE74]/60 text-[#F4D992] flex items-center justify-center shrink-0">
+                          <Clapperboard className="w-4 h-4" />
+                        </span>
+                        <span className="text-xs font-extrabold truncate">
+                          {post.title || copy.tabReels}
+                        </span>
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold shrink-0">
+                        {copy.tabReels}
+                      </span>
+                    </button>
                   )}
 
                   <div className="flex items-center gap-2.5 pt-2 border-t border-[var(--border-card)]">

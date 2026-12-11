@@ -169,7 +169,7 @@ interface CommunityPostRecord {
   authorField: string;
   authorUniversity: string;
   authorAvatar: string;
-  kind: "post" | "question" | "research" | "deck" | "transcript" | "experience" | "video" | "moment";
+  kind: "post" | "question" | "research" | "deck" | "transcript" | "experience" | "video" | "moment" | "reel";
   field: string;
   title: string;
   body: string;
@@ -189,6 +189,7 @@ interface CommunityPostRecord {
     authorName: string;
     authorHandle: string;
     body: string;
+    mentions?: string[];
     createdAt: number;
   }>;
   createdAt: number;
@@ -1359,12 +1360,87 @@ async function startServer() {
         ...rest,
         authorVerified: Boolean(authorProf?.verified),
         authorAvatarUrl: authorProf?.avatarUrl,
+        authorLevel: authorProf?.level || "",
         isInfluentialVerified: Boolean(authorSnap?.isInfluentialVerified),
         views: rest.views || 0,
         pinned: Boolean(rest.pinned)
       };
     });
     res.json({ posts: safePosts });
+  });
+
+  app.get("/api/community/reels", (req, res) => {
+    const scope = cleanStr(req.query.scope, 24).toLowerCase() === "friends" ? "friends" : "suggested";
+    const peerId = cleanStr(req.query.peerId, 100);
+    const field = cleanStr(req.query.field, 80).toLowerCase();
+    const q = cleanStr(req.query.q, 80).toLowerCase();
+
+    const friendIds = new Set<string>();
+    if (peerId) {
+      friendIds.add(peerId);
+      for (const c of store.connections) {
+        if (c.status === "accepted") {
+          if (c.fromId === peerId) friendIds.add(c.toId);
+          else if (c.toId === peerId) friendIds.add(c.fromId);
+        }
+      }
+    }
+
+    let list = store.posts.filter((p) => {
+      const authorProf = store.profiles[p.userId];
+      if (authorProf?.banned) return false;
+      const isVideoPost =
+        p.kind === "reel" ||
+        p.kind === "video" ||
+        p.mediaType === "video" ||
+        Boolean(p.videoUrl);
+      if (!isVideoPost) return false;
+      if (scope === "friends") {
+        return peerId ? friendIds.has(p.userId) : false;
+      }
+      return true;
+    });
+
+    if (field) {
+      list = list.filter((p) => (p.field || p.authorField || "").toLowerCase().includes(field));
+    }
+    if (q) {
+      list = list.filter((p) =>
+        [p.title, p.body, p.field, p.authorName, p.authorHandle].some((x) =>
+          (x || "").toLowerCase().includes(q)
+        )
+      );
+    }
+
+    list.sort((a, b) => {
+      const aFriendScore = scope === "suggested" && friendIds.has(a.userId) ? 1 : 0;
+      const bFriendScore = scope === "suggested" && friendIds.has(b.userId) ? 1 : 0;
+      return (
+        (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
+        bFriendScore - aFriendScore ||
+        b.createdAt - a.createdAt
+      );
+    });
+
+    const reels = list.slice(0, 40).map(({ viewers: _v, ...rest }) => {
+      const authorProf = store.profiles[rest.userId];
+      const authorSnap = authorProf
+        ? buildUserIntegritySnapshot(authorProf)
+        : buildUserIntegritySnapshot({ id: rest.userId, verified: false, banned: false });
+      return {
+        ...rest,
+        authorVerified: Boolean(authorProf?.verified),
+        authorAvatarUrl: authorProf?.avatarUrl,
+        authorLevel: authorProf?.level || "",
+        authorXp: authorSnap.xp,
+        isInfluentialVerified: Boolean(authorSnap.isInfluentialVerified),
+        isFriend: peerId ? friendIds.has(rest.userId) : false,
+        views: rest.views || 0,
+        pinned: Boolean(rest.pinned)
+      };
+    });
+
+    res.json({ reels });
   });
 
   app.post("/api/community/posts", (req, res) => {
@@ -1391,11 +1467,20 @@ async function startServer() {
       "transcript",
       "experience",
       "video",
-      "moment"
+      "moment",
+      "reel"
     ]);
     const kind = allowedKinds.has(req.body?.kind) ? req.body.kind : "post";
     const mediaType: "image" | "video" | undefined =
-      req.body?.mediaType === "video" ? "video" : mediaUrl ? (req.body?.mediaType === "image" ? "image" : /\.(mp4|webm|mov)$/i.test(mediaUrl) ? "video" : "image") : undefined;
+      req.body?.mediaType === "video" || kind === "reel"
+        ? "video"
+        : mediaUrl
+          ? req.body?.mediaType === "image"
+            ? "image"
+            : /\.(mp4|webm|mov)$/i.test(mediaUrl)
+              ? "video"
+              : "image"
+          : undefined;
 
     const prof = store.profiles[userId];
     const post: CommunityPostRecord = {
@@ -1433,7 +1518,18 @@ async function startServer() {
     if (store.posts.length > 300) store.posts.length = 300;
     scheduleSave();
     const { viewers: _v, ...safePost } = post;
-    res.json({ post: { ...safePost, views: 0, pinned: false } });
+    const authorSnap = prof ? buildUserIntegritySnapshot(prof) : null;
+    res.json({
+      post: {
+        ...safePost,
+        authorVerified: Boolean(prof?.verified),
+        authorAvatarUrl: prof?.avatarUrl,
+        authorLevel: prof?.level || "",
+        isInfluentialVerified: Boolean(authorSnap?.isInfluentialVerified),
+        views: 0,
+        pinned: false
+      }
+    });
   });
 
   app.post("/api/community/posts/:id/view", (req, res) => {
@@ -1498,12 +1594,18 @@ async function startServer() {
       res.status(400).json({ error: "Post or comment body missing" });
       return;
     }
+    const rawMentions = Array.isArray(req.body?.mentions) ? req.body.mentions : [];
+    const mentions = rawMentions
+      .slice(0, 8)
+      .map((m: unknown) => cleanHandle(String(m || "")))
+      .filter(Boolean);
     const comment = {
       id: "cmt_" + crypto.randomUUID(),
       userId,
       authorName: cleanStr(req.body?.authorName || "Researcher", 80),
       authorHandle: cleanHandle(req.body?.authorHandle || "scholar"),
       body,
+      ...(mentions.length ? { mentions } : {}),
       createdAt: Date.now()
     };
     post.comments.push(comment);
@@ -1591,7 +1693,7 @@ async function startServer() {
         avatar: post.authorAvatar
       });
       if (!e) continue;
-      if (post.kind === "moment") e.momentsCount += 1;
+      if (post.kind === "moment" || post.kind === "reel") e.momentsCount += 1;
       else e.postsCount += 1;
       e.totalViews += Number(post.views) || 0;
       e.totalLikes += (post.likes || []).length;

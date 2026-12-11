@@ -12,7 +12,8 @@ export type PostKind =
   | "transcript"
   | "experience"
   | "video"
-  | "moment";
+  | "moment"
+  | "reel";
 
 export interface AcademicFaculty {
   nameAr?: string;
@@ -124,6 +125,7 @@ export interface ProfilePost {
   authorUniversity?: string;
   authorAvatar?: string;
   authorAvatarUrl?: string;
+  authorLevel?: string;
   authorVerified?: boolean;
   isInfluentialVerified?: boolean;
   kind: PostKind;

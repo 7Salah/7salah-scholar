@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import type { User } from "firebase/auth";
 import {
   AlertCircle,
+  Clapperboard,
   Columns2,
   GraduationCap,
   History,
@@ -60,6 +61,8 @@ const loadUniversitiesTab = () =>
   import("../../tabs/UniversitiesTab").then((m) => ({ default: m.UniversitiesTab }));
 const loadCommunityTab = () =>
   import("../../tabs/CommunityTab").then((m) => ({ default: m.CommunityTab }));
+const loadReelsViewer = () =>
+  import("../../components/ReelsViewer").then((m) => ({ default: m.ReelsViewer }));
 const loadProfilePage = () =>
   import("../../profile/ProfilePage").then((m) => ({ default: m.ProfilePage }));
 const loadAcademicBriefView = () =>
@@ -72,6 +75,7 @@ const loadHistoryView = () =>
 const HomeTab = lazy(loadHomeTab);
 const UniversitiesTab = lazy(loadUniversitiesTab);
 const CommunityTab = lazy(loadCommunityTab);
+const ReelsViewer = lazy(loadReelsViewer);
 const ProfilePage = lazy(loadProfilePage);
 const AcademicBriefView = lazy(loadAcademicBriefView);
 const CompareView = lazy(loadCompareView);
@@ -110,6 +114,7 @@ type ActiveTab =
   | "research"
   | "universities"
   | "community"
+  | "reels"
   | "compare"
   | "history"
   | "profile"
@@ -150,6 +155,7 @@ function normalizeTabToken(raw?: string | null): ActiveTab | null {
   if (tok === "home") return "home";
   if (tok === "univ" || tok === "universities") return "universities";
   if (tok === "com" || tok === "community") return "community";
+  if (tok === "reels" || tok === "reel") return "reels";
   if (tok === "res" || tok === "research" || tok === "search") return "research";
   if (tok === "me" || tok === "profile" || tok === "account") return "profile";
   if (tok === "compare") return "compare";
@@ -166,6 +172,7 @@ function tabFromPathname(pathname: string): ActiveTab {
   if (clean === "/research") return "research";
   if (clean === "/universities") return "universities";
   if (clean === "/community") return "community";
+  if (clean === "/reels") return "reels";
   if (clean === "/compare") return "compare";
   if (clean === "/history") return "history";
   if (clean === "/profile" || clean.startsWith("/profile/")) return "profile";
@@ -217,6 +224,8 @@ function pathForTab(tab: ActiveTab, handle?: string | null): string {
       return `${prefix}/universities`;
     case "community":
       return `${prefix}/community`;
+    case "reels":
+      return `${prefix}/reels`;
     case "research":
       return `${prefix}/research`;
     case "compare":
@@ -352,6 +361,7 @@ export const ResearchApp: React.FC = () => {
       void loadHomeTab();
       void loadUniversitiesTab();
       void loadCommunityTab();
+      void loadReelsViewer();
       void loadProfilePage();
       void loadCompareView();
       void loadHistoryView();
@@ -687,6 +697,7 @@ export const ResearchApp: React.FC = () => {
     appLang === "ar" ? "الجامعات" : appLang === "fr" ? "Universités" : "Universities";
   const labelCommunity =
     appLang === "ar" ? "المجتمع" : appLang === "fr" ? "Communauté" : "Community";
+  const labelReels = appLang === "ar" ? "ريلز" : "Reels";
   const labelAccount = appLang === "ar" ? "حسابي" : appLang === "fr" ? "Compte" : "Account";
   const labelAdmin = appLang === "ar" ? "لوحة المسؤول" : appLang === "fr" ? "Admin" : "Admin";
   const labelCompare = appLang === "ar" ? "مقارنة" : appLang === "fr" ? "Comparer" : t.navCompare;
@@ -830,6 +841,19 @@ export const ResearchApp: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => navigateTab("reels")}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              activeTab === "reels"
+                ? "bg-[#0E1546] text-[#F4D992] shadow-xs border border-[#D4AE74]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Clapperboard className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+            <span>{labelReels}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => navigateTab("compare")}
             className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeTab === "compare"
@@ -937,6 +961,7 @@ export const ResearchApp: React.FC = () => {
                 onOpenHistory={() => navigateTab("history")}
                 onOpenUniversities={() => navigateTab("universities")}
                 onOpenCommunity={() => navigateTab("community")}
+                onOpenReels={() => navigateTab("reels")}
                 onOpenProfile={(handle) => navigateTab("profile", handle || null)}
               />
             </Suspense>
@@ -953,6 +978,24 @@ export const ResearchApp: React.FC = () => {
               <CommunityTab
                 lang={appLang}
                 user={user}
+                onOpenProfile={(handle) => navigateTab("profile", handle || null)}
+              />
+            </Suspense>
+          )}
+
+          {activeTab === "reels" && (
+            <Suspense
+              fallback={
+                <div className="mx-auto w-full max-w-[460px] h-[calc(100dvh-11.5rem)] min-h-[480px] rounded-[26px] bg-[#050A2E] border border-[#D4AE74]/40 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-full border-2 border-[#D4AE74]/40 border-t-[#D4AE74] animate-spin" />
+                </div>
+              }
+            >
+              <ReelsViewer
+                lang={appLang}
+                user={user}
+                standalone
+                onBack={() => navigateTab("community")}
                 onOpenProfile={(handle) => navigateTab("profile", handle || null)}
               />
             </Suspense>
@@ -1307,9 +1350,9 @@ export const ResearchApp: React.FC = () => {
           <button
             type="button"
             onClick={() => navigateTab("community")}
-            aria-current={activeTab === "community" ? "page" : undefined}
+            aria-current={activeTab === "community" || activeTab === "reels" ? "page" : undefined}
             className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
-              activeTab === "community"
+              activeTab === "community" || activeTab === "reels"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}

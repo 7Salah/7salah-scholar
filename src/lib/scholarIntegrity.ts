@@ -16,6 +16,8 @@ export type XpActivityKind =
   | "perfect"
   | "post"
   | "moment"
+  | "reel"
+  | "reelWatch"
   | "comment"
   | "room";
 
@@ -32,6 +34,8 @@ export const XP_ACTIVITY_RULES: Record<XpActivityKind, { points: number; dailyCo
   perfect: { points: 25, dailyCountCap: 2 },
   post: { points: 10, dailyCountCap: 3 },
   moment: { points: 15, dailyCountCap: 3 },
+  reel: { points: 15, dailyCountCap: 3 },
+  reelWatch: { points: 2, dailyCountCap: 10 },
   comment: { points: 3, dailyCountCap: 10 },
   room: { points: 15, dailyCountCap: 2 }
 };
@@ -95,11 +99,14 @@ export function computeCappedServerXp(
   sample: ServerContributionSample,
   todayKey = utcDayKey()
 ): ComputedServerXp {
-  const perDayCounts = new Map<string, { post: number; moment: number; comment: number; room: number; xp: number }>();
+  const perDayCounts = new Map<
+    string,
+    { post: number; moment: number; reel: number; comment: number; room: number; xp: number }
+  >();
   const getDayBucket = (day: string) => {
     let b = perDayCounts.get(day);
     if (!b) {
-      b = { post: 0, moment: 0, comment: 0, room: 0, xp: 0 };
+      b = { post: 0, moment: 0, reel: 0, comment: 0, room: 0, xp: 0 };
       perDayCounts.set(day, b);
     }
     return b;
@@ -110,6 +117,7 @@ export function computeCappedServerXp(
   let viewXpTotal = 0;
   let impactPosts = 0;
   let impactMoments = 0;
+  let impactReels = 0;
   let impactLikes = 0;
   let impactComments = 0;
   let impactViews = 0;
@@ -118,8 +126,17 @@ export function computeCappedServerXp(
   for (const post of sample.posts) {
     const day = utcDayKey(post.createdAt || Date.now());
     const b = getDayBucket(day);
+    const isReel = post.kind === "reel";
     const isMoment = post.kind === "moment";
-    if (isMoment) {
+    if (isReel) {
+      impactReels += 1;
+      if (b.reel < XP_ACTIVITY_RULES.reel.dailyCountCap && b.xp < MAX_DAILY_XP) {
+        const gain = Math.min(XP_ACTIVITY_RULES.reel.points, MAX_DAILY_XP - b.xp);
+        b.reel += 1;
+        b.xp += gain;
+        totalXp += gain;
+      }
+    } else if (isMoment) {
       impactMoments += 1;
       if (b.moment < XP_ACTIVITY_RULES.moment.dailyCountCap && b.xp < MAX_DAILY_XP) {
         const gain = Math.min(XP_ACTIVITY_RULES.moment.points, MAX_DAILY_XP - b.xp);
@@ -172,6 +189,7 @@ export function computeCappedServerXp(
   totalXp += likeXpTotal + viewXpTotal;
   const dailyXp = Math.min(MAX_DAILY_XP, perDayCounts.get(todayKey)?.xp || 0);
   const impactScore =
+    impactReels * 15 +
     impactMoments * 15 +
     impactPosts * 10 +
     impactLikes * 4 +

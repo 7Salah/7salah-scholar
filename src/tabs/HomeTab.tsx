@@ -3,6 +3,7 @@ import type { User } from "firebase/auth";
 import {
   ArrowUpRight,
   BookOpen,
+  Clapperboard,
   Columns2,
   FlaskConical,
   GraduationCap,
@@ -28,6 +29,7 @@ interface HomeTabProps {
   onOpenHistory: () => void;
   onOpenUniversities: () => void;
   onOpenCommunity: () => void;
+  onOpenReels?: () => void;
   onOpenProfile: (handle?: string | null) => void;
 }
 
@@ -92,6 +94,9 @@ const HOME_COPY: Record<
     liveLabel: string;
     retry: string;
     loadError: string;
+    reelsCtaTitle: string;
+    reelsCtaSub: string;
+    reelsCtaBtn: string;
   }
 > = {
   ar: {
@@ -132,7 +137,10 @@ const HOME_COPY: Record<
     noRooms: "لا توجد غرف دراسة مفتوحة حالياً.",
     liveLabel: "نشط",
     retry: "إعادة المحاولة",
-    loadError: "تعذّر تحديث المعاينة السريعة."
+    loadError: "تعذّر تحديث المعاينة السريعة.",
+    reelsCtaTitle: "مقاطع الريلز العلمية القصيرة",
+    reelsCtaSub: "شاهد ملخصات الطلبة ولحظات الحرم الجامعي واكسب نقاط XP.",
+    reelsCtaBtn: "مشاهدة الريلز"
   },
   en: {
     eyebrow: "STUDY WITH PROOF · 7Salah Scholar",
@@ -172,7 +180,10 @@ const HOME_COPY: Record<
     noRooms: "No active study rooms right now.",
     liveLabel: "live",
     retry: "Retry",
-    loadError: "Could not refresh live preview."
+    loadError: "Could not refresh live preview.",
+    reelsCtaTitle: "Short Academic Reels",
+    reelsCtaSub: "Watch quick student explainers and campus clips to earn XP.",
+    reelsCtaBtn: "Watch Reels"
   },
   fr: {
     eyebrow: "ÉTUDIER AVEC PREUVES · 7Salah Scholar",
@@ -212,7 +223,10 @@ const HOME_COPY: Record<
     noRooms: "Aucune salle active actuellement.",
     liveLabel: "en ligne",
     retry: "Réessayer",
-    loadError: "Impossible d'actualiser l'aperçu."
+    loadError: "Impossible d'actualiser l'aperçu.",
+    reelsCtaTitle: "Reels Académiques Courts",
+    reelsCtaSub: "Découvrez les résumés vidéo des étudiants et gagnez des XP.",
+    reelsCtaBtn: "Voir les Reels"
   }
 };
 
@@ -234,6 +248,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onOpenHistory,
   onOpenUniversities,
   onOpenCommunity,
+  onOpenReels,
   onOpenProfile
 }) => {
   const copy = HOME_COPY[lang] || HOME_COPY.ar;
@@ -434,6 +449,30 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           </span>
         </button>
       </section>
+
+      {onOpenReels && (
+        <section className="rounded-[20px] bg-gradient-to-r from-[#050A2E] via-[#0E1546] to-[#14226B] text-white p-4 border border-[#D4AE74]/45 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-[#D4AE74]/20 border border-[#D4AE74]/60 text-[#F4D992] flex items-center justify-center shrink-0">
+              <Clapperboard className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-sm font-extrabold text-white truncate">
+                {copy.reelsCtaTitle}
+              </h2>
+              <p className="text-[11.5px] text-[#C5D1EE] truncate">{copy.reelsCtaSub}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenReels}
+            className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <Clapperboard className="w-3.5 h-3.5" />
+            <span>{copy.reelsCtaBtn}</span>
+          </button>
+        </section>
+      )}
 
       {/* Academic Overview Metrics */}
       <section className="research-card p-4 sm:p-5 space-y-4">
