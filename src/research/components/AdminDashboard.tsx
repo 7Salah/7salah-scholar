@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { resolveAppAssetUrl } from "../../lib/mediaUrl";
 import { getInfluentialVerifiedLabel, MAX_DAILY_XP } from "../../lib/scholarIntegrity";
+import { formatApiDiagnostic, hasConfiguredApiBackend } from "../../lib/swrFetch";
 import {
   createAdminInstitutionApi,
   deleteAdminPostApi,
@@ -116,6 +117,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     wilayaCode: "31",
     officialWebsite: ""
   });
+  const diagLang: "ar" | "en" | "fr" = ar
+    ? "ar"
+    : typeof document !== "undefined" && document.documentElement.lang === "fr"
+      ? "fr"
+      : "en";
+  const [instNotice, setInstNotice] = useState("");
+  const [instReadOnlyFallback, setInstReadOnlyFallback] = useState(false);
   const [loading, setLoading] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
   const [error, setError] = useState("");
@@ -133,41 +141,148 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return;
     }
 
+    if (!hasConfiguredApiBackend()) {
+      setMetrics(null);
+      setOverview(null);
+      setAccessDenied(false);
+      setError(formatApiDiagnostic({ code: "STATIC_NO_API_BASE" }, diagLang));
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError("");
     setAccessDenied(false);
     try {
-      const [metricsData, overviewData] = await Promise.all([
+      const [metricsRes, overviewRes] = await Promise.allSettled([
         fetchAdminMetricsApi(days, uiLang),
-        fetchAdminOverviewApi(uiLang).catch(() => null)
+        fetchAdminOverviewApi(uiLang)
       ]);
-      setMetrics(metricsData);
-      if (overviewData) setOverview(overviewData);
-    } catch (err: any) {
-      if (err?.status === 403 || err?.code === "FORBIDDEN") {
+
+      const metricsErr = metricsRes.status === "rejected" ? (metricsRes.reason as any) : null;
+      const overviewErr = overviewRes.status === "rejected" ? (overviewRes.reason as any) : null;
+
+      if (
+        metricsErr?.status === 403 ||
+        metricsErr?.code === "FORBIDDEN" ||
+        overviewErr?.status === 403 ||
+        overviewErr?.code === "FORBIDDEN"
+      ) {
         setAccessDenied(true);
-      } else {
-        setError(err?.message || t.genericError);
+        setMetrics(null);
+        setOverview(null);
+        return;
       }
-      setMetrics(null);
-      setOverview(null);
+
+      if (metricsRes.status === "fulfilled") {
+        setMetrics(metricsRes.value);
+      } else {
+        setMetrics(null);
+      }
+
+      if (overviewRes.status === "fulfilled") {
+        setOverview(overviewRes.value);
+      } else {
+        setOverview(null);
+      }
+
+      const diagParts: string[] = [];
+      if (metricsErr) {
+        diagParts.push(
+          `${ar ? "الإحصائيات" : "Analytics"}: ${formatApiDiagnostic(metricsErr, diagLang)}`
+        );
+      }
+      if (overviewErr) {
+        diagParts.push(
+          `${ar ? "الإدارة" : "Overview"}: ${formatApiDiagnostic(overviewErr, diagLang)}`
+        );
+      }
+      if (diagParts.length > 0) {
+        setError(diagParts.join(" · "));
+      }
     } finally {
       setLoading(false);
     }
-  }, [authReady, user, days, uiLang, t.genericError]);
+  }, [authReady, user, days, uiLang, ar, diagLang]);
 
   const loadInstitutions = useCallback(async () => {
     if (!user || accessDenied) return;
     setInstLoading(true);
+    setInstNotice("");
+    setInstReadOnlyFallback(false);
+
+    const loadStaticInstitutionsFallback = async (reasonMsg: string) => {
+      try {
+        const base = (import.meta as any)?.env?.BASE_URL || "/";
+        const res = await fetch(`${base}data/algerian-institutions.json`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const raw = (await res.json()) as Array<{
+          slug?: string;
+          nameAr: string;
+          nameFr: string;
+          shortName: string;
+          institutionType: string;
+          wilayaCode: string;
+          wilayaAr?: string;
+          wilayaFr?: string;
+          region?: string;
+          officialWebsite?: string;
+        }>;
+        const q = instQuery.trim().toLowerCase();
+        const mapped: AdminInstitutionItem[] = (Array.isArray(raw) ? raw : [])
+          .filter((item) => {
+            if (!q) return true;
+            return [item.nameAr, item.nameFr, item.shortName, item.wilayaAr, item.wilayaFr].some(
+              (v) => String(v || "").toLowerCase().includes(q)
+            );
+          })
+          .map((item, idx) => ({
+            id: idx + 1,
+            slug: item.slug || String(idx + 1),
+            nameAr: item.nameAr,
+            nameFr: item.nameFr,
+            shortName: item.shortName,
+            institutionType: item.institutionType,
+            wilayaCode: item.wilayaCode,
+            wilayaAr: item.wilayaAr || "",
+            wilayaFr: item.wilayaFr || "",
+            region: item.region || "national",
+            officialWebsite: item.officialWebsite || "",
+            isVerified: true,
+            isFeatured: false
+          }));
+        setInstitutions(mapped);
+        setInstReadOnlyFallback(true);
+        setInstNotice(
+          `${reasonMsg} · ${
+            ar
+              ? "يتم عرض الدليل المحلي للعرض فقط (التعديل يتطلب ربط الخادم وقاعدة البيانات)."
+              : "Showing local directory in read-only mode (editing requires backend + DB)."
+          }`
+        );
+      } catch {
+        setInstitutions([]);
+        setInstNotice(reasonMsg);
+      }
+    };
+
+    if (!hasConfiguredApiBackend()) {
+      await loadStaticInstitutionsFallback(
+        formatApiDiagnostic({ code: "STATIC_NO_API_BASE" }, diagLang)
+      );
+      setInstLoading(false);
+      return;
+    }
+
     try {
       const list = await fetchAdminInstitutionsApi(uiLang, instQuery);
       setInstitutions(list);
-    } catch {
-      setInstitutions([]);
+    } catch (err: any) {
+      await loadStaticInstitutionsFallback(formatApiDiagnostic(err, diagLang));
     } finally {
       setInstLoading(false);
     }
-  }, [user, accessDenied, uiLang, instQuery]);
+  }, [user, accessDenied, uiLang, instQuery, ar, diagLang]);
 
   useEffect(() => {
     void loadMetrics();
@@ -203,7 +318,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       );
       notify(ar ? "تم تحديث صلاحيات المستخدم ✓" : "Scholar permissions updated ✓");
     } catch (err: any) {
-      setError(err?.message || t.genericError);
+      setError(formatApiDiagnostic(err, diagLang));
     } finally {
       setBusyActionId(null);
     }
@@ -223,7 +338,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       });
       notify(!currentPinned ? (ar ? "تم تثبيت المنشور 📌" : "Post pinned 📌") : ar ? "تم إلغاء التثبيت" : "Unpinned");
     } catch (err: any) {
-      setError(err?.message || t.genericError);
+      setError(formatApiDiagnostic(err, diagLang));
     } finally {
       setBusyActionId(null);
     }
@@ -245,7 +360,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       );
       notify(ar ? "تم حذف المنشور نهائياً ✓" : "Post deleted ✓");
     } catch (err: any) {
-      setError(err?.message || t.genericError);
+      setError(formatApiDiagnostic(err, diagLang));
     } finally {
       setBusyActionId(null);
     }
@@ -267,7 +382,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setInstitutions((prev) => prev.map((row) => (row.id === inst.id ? updated : row)));
       notify(ar ? "تم تحديث بيانات الجامعة ✓" : "University updated ✓");
     } catch (err: any) {
-      setError(err?.message || t.genericError);
+      setError(formatApiDiagnostic(err, diagLang));
     } finally {
       setBusyActionId(null);
     }
@@ -305,7 +420,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setNewUnivOpen(false);
       notify(ar ? "تمت إضافة الجامعة إلى الدليل ✓" : "University added ✓");
     } catch (err: any) {
-      setError(err?.message || t.genericError);
+      setError(formatApiDiagnostic(err, diagLang));
     } finally {
       setBusyActionId(null);
     }
@@ -445,9 +560,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {error && (
-        <div className="research-card p-4 border-[var(--status-err)]/35 bg-[var(--status-err-bg)] text-xs font-semibold text-[var(--status-err)] flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+        <div
+          role="alert"
+          className="research-card p-4 border-[var(--status-err)]/35 bg-[var(--status-err-bg)] text-xs font-semibold text-[var(--status-err)] flex flex-wrap items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadMetrics()}
+            className="min-h-[32px] px-3 rounded-lg border border-[var(--status-err)]/40 bg-[var(--bg-card)] text-[var(--text-primary)] font-bold cursor-pointer shrink-0"
+          >
+            {t.retryBtn}
+          </button>
         </div>
       )}
 
@@ -753,8 +880,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
               <button
                 type="button"
+                disabled={instReadOnlyFallback}
                 onClick={() => setNewUnivOpen((v) => !v)}
-                className="btn-gold-gradient min-h-[36px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                className="btn-gold-gradient min-h-[36px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{ar ? "إضافة جامعة" : "Add University"}</span>
@@ -762,7 +890,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
 
-          {newUnivOpen && (
+          {instNotice && (
+            <div className="rounded-xl border border-[var(--status-warn)]/40 bg-[var(--status-warn-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--status-warn)] flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{instNotice}</span>
+            </div>
+          )}
+
+          {newUnivOpen && !instReadOnlyFallback && (
             <form onSubmit={handleCreateInstitution} className="p-3.5 rounded-2xl bg-[var(--bg-surface)] border border-[#D4AE74]/55 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <input
                 type="text"
@@ -844,32 +979,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       {inst.officialWebsite ? ` · ${inst.officialWebsite}` : ""}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={busyActionId === `inst_${inst.id}`}
-                      onClick={() => void handleToggleInstFlag(inst, "isVerified")}
-                      className={`min-h-[32px] px-2.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                        inst.isVerified
-                          ? "border-blue-500/40 bg-blue-500/10 text-blue-600"
-                          : "border-[var(--border-card)] bg-[var(--bg-surface)]"
-                      }`}
-                    >
-                      {inst.isVerified ? (ar ? "موثّقة ✓" : "Verified ✓") : ar ? "توثيق" : "Verify"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyActionId === `inst_${inst.id}`}
-                      onClick={() => void handleToggleInstFlag(inst, "isFeatured")}
-                      className={`min-h-[32px] px-2.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                        inst.isFeatured
-                          ? "border-[#D4AE74] bg-[#0E1546] text-[#E5C793]"
-                          : "border-[var(--border-card)] bg-[var(--bg-surface)]"
-                      }`}
-                    >
-                      {inst.isFeatured ? (ar ? "بارزة ★" : "Featured ★") : ar ? "إبراز" : "Feature"}
-                    </button>
-                  </div>
+                  {!instReadOnlyFallback && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={busyActionId === `inst_${inst.id}`}
+                        onClick={() => void handleToggleInstFlag(inst, "isVerified")}
+                        className={`min-h-[32px] px-2.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                          inst.isVerified
+                            ? "border-blue-500/40 bg-blue-500/10 text-blue-600"
+                            : "border-[var(--border-card)] bg-[var(--bg-surface)]"
+                        }`}
+                      >
+                        {inst.isVerified ? (ar ? "موثّقة ✓" : "Verified ✓") : ar ? "توثيق" : "Verify"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyActionId === `inst_${inst.id}`}
+                        onClick={() => void handleToggleInstFlag(inst, "isFeatured")}
+                        className={`min-h-[32px] px-2.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                          inst.isFeatured
+                            ? "border-[#D4AE74] bg-[#0E1546] text-[#E5C793]"
+                            : "border-[var(--border-card)] bg-[var(--bg-surface)]"
+                        }`}
+                      >
+                        {inst.isFeatured ? (ar ? "بارزة ★" : "Featured ★") : ar ? "إبراز" : "Feature"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

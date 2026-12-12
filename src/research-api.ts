@@ -979,6 +979,81 @@ function parseDurationLabelToSeconds(label: string): number {
   return parts[0] || 0;
 }
 
+async function fetchYouTubeMirrorsFallback(
+  queries: { query: string; relevanceLanguage: BriefLanguage }[]
+): Promise<YouTubeVideoCard[]> {
+  const q = cleanText(queries[0]?.query || "", 120);
+  if (!q) return [];
+  const endpoints = [
+    { kind: "piped" as const, url: `https://pipedapi.kavin.rocks/search?q=${encodeURIComponent(q)}&filter=videos` },
+    { kind: "piped" as const, url: `https://pipedapi.adminforge.de/search?q=${encodeURIComponent(q)}&filter=videos` },
+    { kind: "invidious" as const, url: `https://inv.nadeko.net/api/v1/search?q=${encodeURIComponent(q)}&type=video` }
+  ];
+  const settled = await Promise.allSettled(
+    endpoints.map(async (ep) => {
+      const res = await fetch(ep.url, {
+        headers: { "User-Agent": SCHOLARLY_UA, Accept: "application/json" },
+        signal: AbortSignal.timeout(4500)
+      });
+      if (!res.ok) return [] as YouTubeVideoCard[];
+      const json = await res.json();
+      const rows = ep.kind === "piped" ? json?.items : json;
+      if (!Array.isArray(rows)) return [] as YouTubeVideoCard[];
+      const cards: YouTubeVideoCard[] = [];
+      for (const row of rows) {
+        const rawId =
+          ep.kind === "piped"
+            ? String(row?.url || "").match(/[?&]v=([A-Za-z0-9_-]{11})/)?.[1] || ""
+            : String(row?.videoId || "").trim();
+        if (!/^[A-Za-z0-9_-]{11}$/.test(rawId)) continue;
+        const durationSeconds = Number(
+          ep.kind === "piped" ? row?.duration || 0 : row?.lengthSeconds || 0
+        );
+        if (durationSeconds > 0 && durationSeconds < 120) continue;
+        const videoTitle = cleanText(row?.title || "", 180);
+        if (!videoTitle) continue;
+        const channelName = cleanText(
+          (ep.kind === "piped" ? row?.uploaderName : row?.author) || "YouTube",
+          100
+        );
+        cards.push({
+          videoId: rawId,
+          summary: videoTitle,
+          quote: "",
+          platform: "YouTube",
+          url: `https://www.youtube.com/watch?v=${encodeURIComponent(rawId)}`,
+          authorLabel: channelName,
+          isVideo: true,
+          videoTitle,
+          channelName,
+          channelAvatarUrl:
+            ep.kind === "piped" ? safeHttpUrl(row?.uploaderAvatar || "") : "",
+          thumbnailUrl: `https://i.ytimg.com/vi/${encodeURIComponent(rawId)}/hqdefault.jpg`,
+          durationSeconds,
+          durationText: durationSeconds ? formatDurationText(durationSeconds) : "",
+          viewCount: Number((ep.kind === "piped" ? row?.views : row?.viewCount) || 0) || 0,
+          publishedAt: "",
+          videoTag: "Explainer"
+        });
+        if (cards.length >= 6) break;
+      }
+      return cards;
+    })
+  );
+  const out: YouTubeVideoCard[] = [];
+  const seen = new Set<string>();
+  for (const r of settled) {
+    if (r.status !== "fulfilled") continue;
+    for (const c of r.value) {
+      if (!seen.has(c.videoId)) {
+        seen.add(c.videoId);
+        out.push(c);
+      }
+    }
+  }
+  return out;
+}
+
 async function fetchYouTubePublicSearchFallback(
   queries: { query: string; relevanceLanguage: BriefLanguage }[],
   ai: GoogleGenAI,
@@ -993,14 +1068,17 @@ async function fetchYouTubePublicSearchFallback(
           headers: {
             "User-Agent":
               "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-            "Accept-Language": "en-US,en;q=0.9,ar;q=0.8"
+            "Accept-Language": "en-US,en;q=0.9,ar;q=0.8",
+            Cookie: "CONSENT=YES+cb.20210328-17-p0.en+FX+999; SOCS=CAI"
           },
           signal: AbortSignal.timeout(PLATFORM_FETCH_TIMEOUT_MS)
         }
       );
       if (!res.ok) return [] as YouTubeVideoCard[];
       const html = await res.text();
-      const markerMatch = html.match(/var\s+ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
+      const markerMatch = html.match(
+        /(?:var\s+ytInitialData|window\["ytInitialData"\])\s*=\s*(\{[\s\S]*?\});\s*<\/script>/
+      );
       if (!markerMatch?.[1]) return [] as YouTubeVideoCard[];
       const parsed = JSON.parse(markerMatch[1]);
       const sections =
@@ -1063,7 +1141,7 @@ async function fetchYouTubePublicSearchFallback(
     })
   );
 
-  const combined: YouTubeVideoCard[] = [];
+  let combined: YouTubeVideoCard[] = [];
   const seen = new Set<string>();
   for (const r of results) {
     if (r.status !== "fulfilled") continue;
@@ -1073,6 +1151,9 @@ async function fetchYouTubePublicSearchFallback(
         combined.push(c);
       }
     }
+  }
+  if (combined.length === 0) {
+    combined = await fetchYouTubeMirrorsFallback(queries);
   }
   if (combined.length === 0) return [];
   return scoreAndFilterYouTubeVideos(ai, combined.slice(0, 10), rawTopic, englishQuery);

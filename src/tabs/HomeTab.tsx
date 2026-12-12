@@ -16,7 +16,13 @@ import {
   Video
 } from "lucide-react";
 import type { AppLanguage } from "../lib/languageStore";
-import { fetchJsonWithTimeout, useSwrResource } from "../lib/swrFetch";
+import {
+  ApiHttpError,
+  fetchJsonWithTimeout,
+  formatApiDiagnostic,
+  hasConfiguredApiBackend,
+  useSwrResource
+} from "../lib/swrFetch";
 import type { HistoryEntry } from "../research/types";
 
 interface HomeTabProps {
@@ -287,23 +293,35 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
   const feedSwr = useSwrResource<{ posts: FeedPostPreview[] }>(
     "home_feed_preview",
-    (signal) =>
-      fetchJsonWithTimeout<{ posts: FeedPostPreview[] }>(
+    (signal) => {
+      if (!hasConfiguredApiBackend()) {
+        return Promise.reject(
+          new ApiHttpError("Backend API unavailable on static deployment", 404, "STATIC_NO_API_BASE", true)
+        );
+      }
+      return fetchJsonWithTimeout<{ posts: FeedPostPreview[] }>(
         "/api/community/feed?limit=3",
         { signal },
         8000
-      ),
+      );
+    },
     { timeoutMs: 8000 }
   );
 
   const roomsSwr = useSwrResource<{ rooms: RoomPreview[] }>(
     "home_rooms_preview",
-    (signal) =>
-      fetchJsonWithTimeout<{ rooms: RoomPreview[] }>(
+    (signal) => {
+      if (!hasConfiguredApiBackend()) {
+        return Promise.reject(
+          new ApiHttpError("Backend API unavailable on static deployment", 404, "STATIC_NO_API_BASE", true)
+        );
+      }
+      return fetchJsonWithTimeout<{ rooms: RoomPreview[] }>(
         `/api/rooms?peerId=${encodeURIComponent(getPeerId())}`,
         { signal },
         8000
-      ),
+      );
+    },
     { timeoutMs: 8000 }
   );
 
@@ -585,11 +603,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
           {!feedSwr.loading && feedSwr.error && !feedSwr.data && (
             <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 flex items-center justify-between gap-2">
-              <span className="text-xs text-[var(--text-secondary)]">{copy.loadError}</span>
+              <span className="text-xs text-[var(--text-secondary)]">
+                {formatApiDiagnostic(new Error(feedSwr.error), lang, copy.loadError)}
+              </span>
               <button
                 type="button"
                 onClick={feedSwr.retry}
-                className="min-h-[32px] px-3 rounded-lg btn-gold-gradient text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                className="min-h-[32px] px-3 rounded-lg btn-gold-gradient text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>{copy.retry}</span>
@@ -648,11 +668,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
           {!roomsSwr.loading && roomsSwr.error && !roomsSwr.data && (
             <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 flex items-center justify-between gap-2">
-              <span className="text-xs text-[var(--text-secondary)]">{copy.loadError}</span>
+              <span className="text-xs text-[var(--text-secondary)]">
+                {formatApiDiagnostic(new Error(roomsSwr.error), lang, copy.loadError)}
+              </span>
               <button
                 type="button"
                 onClick={roomsSwr.retry}
-                className="min-h-[32px] px-3 rounded-lg btn-gold-gradient text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                className="min-h-[32px] px-3 rounded-lg btn-gold-gradient text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>{copy.retry}</span>

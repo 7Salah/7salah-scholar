@@ -169,10 +169,18 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
     ? extractYouTubeVideoId(activeVideo.url, activeVideo.videoId)
     : "";
   const resolvedTopic = (topicQuery || community.topicQuery || "").trim();
-  const hasAnyResults = allVideos.length > 0 || platformItems.length > 0;
   const directLinks = (community.platforms || [])
     .map((p) => ({ platform: p, url: buildDirectPlatformUrl(p, resolvedTopic) }))
     .filter((entry): entry is { platform: string; url: string } => Boolean(entry.url));
+  const hasAnyResults =
+    allVideos.length > 0 || platformItems.length > 0 || directLinks.length > 0;
+  const isFrDoc =
+    typeof document !== "undefined" && document.documentElement.lang === "fr";
+  const formatDirectLabel = (platform: string) => {
+    if (uiLang === "ar") return `ابحث في ${platform}`;
+    if (isFrDoc) return `Rechercher sur ${platform}`;
+    return `Search on ${platform}`;
+  };
 
   return (
     <section
@@ -476,7 +484,7 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
               rel="noopener noreferrer"
               className="min-h-[30px] px-2.5 py-1 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] hover:border-[var(--gold)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1"
             >
-              <span>{entry.platform}</span>
+              <span>{formatDirectLabel(entry.platform)}</span>
               <ExternalLink className="w-3 h-3 text-[var(--gold-dark)]" />
             </a>
           ))}

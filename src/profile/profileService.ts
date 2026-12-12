@@ -9,6 +9,14 @@ import {
   markPostViewRecorded,
   MAX_DAILY_XP
 } from "../lib/scholarIntegrity";
+import {
+  API_BASE,
+  ApiHttpError,
+  fetchJsonWithTimeout,
+  hasConfiguredApiBackend,
+  isStaticHostingEnv,
+  resolveApiUrl
+} from "../lib/swrFetch";
 import type { HistoryEntry } from "../research/types";
 import { splitBio } from "./bioUtils";
 import { PROFILE_I18N } from "./i18n";
@@ -26,45 +34,11 @@ import type {
 const PROFILE_STORAGE_PREFIX = "7s_profile_v2_";
 const PEER_ID_KEY = "7s_peer_id";
 const SAVED_POSTS_PREFIX = "7s_saved_posts_";
-const REQUEST_TIMEOUT_MS = 8000;
 
 export const DEFAULT_CAMPUS_COVER_URL = campusCoverDefault;
 
 let institutionsCache: AcademicInstitution[] | null = null;
 let institutionsPromise: Promise<AcademicInstitution[]> | null = null;
-
-async function fetchJsonWithTimeout<T>(url: string, init?: RequestInit): Promise<T> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, {
-      ...init,
-      signal: controller.signal
-    });
-    const text = await res.text();
-    let data: Record<string, unknown> = {};
-    if (text) {
-      const trimmed = text.trim();
-      if (trimmed.startsWith("<")) {
-        throw new Error(res.ok ? "Unexpected HTML response" : `Request failed (${res.status})`);
-      }
-      try {
-        data = JSON.parse(trimmed) as Record<string, unknown>;
-      } catch {
-        throw new Error(res.ok ? "Invalid JSON response" : `Request failed (${res.status})`);
-      }
-    }
-    if (!res.ok) {
-      const msg = (data && (data.error || data.message)) || `Request failed (${res.status})`;
-      const err = new Error(String(msg)) as Error & { status?: number };
-      err.status = res.status;
-      throw err;
-    }
-    return data as T;
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
 
 export function getOrCreatePeerId(user: User | null): string {
   if (user?.uid) return user.uid;
@@ -205,16 +179,20 @@ export async function fetchInstitutionsCatalog(): Promise<AcademicInstitution[]>
   if (institutionsCache) return institutionsCache;
   if (!institutionsPromise) {
     institutionsPromise = (async () => {
-      try {
-        const res = await fetchJsonWithTimeout<{ institutions?: AcademicInstitution[] }>(
-          "/api/institutions"
-        );
-        if (Array.isArray(res.institutions) && res.institutions.length > 0) {
-          institutionsCache = res.institutions;
-          return institutionsCache;
+      if (hasConfiguredApiBackend()) {
+        try {
+          const res = await fetchJsonWithTimeout<{ institutions?: AcademicInstitution[] }>(
+            "/api/institutions",
+            undefined,
+            3500
+          );
+          if (Array.isArray(res.institutions) && res.institutions.length > 0) {
+            institutionsCache = res.institutions;
+            return institutionsCache;
+          }
+        } catch {
+          // Fallback to bundled static dataset (works offline & on GitHub Pages)
         }
-      } catch {
-        // Fallback to bundled static dataset (works offline & on GitHub Pages)
       }
 
       try {
@@ -744,6 +722,33 @@ export async function saveRealProfile(
   return { syncedToServer: dirOk && sqlOk };
 }
 
+export const MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024;
+export const MAX_VIDEO_UPLOAD_BYTES = 22 * 1024 * 1024;
+export const DEFAULT_IMAGE_MAX_DIMENSION = 1600;
+export const DEFAULT_IMAGE_QUALITY = 0.78;
+
+export function getImageSizeLimitError(lang: Language): string {
+  if (lang === "ar") {
+    return "حجم الصورة يتجاوز الحد الأقصى المسموح (5 ميجابايت قبل الضغط). يرجى اختيار صورة أصغر.";
+  }
+  if (lang === "fr") {
+    return "L'image dépasse la taille maximale autorisée (5 Mo avant compression). Veuillez choisir un fichier plus léger.";
+  }
+  return "Image exceeds the 5 MB maximum limit before compression. Please choose a smaller file.";
+}
+
+export function formatFileSize(bytes: number, lang: Language = "ar"): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return lang === "ar" ? "0 ك.ب" : lang === "fr" ? "0 Ko" : "0 KB";
+  }
+  if (bytes < 1024 * 1024) {
+    const kb = Math.max(1, Math.round(bytes / 1024));
+    return lang === "ar" ? `${kb} ك.ب` : lang === "fr" ? `${kb} Ko` : `${kb} KB`;
+  }
+  const mb = (bytes / (1024 * 1024)).toFixed(2);
+  return lang === "ar" ? `${mb} م.ب` : lang === "fr" ? `${mb} Mo` : `${mb} MB`;
+}
+
 function inferMediaMimeFromName(fileName: string): string {
   const lower = (fileName || "").toLowerCase();
   if (lower.endsWith(".mp4") || lower.endsWith(".m4v")) return "video/mp4";
@@ -756,32 +761,272 @@ function inferMediaMimeFromName(fileName: string): string {
   return "";
 }
 
+function createAbortError(): Error {
+  try {
+    return new DOMException("Operation aborted", "AbortError");
+  } catch {
+    const err = new Error("Operation aborted");
+    err.name = "AbortError";
+    return err;
+  }
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+}
+
+function canvasToBlobAsync(
+  canvas: HTMLCanvasElement,
+  mimeType: string,
+  quality: number
+): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), mimeType, quality);
+  });
+}
+
+function replaceFileExtension(fileName: string, ext: string): string {
+  const base = (fileName || "image").replace(/\.[a-z0-9]+$/i, "");
+  return `${base || "image"}${ext}`;
+}
+
+async function decodeImageOriented(
+  file: File,
+  signal?: AbortSignal
+): Promise<{
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  cleanup: () => void;
+}> {
+  throwIfAborted(signal);
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      if (signal?.aborted) {
+        bitmap.close();
+        throw createAbortError();
+      }
+      return {
+        source: bitmap,
+        width: bitmap.width || 1,
+        height: bitmap.height || 1,
+        cleanup: () => {
+          try {
+            bitmap.close();
+          } catch {}
+        }
+      };
+    } catch (err: any) {
+      if (err?.name === "AbortError") throw err;
+      // Fall back to HTMLImageElement below
+    }
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      const onAbort = () => reject(createAbortError());
+      if (signal) {
+        if (signal.aborted) {
+          reject(createAbortError());
+          return;
+        }
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+      el.onload = () => {
+        if (signal) signal.removeEventListener("abort", onAbort);
+        resolve(el);
+      };
+      el.onerror = () => {
+        if (signal) signal.removeEventListener("abort", onAbort);
+        reject(new Error("Image failed to decode"));
+      };
+      el.src = objectUrl;
+    });
+    return {
+      source: img,
+      width: img.naturalWidth || img.width || 1,
+      height: img.naturalHeight || img.height || 1,
+      cleanup: () => URL.revokeObjectURL(objectUrl)
+    };
+  } catch (err) {
+    URL.revokeObjectURL(objectUrl);
+    throw err;
+  }
+}
+
+export interface CompressedImageResult {
+  file: File;
+  previewUrl: string;
+  originalBytes: number;
+  compressedBytes: number;
+  wasCompressed: boolean;
+  width: number;
+  height: number;
+}
+
+export async function compressImageForUpload(
+  file: File,
+  options?: {
+    maxDimension?: number;
+    quality?: number;
+    lang?: Language;
+    signal?: AbortSignal;
+  }
+): Promise<CompressedImageResult> {
+  const lang = options?.lang ?? "ar";
+  const signal = options?.signal;
+  throwIfAborted(signal);
+
+  if (!file || file.size <= 0) {
+    throw new Error("Could not read media file.");
+  }
+
+  const effectiveMime = (file.type || inferMediaMimeFromName(file.name)).toLowerCase();
+  if (effectiveMime.startsWith("video/")) {
+    return {
+      file,
+      previewUrl: URL.createObjectURL(file),
+      originalBytes: file.size,
+      compressedBytes: file.size,
+      wasCompressed: false,
+      width: 0,
+      height: 0
+    };
+  }
+
+  if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+    throw new Error(getImageSizeLimitError(lang));
+  }
+
+  // Never compress animated GIFs
+  if (effectiveMime === "image/gif") {
+    return {
+      file,
+      previewUrl: URL.createObjectURL(file),
+      originalBytes: file.size,
+      compressedBytes: file.size,
+      wasCompressed: false,
+      width: 0,
+      height: 0
+    };
+  }
+
+  const decoded = await decodeImageOriented(file, signal);
+  try {
+    throwIfAborted(signal);
+    const maxDim = Math.min(
+      DEFAULT_IMAGE_MAX_DIMENSION,
+      Math.max(1, options?.maxDimension ?? DEFAULT_IMAGE_MAX_DIMENSION)
+    );
+    const longest = Math.max(decoded.width, decoded.height);
+    const scale = longest > maxDim ? maxDim / longest : 1;
+    const width = Math.max(1, Math.round(decoded.width * scale));
+    const height = Math.max(1, Math.round(decoded.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Canvas unavailable");
+    }
+    ctx.drawImage(decoded.source, 0, 0, width, height);
+
+    const quality = Math.min(0.8, Math.max(0.7, options?.quality ?? DEFAULT_IMAGE_QUALITY));
+    const preferWebp = effectiveMime === "image/webp" || effectiveMime === "image/png";
+    let targetMime = preferWebp ? "image/webp" : "image/jpeg";
+    let blob = await canvasToBlobAsync(canvas, targetMime, quality);
+    throwIfAborted(signal);
+
+    if (targetMime === "image/webp" && (!blob || blob.type !== "image/webp")) {
+      targetMime = "image/jpeg";
+      blob = await canvasToBlobAsync(canvas, targetMime, quality);
+      throwIfAborted(signal);
+    }
+
+    if (!blob || blob.size <= 0) {
+      throw new Error("Could not compress image.");
+    }
+
+    const useOriginal =
+      longest <= maxDim &&
+      blob.size >= file.size &&
+      (effectiveMime === "image/jpeg" || effectiveMime === "image/webp");
+
+    const finalMime = blob.type || targetMime;
+    const ext = finalMime === "image/webp" ? ".webp" : ".jpg";
+    const outputFile = useOriginal
+      ? file
+      : new File([blob], replaceFileExtension(file.name, ext), {
+          type: finalMime,
+          lastModified: Date.now()
+        });
+
+    return {
+      file: outputFile,
+      previewUrl: URL.createObjectURL(outputFile),
+      originalBytes: file.size,
+      compressedBytes: outputFile.size,
+      wasCompressed: !useOriginal,
+      width,
+      height
+    };
+  } finally {
+    decoded.cleanup();
+  }
+}
+
 export async function uploadMomentMedia(
   file: File,
-  userId: string
+  userId: string,
+  signal?: AbortSignal,
+  lang: Language = "ar"
 ): Promise<{ mediaUrl: string; mediaType: "image" | "video" }> {
+  throwIfAborted(signal);
   if (!file || file.size <= 0) {
     throw new Error("Could not read media file.");
   }
   const effectiveMime = (file.type || inferMediaMimeFromName(file.name)).toLowerCase();
   const isVideo = effectiveMime.startsWith("video/");
-  const maxBytes = isVideo ? 22 * 1024 * 1024 : 8 * 1024 * 1024;
+  const maxBytes = isVideo ? MAX_VIDEO_UPLOAD_BYTES : MAX_IMAGE_UPLOAD_BYTES;
   if (file.size > maxBytes) {
-    throw new Error(isVideo ? "Video exceeds 22MB limit." : "Image exceeds 8MB limit.");
+    throw new Error(isVideo ? "Video exceeds 22MB limit." : getImageSizeLimitError(lang));
   }
 
   let dataUrl = await new Promise<string>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(createAbortError());
+      return;
+    }
     const reader = new FileReader();
+    const onAbort = () => {
+      try {
+        reader.abort();
+      } catch {}
+      reject(createAbortError());
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
     reader.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
       if (typeof reader.result === "string" && reader.result.length > 0) {
         resolve(reader.result);
       } else {
         reject(new Error("Could not read media file."));
       }
     };
-    reader.onerror = () => reject(new Error("Could not read media file."));
+    reader.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Could not read media file."));
+    };
     reader.readAsDataURL(file);
   });
+
+  throwIfAborted(signal);
 
   if (
     effectiveMime &&
@@ -793,10 +1038,23 @@ export async function uploadMomentMedia(
     );
   }
 
+  if (!API_BASE && isStaticHostingEnv()) {
+    throw new ApiHttpError(
+      "Media upload requires a connected backend API server (VITE_API_BASE is unset on static host).",
+      405,
+      "STATIC_NO_API_BASE"
+    );
+  }
+
   const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener("abort", onExternalAbort, { once: true });
+  }
   const timer = window.setTimeout(() => controller.abort(), 45000);
   try {
-    const res = await fetch("/api/community/media", {
+    const res = await fetch(resolveApiUrl("/api/community/media"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -807,9 +1065,30 @@ export async function uploadMomentMedia(
       }),
       signal: controller.signal
     });
-    const data = await res.json().catch(() => ({}));
+    const text = await res.text();
+    let data: Record<string, unknown> = {};
+    const trimmed = text.trim();
+    if (trimmed) {
+      if (trimmed.startsWith("<")) {
+        throw new ApiHttpError(
+          `Upload failed (${res.status}) — backend media endpoint unavailable`,
+          res.status,
+          "STATIC_HTML_RESPONSE",
+          true
+        );
+      }
+      try {
+        data = JSON.parse(trimmed) as Record<string, unknown>;
+      } catch {
+        data = {};
+      }
+    }
     if (!res.ok || !data?.mediaUrl) {
-      throw new Error(data?.error || `Upload failed (${res.status})`);
+      throw new ApiHttpError(
+        String(data?.error || `Upload failed (${res.status})`),
+        res.status,
+        typeof data?.code === "string" ? data.code : `HTTP_${res.status}`
+      );
     }
     return {
       mediaUrl: String(data.mediaUrl),
@@ -817,6 +1096,7 @@ export async function uploadMomentMedia(
     };
   } finally {
     window.clearTimeout(timer);
+    signal?.removeEventListener("abort", onExternalAbort);
   }
 }
 
@@ -969,31 +1249,99 @@ export async function compressImageFileToDataUrl(
   file: File,
   maxWidth: number,
   maxHeight: number,
-  quality = 0.84
-): Promise<string> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Image failed to decode"));
-      el.src = objectUrl;
-    });
+  quality = DEFAULT_IMAGE_QUALITY,
+  lang: Language = "ar",
+  signal?: AbortSignal
+): Promise<{ dataUrl: string; compressedBytes: number; originalBytes: number }> {
+  throwIfAborted(signal);
+  if (!file || file.size <= 0) {
+    throw new Error("Could not read media file.");
+  }
+  if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+    throw new Error(getImageSizeLimitError(lang));
+  }
 
-    const scale = Math.min(1, maxWidth / (img.width || maxWidth), maxHeight / (img.height || maxHeight));
-    const width = Math.max(1, Math.round(img.width * scale));
-    const height = Math.max(1, Math.round(img.height * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      throw new Error("Canvas unavailable");
-    }
-    ctx.drawImage(img, 0, 0, width, height);
-    return canvas.toDataURL("image/jpeg", quality);
+  const effectiveMime = (file.type || inferMediaMimeFromName(file.name)).toLowerCase();
+  if (effectiveMime === "image/gif") {
+    const gifUrl = await new Promise<string>((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(createAbortError());
+        return;
+      }
+      const reader = new FileReader();
+      const onAbort = () => {
+        try {
+          reader.abort();
+        } catch {}
+        reject(createAbortError());
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      reader.onload = () => {
+        signal?.removeEventListener("abort", onAbort);
+        if (typeof reader.result === "string" && reader.result.length > 0) {
+          resolve(reader.result);
+        } else {
+          reject(new Error("Could not read image."));
+        }
+      };
+      reader.onerror = () => {
+        signal?.removeEventListener("abort", onAbort);
+        reject(new Error("Could not read image."));
+      };
+      reader.readAsDataURL(file);
+    });
+    return {
+      dataUrl: gifUrl,
+      compressedBytes: file.size,
+      originalBytes: file.size
+    };
+  }
+
+  const maxDim = Math.min(
+    DEFAULT_IMAGE_MAX_DIMENSION,
+    Math.max(maxWidth, maxHeight, 1)
+  );
+  const compressed = await compressImageForUpload(file, {
+    maxDimension: maxDim,
+    quality: Math.min(0.8, Math.max(0.7, quality)),
+    lang,
+    signal
+  });
+  try {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(createAbortError());
+        return;
+      }
+      const reader = new FileReader();
+      const onAbort = () => {
+        try {
+          reader.abort();
+        } catch {}
+        reject(createAbortError());
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      reader.onload = () => {
+        signal?.removeEventListener("abort", onAbort);
+        if (typeof reader.result === "string" && reader.result.length > 0) {
+          resolve(reader.result);
+        } else {
+          reject(new Error("Could not encode compressed image."));
+        }
+      };
+      reader.onerror = () => {
+        signal?.removeEventListener("abort", onAbort);
+        reject(new Error("Could not encode compressed image."));
+      };
+      reader.readAsDataURL(compressed.file);
+    });
+    return {
+      dataUrl,
+      compressedBytes: compressed.compressedBytes,
+      originalBytes: compressed.originalBytes
+    };
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    URL.revokeObjectURL(compressed.previewUrl);
   }
 }
 

@@ -33,6 +33,7 @@ jobs:
       - name: Build production bundle
         env:
           VITE_BASE_PATH: /7salah-scholar/
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
         run: npm run build
 
       - name: Upload GitHub Pages artifact

@@ -36,7 +36,13 @@ import {
   hasRecordedPostView,
   markPostViewRecorded
 } from "../lib/scholarIntegrity";
-import { fetchJsonWithTimeout, useSwrResource } from "../lib/swrFetch";
+import {
+  ApiHttpError,
+  fetchJsonWithTimeout,
+  formatApiDiagnostic,
+  hasConfiguredApiBackend,
+  useSwrResource
+} from "../lib/swrFetch";
 import { resolveAppAssetUrl } from "../lib/mediaUrl";
 import { uploadMomentMedia } from "../profile/profileService";
 
@@ -388,19 +394,34 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
 
   const reelsSwr = useSwrResource<{ reels: ReelItem[] }>(
     `community_reels_v1_${scope}_${actor.id}`,
-    (signal) =>
-      fetchJsonWithTimeout<{ reels: ReelItem[] }>(
+    (signal) => {
+      if (!hasConfiguredApiBackend()) {
+        return Promise.reject(
+          new ApiHttpError(
+            "Backend API unavailable on static deployment",
+            404,
+            "STATIC_NO_API_BASE",
+            true
+          )
+        );
+      }
+      return fetchJsonWithTimeout<{ reels: ReelItem[] }>(
         `/api/community/reels?scope=${scope}&peerId=${encodeURIComponent(actor.id)}`,
         { signal },
         8000
-      ),
+      );
+    },
     { timeoutMs: 8000 }
   );
 
   const peersSwr = useSwrResource<{ profiles: DirectoryPeer[] }>(
     "community_reels_peers_v1",
-    (signal) =>
-      fetchJsonWithTimeout<{ profiles: DirectoryPeer[] }>("/api/directory", { signal }, 8000),
+    (signal) => {
+      if (!hasConfiguredApiBackend()) {
+        return Promise.resolve({ profiles: [] });
+      }
+      return fetchJsonWithTimeout<{ profiles: DirectoryPeer[] }>("/api/directory", { signal }, 8000);
+    },
     { timeoutMs: 8000 }
   );
 
@@ -757,7 +778,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
         window.setTimeout(() => setCelebrateVisible(false), 3800);
       }
     } catch (err: any) {
-      setComposeError(err?.message || copy.loadError);
+      setComposeError(formatApiDiagnostic(err, lang, copy.loadError));
     } finally {
       setPublishing(false);
     }
@@ -820,7 +841,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
             role="tab"
             aria-selected={scope === "suggested"}
             onClick={() => setScope("suggested")}
-            className={`min-h-[34px] px-2 rounded-xl text-[11.5px] sm:text-xs font-extrabold text-center truncate transition-colors cursor-pointer ${
+            className={`min-h-[34px] px-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold text-center leading-tight whitespace-nowrap transition-colors cursor-pointer ${
               scope === "suggested"
                 ? "bg-[#14226B] text-[#F4D992] border border-[#D4AE74]/70"
                 : "text-[#C5D1EE] hover:text-white border border-transparent"
@@ -833,7 +854,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
             role="tab"
             aria-selected={scope === "friends"}
             onClick={() => setScope("friends")}
-            className={`min-h-[34px] px-2 rounded-xl text-[11.5px] sm:text-xs font-extrabold text-center truncate transition-colors cursor-pointer ${
+            className={`min-h-[34px] px-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold text-center leading-tight whitespace-nowrap transition-colors cursor-pointer ${
               scope === "friends"
                 ? "bg-[#14226B] text-[#F4D992] border border-[#D4AE74]/70"
                 : "text-[#C5D1EE] hover:text-white border border-transparent"
@@ -863,7 +884,12 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
           <div className="w-14 h-14 rounded-2xl bg-[#14226B] border border-[#D4AE74]/50 flex items-center justify-center">
             <AlertCircle className="w-7 h-7 text-[#F4D992]" />
           </div>
-          <p className="text-sm font-bold text-[#DCE5FB] max-w-xs">{copy.loadError}</p>
+          <div className="space-y-1.5 max-w-xs">
+            <p className="text-sm font-bold text-[#DCE5FB]">{copy.loadError}</p>
+            <p className="text-[11.5px] text-[#9FB0DC] leading-relaxed">
+              {formatApiDiagnostic(new Error(reelsSwr.error), lang)}
+            </p>
+          </div>
           <button
             type="button"
             onClick={reelsSwr.retry}
@@ -1416,7 +1442,13 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
               />
               <Upload className="w-6 h-6 text-[var(--gold-dark)] mx-auto mb-1.5" />
               <div className="text-xs font-extrabold text-[var(--text-primary)]">
-                {videoFile ? videoFile.name : copy.videoPickerLabel}
+                {videoFile ? (
+                  <bdi dir="ltr" className="inline-block [unicode-bidi:isolate] max-w-full truncate">
+                    {videoFile.name}
+                  </bdi>
+                ) : (
+                  copy.videoPickerLabel
+                )}
               </div>
               <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
                 {copy.videoPickerHint}

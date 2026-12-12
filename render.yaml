@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: 7salah-scholar-api
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: VITE_BASE_PATH
+        value: /
+      - key: CORS_ORIGINS
+        value: https://7salah.github.io
+      - key: GEMINI_MODEL
+        value: gemini-4-hydrogen
+      - key: SQL_SSL
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSCODE
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: SEMANTIC_SCHOLAR_API_KEY
+        sync: false
+      # Optional: set DATA_DIR to a mounted Render Persistent Disk path (e.g. /var/data)
+      # so .data/academic-network.json, 7salah-usage.json, and uploads/ survive restarts.
+      - key: DATA_DIR
+        sync: false

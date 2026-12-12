@@ -679,6 +679,7 @@ export function ProfilePage({
             ownerId={ownerProfile.id}
             viewerId={viewerId}
             ownerMajor={displayedProfile.major || displayedProfile.researchField}
+            lang={lang}
             copy={copy}
             onCreatePost={handleCreatePost}
             onDeletePost={handleDeletePost}

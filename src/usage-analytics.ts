@@ -6,7 +6,9 @@ import type { Request } from "express";
 import { normalizeEmail } from "./lib/disposable-emails.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.join(__dirname, "..", ".data");
+const DATA_DIR = path.resolve(
+  process.env.DATA_DIR?.trim() || path.join(__dirname, "..", ".data")
+);
 const USAGE_PATH = path.join(DATA_DIR, "7salah-usage.json");
 
 export const GUEST_DAILY_LIMIT = 2;

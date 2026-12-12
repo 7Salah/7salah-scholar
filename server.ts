@@ -13,6 +13,7 @@ import { createLiveVoiceWss } from "./live-voice.js";
 import { registerInstitutionsRoutes } from "./src/institutions-api.ts";
 import { requireAuth, type AuthRequest } from "./src/middleware/auth.ts";
 import { adminAuth } from "./src/lib/firebase-admin.ts";
+import { isDatabaseConfigured } from "./src/db/index.ts";
 import {
   getUserAcademicBundle,
   upsertAcademicProfile,
@@ -52,7 +53,9 @@ function resolveServerPort(): number {
 }
 const PORT = resolveServerPort();
 const IS_PROD = process.env.NODE_ENV === "production";
-const DATA_DIR = path.join(__dirname, ".data");
+const DATA_DIR = path.resolve(
+  process.env.DATA_DIR?.trim() || path.join(__dirname, ".data")
+);
 const STORE_PATH = path.join(DATA_DIR, "academic-network.json");
 const UPLOADS_DIR = path.join(DATA_DIR, "uploads");
 
@@ -399,29 +402,83 @@ function leaveRoom(peer: LivePeer, roomId: string) {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: "30mb" }));
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-  app.use("/uploads", express.static(UPLOADS_DIR, { maxAge: "7d" }));
-  app.use("/7salah-scholar/uploads", express.static(UPLOADS_DIR, { maxAge: "7d" }));
-  app.use("/institution-media", express.static(path.join(__dirname, "public", "institution-media"), { maxAge: "1d" }));
-  app.use("/7salah-scholar/institution-media", express.static(path.join(__dirname, "public", "institution-media"), { maxAge: "1d" }));
-  app.use("/api", (req, res, next) => {
-    if (!req.path.startsWith("/admin/") && !req.path.startsWith("/account/")) {
-      res.setHeader("Access-Control-Allow-Origin", "*");
+  app.set("trust proxy", 1);
+
+  const explicitCorsOrigins = new Set<string>([
+    "https://7salah.github.io",
+    ...String(process.env.CORS_ORIGINS || "")
+      .split(",")
+      .map((s) => s.trim().replace(/\/+$/, ""))
+      .filter(Boolean)
+  ]);
+
+  const resolveAllowedCorsOrigin = (originHeader?: string): string | null => {
+    if (!originHeader) return "*";
+    const normalized = originHeader.trim().replace(/\/+$/, "");
+    if (explicitCorsOrigins.has(normalized)) return normalized;
+    try {
+      const parsed = new URL(normalized);
+      const h = parsed.hostname.toLowerCase();
+      if (
+        h === "localhost" ||
+        h === "127.0.0.1" ||
+        h.endsWith(".run.app") ||
+        h.endsWith(".onrender.com") ||
+        h.endsWith(".pages.dev") ||
+        h.endsWith(".github.io")
+      ) {
+        return normalized;
+      }
+    } catch {
+      return null;
     }
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization");
-    res.setHeader("Access-Control-Max-Age", "86400");
+    return null;
+  };
+
+  const applyCorsHeaders = (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    const allowedOrigin = resolveAllowedCorsOrigin(req.headers.origin);
+    if (allowedOrigin) {
+      res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+      res.setHeader(
+        "Access-Control-Allow-Headers",
+        "Content-Type, Accept, Authorization, X-Admin-Passcode"
+      );
+      res.setHeader("Access-Control-Max-Age", "86400");
+    }
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
     if (req.method === "OPTIONS") {
-      res.status(204).end();
+      res.status(allowedOrigin ? 204 : 403).end();
       return;
     }
     next();
-  });
+  };
+
+  app.use(express.json({ limit: "30mb" }));
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  app.use("/uploads", applyCorsHeaders, express.static(UPLOADS_DIR, { maxAge: "7d" }));
+  app.use("/7salah-scholar/uploads", applyCorsHeaders, express.static(UPLOADS_DIR, { maxAge: "7d" }));
+  app.use(
+    "/institution-media",
+    applyCorsHeaders,
+    express.static(path.join(__dirname, "public", "institution-media"), { maxAge: "1d" })
+  );
+  app.use(
+    "/7salah-scholar/institution-media",
+    applyCorsHeaders,
+    express.static(path.join(__dirname, "public", "institution-media"), { maxAge: "1d" })
+  );
+  app.use("/api", applyCorsHeaders);
 
   app.get("/api/health", (_req, res) => {
     res.json({
       ok: true,
+      dbConfigured: isDatabaseConfigured(),
       onlineCount: onlinePeers.size,
       activeRooms: roomMembers.size,
       totalRooms: store.rooms.length,

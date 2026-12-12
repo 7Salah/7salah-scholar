@@ -19,8 +19,15 @@ import {
 import { resolveAppAssetUrl } from "../../lib/mediaUrl";
 import { hasRecordedPostView } from "../../lib/scholarIntegrity";
 import type { ProfileCopy } from "../i18n";
-import { uploadMomentMedia } from "../profileService";
-import type { PostKind, ProfilePost } from "../types";
+import {
+  MAX_IMAGE_UPLOAD_BYTES,
+  MAX_VIDEO_UPLOAD_BYTES,
+  compressImageForUpload,
+  formatFileSize,
+  getImageSizeLimitError,
+  uploadMomentMedia
+} from "../profileService";
+import type { Language, PostKind, ProfilePost } from "../types";
 
 interface ProfilePostsProps {
   posts: ProfilePost[];
@@ -28,6 +35,7 @@ interface ProfilePostsProps {
   ownerId: string;
   viewerId: string;
   ownerMajor: string;
+  lang?: Language;
   copy: ProfileCopy;
   onCreatePost: (payload: {
     title: string;
@@ -52,6 +60,7 @@ export function ProfilePosts({
   ownerId,
   viewerId,
   ownerMajor,
+  lang = "ar",
   copy,
   onCreatePost,
   onDeletePost,
@@ -72,12 +81,19 @@ export function ProfilePosts({
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaPreviewUrl, setMediaPreviewUrl] = useState<string | null>(null);
   const [mediaKind, setMediaKind] = useState<"image" | "video" | null>(null);
+  const [mediaSizeInfo, setMediaSizeInfo] = useState<{
+    originalBytes: number;
+    finalBytes: number;
+    wasCompressed: boolean;
+  } | null>(null);
   const [mediaPreviewError, setMediaPreviewError] = useState(false);
+  const [compressingMedia, setCompressingMedia] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
   const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
   const [brokenMedia, setBrokenMedia] = useState<Record<string, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaAbortRef = useRef<AbortController | null>(null);
 
   const [openCommentsMap, setOpenCommentsMap] = useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
@@ -136,54 +152,138 @@ export function ProfilePosts({
   }, [posts, viewerId, onRecordView]);
 
   const clearSelectedMedia = () => {
+    mediaAbortRef.current?.abort();
+    mediaAbortRef.current = null;
     if (mediaPreviewUrl) URL.revokeObjectURL(mediaPreviewUrl);
     setMediaFile(null);
     setMediaPreviewUrl(null);
     setMediaKind(null);
+    setMediaSizeInfo(null);
     setMediaPreviewError(false);
+    setCompressingMedia(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const handleSelectMedia = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleCancelMedia = () => {
+    mediaAbortRef.current?.abort();
+    mediaAbortRef.current = null;
+    if (compressingMedia) {
+      setCompressingMedia(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+    if (uploadingMedia) {
+      setUploadingMedia(false);
+      setPublishing(false);
+    }
+  };
+
+  const handleSelectMedia = async (e: ChangeEvent<HTMLInputElement>) => {
     setComposerError(null);
     setMediaPreviewError(false);
     const file = e.target.files?.[0];
     if (!file) return;
-    const isVideo = file.type.startsWith("video/");
-    const maxBytes = isVideo ? 22 * 1024 * 1024 : 8 * 1024 * 1024;
-    if (file.size > maxBytes) {
-      setComposerError(copy.mediaUploadError);
+
+    const lowerName = (file.name || "").toLowerCase();
+    const isVideo =
+      file.type.startsWith("video/") ||
+      lowerName.endsWith(".mp4") ||
+      lowerName.endsWith(".webm") ||
+      lowerName.endsWith(".mov") ||
+      lowerName.endsWith(".m4v");
+
+    if (isVideo) {
+      if (file.size > MAX_VIDEO_UPLOAD_BYTES) {
+        setComposerError(copy.mediaUploadError);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+      try {
+        const nextUrl = URL.createObjectURL(file);
+        if (mediaPreviewUrl) URL.revokeObjectURL(mediaPreviewUrl);
+        setMediaFile(file);
+        setMediaKind("video");
+        setMediaPreviewUrl(nextUrl);
+        setMediaSizeInfo({
+          originalBytes: file.size,
+          finalBytes: file.size,
+          wasCompressed: false
+        });
+        if (kind !== "moment") setKind("moment");
+      } catch {
+        setComposerError(copy.mediaUploadError);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+      setComposerError(getImageSizeLimitError(lang));
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
+
+    mediaAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    mediaAbortRef.current = ctrl;
+    setCompressingMedia(true);
+
     try {
-      const nextUrl = URL.createObjectURL(file);
+      const compressed = await compressImageForUpload(file, {
+        maxDimension: 1600,
+        quality: 0.78,
+        lang,
+        signal: ctrl.signal
+      });
+      if (ctrl.signal.aborted) {
+        URL.revokeObjectURL(compressed.previewUrl);
+        return;
+      }
       if (mediaPreviewUrl) URL.revokeObjectURL(mediaPreviewUrl);
-      setMediaFile(file);
-      setMediaKind(isVideo ? "video" : "image");
-      setMediaPreviewUrl(nextUrl);
+      setMediaFile(compressed.file);
+      setMediaKind("image");
+      setMediaPreviewUrl(compressed.previewUrl);
+      setMediaSizeInfo({
+        originalBytes: compressed.originalBytes,
+        finalBytes: compressed.compressedBytes,
+        wasCompressed: compressed.wasCompressed
+      });
       if (kind !== "moment") setKind("moment");
-    } catch {
-      setComposerError(copy.mediaUploadError);
+    } catch (err: any) {
+      if (err?.name === "AbortError") return;
+      setComposerError(err?.message || copy.mediaUploadError);
       if (fileInputRef.current) fileInputRef.current.value = "";
+    } finally {
+      if (mediaAbortRef.current === ctrl) {
+        mediaAbortRef.current = null;
+      }
+      setCompressingMedia(false);
     }
   };
 
   const handleSubmitPost = async (e: FormEvent) => {
     e.preventDefault();
-    if (!body.trim() && !title.trim() && !mediaFile) return;
+    if (compressingMedia || (!body.trim() && !title.trim() && !mediaFile)) return;
     setComposerError(null);
     setPublishing(true);
     try {
       let uploaded: { mediaUrl: string; mediaType: "image" | "video" } | undefined;
       if (mediaFile) {
+        mediaAbortRef.current?.abort();
+        const uploadCtrl = new AbortController();
+        mediaAbortRef.current = uploadCtrl;
         setUploadingMedia(true);
         try {
-          uploaded = await uploadMomentMedia(mediaFile, ownerId);
+          uploaded = await uploadMomentMedia(mediaFile, ownerId, uploadCtrl.signal, lang);
         } catch (err: any) {
+          if (err?.name === "AbortError") {
+            return;
+          }
           setComposerError(err?.message || copy.mediaUploadError);
           return;
         } finally {
+          if (mediaAbortRef.current === uploadCtrl) {
+            mediaAbortRef.current = null;
+          }
           setUploadingMedia(false);
         }
       }
@@ -331,18 +431,19 @@ export function ProfilePosts({
                 ref={fileInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
-                onChange={handleSelectMedia}
+                onChange={(e) => void handleSelectMedia(e)}
                 className="hidden"
               />
               <button
                 type="button"
+                disabled={compressingMedia || uploadingMedia}
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-[38px] px-3.5 rounded-xl border border-dashed border-[#D4AE74] bg-[var(--bg-surface)] hover:bg-[var(--tag-bg)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[38px] px-3.5 rounded-xl border border-dashed border-[#D4AE74] bg-[var(--bg-surface)] hover:bg-[var(--tag-bg)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 <Camera className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
                 <span>{copy.momentMediaBtn}</span>
               </button>
-              {mediaPreviewUrl && (
+              {mediaPreviewUrl && !compressingMedia && !uploadingMedia && (
                 <button
                   type="button"
                   onClick={clearSelectedMedia}
@@ -354,8 +455,31 @@ export function ProfilePosts({
               )}
             </div>
 
+            {compressingMedia && (
+              <div className="px-3 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[#D4AE74]/50 flex items-center justify-between gap-2 text-xs font-bold text-[var(--text-primary)]">
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#C99A5B]" aria-hidden="true" />
+                  <span>
+                    {lang === "ar"
+                      ? "جارٍ ضغط الصورة..."
+                      : lang === "fr"
+                        ? "Compression de l'image..."
+                        : "Compressing image..."}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCancelMedia}
+                  className="min-h-[30px] px-2.5 rounded-lg border border-red-400/40 text-red-600 dark:text-red-400 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{copy.cancel}</span>
+                </button>
+              </div>
+            )}
+
             {mediaPreviewUrl && !mediaPreviewError && (
-              <div className="rounded-xl overflow-hidden border border-[var(--border-card)] bg-black/5 max-h-[340px]">
+              <div className="rounded-xl overflow-hidden border border-[var(--border-card)] bg-black/5">
                 {mediaKind === "video" ? (
                   <video
                     src={mediaPreviewUrl}
@@ -377,6 +501,32 @@ export function ProfilePosts({
                     }}
                     className="w-full max-h-[320px] object-cover"
                   />
+                )}
+                {mediaSizeInfo && (
+                  <div className="px-3 py-1.5 bg-[var(--bg-surface)] border-t border-[var(--border-card)] flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-bold text-[var(--text-secondary)]">
+                    <span>
+                      {mediaSizeInfo.wasCompressed
+                        ? lang === "ar"
+                          ? `الحجم بعد الضغط: ${formatFileSize(mediaSizeInfo.finalBytes, lang)}`
+                          : lang === "fr"
+                            ? `Taille après compression : ${formatFileSize(mediaSizeInfo.finalBytes, lang)}`
+                            : `Compressed size: ${formatFileSize(mediaSizeInfo.finalBytes, lang)}`
+                        : lang === "ar"
+                          ? `حجم الملف: ${formatFileSize(mediaSizeInfo.finalBytes, lang)}`
+                          : lang === "fr"
+                            ? `Taille du fichier : ${formatFileSize(mediaSizeInfo.finalBytes, lang)}`
+                            : `File size: ${formatFileSize(mediaSizeInfo.finalBytes, lang)}`}
+                    </span>
+                    {mediaSizeInfo.wasCompressed && (
+                      <span className="tabular-nums opacity-80">
+                        {lang === "ar"
+                          ? `الأصلي: ${formatFileSize(mediaSizeInfo.originalBytes, lang)}`
+                          : lang === "fr"
+                            ? `Original : ${formatFileSize(mediaSizeInfo.originalBytes, lang)}`
+                            : `Original: ${formatFileSize(mediaSizeInfo.originalBytes, lang)}`}
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -409,9 +559,19 @@ export function ProfilePosts({
           )}
 
           <div className="flex justify-end gap-2">
+            {uploadingMedia && (
+              <button
+                type="button"
+                onClick={handleCancelMedia}
+                className="min-h-[42px] px-4 rounded-xl border border-red-400/40 text-xs sm:text-sm font-bold text-red-600 dark:text-red-400 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+                <span>{copy.cancel}</span>
+              </button>
+            )}
             <button
               type="submit"
-              disabled={publishing || (!body.trim() && !title.trim() && !mediaFile)}
+              disabled={publishing || compressingMedia || (!body.trim() && !title.trim() && !mediaFile)}
               className="btn-gold-gradient min-h-[42px] px-5 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 disabled:opacity-55 cursor-pointer"
             >
               {publishing && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}

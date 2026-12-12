@@ -27,7 +27,15 @@ import {
   markPostViewRecorded
 } from "../lib/scholarIntegrity";
 import { resolveAppAssetUrl } from "../lib/mediaUrl";
-import { fetchJsonWithTimeout, readSwrCache, useSwrResource } from "../lib/swrFetch";
+import {
+  ApiHttpError,
+  REELS_ENABLED,
+  fetchJsonWithTimeout,
+  formatApiDiagnostic,
+  hasConfiguredApiBackend,
+  readSwrCache,
+  useSwrResource
+} from "../lib/swrFetch";
 
 const ReelsViewer = lazy(() =>
   import("../components/ReelsViewer").then((m) => ({ default: m.ReelsViewer }))
@@ -191,7 +199,7 @@ const COPY: Record<
       research: "ورقة بحثية"
     },
     retryBtn: "إعادة المحاولة",
-    loadError: "تعذّر تحميل بيانات المجتمع ضمن المهلة (8 ثوانٍ).",
+    loadError: "تعذّر تحميل بيانات المجتمع من الخادم.",
     emptyFeed: "لا توجد منشورات مطابقة بعد. ابدأ بأول مشاركة!",
     emptyResearchers: "لا يوجد باحثون مطابقون لهذا البحث.",
     emptyRooms: "لا توجد غرف دراسة أو مجموعات حالياً.",
@@ -321,6 +329,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   const actor = getActor(user);
 
   const [subView, setSubView] = useState<SubView>("feed");
+  const activeSubView: SubView = !REELS_ENABLED && subView === "reels" ? "feed" : subView;
   const [kindFilter, setKindFilter] = useState<"all" | "post" | "moment" | "question" | "research">("all");
   const [search, setSearch] = useState("");
   const [composeOpen, setComposeOpen] = useState(false);
@@ -345,6 +354,14 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   const communitySwr = useSwrResource<CommunityBundle>(
     "community_bundle_v1",
     async (signal) => {
+      if (!hasConfiguredApiBackend()) {
+        throw new ApiHttpError(
+          "Backend API unavailable on static deployment",
+          404,
+          "STATIC_NO_API_BASE",
+          true
+        );
+      }
       const cachedFallback = readSwrCache<CommunityBundle>("community_bundle_v1");
       const results = await Promise.allSettled([
         fetchJsonWithTimeout<{ posts: CommunityPost[] }>("/api/community/feed", { signal }, 8000),
@@ -433,7 +450,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
 
   // Deduplicated view tracking when Community feed cards enter viewport (no repeat or self-views)
   useEffect(() => {
-    if (subView !== "feed" || posts.length === 0) return;
+    if (activeSubView !== "feed" || posts.length === 0) return;
     if (typeof IntersectionObserver === "undefined") return;
 
     const postAuthorById = new Map(posts.map((p) => [p.id, p.userId]));
@@ -500,7 +517,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     });
 
     return () => obs.disconnect();
-  }, [subView, posts, actor.id, communitySwr]);
+  }, [activeSubView, posts, actor.id, communitySwr]);
 
   const handleToggleLike = async (postId: string) => {
     try {
@@ -718,30 +735,32 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
             type="button"
             onClick={() => setSubView("feed")}
             className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors text-center leading-tight cursor-pointer ${
-              subView === "feed"
+              activeSubView === "feed"
                 ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
                 : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
             }`}
           >
             {copy.tabFeed}
           </button>
-          <button
-            type="button"
-            onClick={() => setSubView("reels")}
-            className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-tight cursor-pointer ${
-              subView === "reels"
-                ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
-                : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
-            }`}
-          >
-            <Clapperboard className="w-3.5 h-3.5 shrink-0 text-[#D4AE74]" />
-            <span>{copy.tabReels}</span>
-          </button>
+          {REELS_ENABLED && (
+            <button
+              type="button"
+              onClick={() => setSubView("reels")}
+              className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-tight cursor-pointer ${
+                activeSubView === "reels"
+                  ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                  : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
+              }`}
+            >
+              <Clapperboard className="w-3.5 h-3.5 shrink-0 text-[#D4AE74]" />
+              <span>{copy.tabReels}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setSubView("researchers")}
             className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors text-center leading-tight cursor-pointer ${
-              subView === "researchers"
+              activeSubView === "researchers"
                 ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
                 : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
             }`}
@@ -752,7 +771,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
             type="button"
             onClick={() => setSubView("rooms")}
             className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors text-center leading-tight cursor-pointer ${
-              subView === "rooms"
+              activeSubView === "rooms"
                 ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
                 : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
             }`}
@@ -762,7 +781,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         </div>
 
         {/* Search + Kind Filter (hidden on full-viewport Reels mode) */}
-        {subView !== "reels" && (
+        {activeSubView !== "reels" && (
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
               <Search
@@ -777,7 +796,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                 className="w-full min-h-[40px] ps-10 pe-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[var(--gold)] text-sm text-[var(--text-primary)]"
               />
             </div>
-            {subView === "feed" && (
+            {activeSubView === "feed" && (
               <div className="flex flex-wrap gap-1.5 items-center">
                 {(["all", "post", "moment", "question", "research"] as const).map((k) => (
                   <button
@@ -800,7 +819,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
       </section>
 
       {/* Subview: Lightweight Short Reels */}
-      {subView === "reels" && (
+      {REELS_ENABLED && activeSubView === "reels" && (
         <Suspense
           fallback={
             <div className="mx-auto w-full max-w-[440px] h-[calc(100dvh-11.5rem)] min-h-[480px] rounded-[26px] bg-[#050A2E] border border-[#D4AE74]/40 flex items-center justify-center">
@@ -831,14 +850,19 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
       )}
 
       {/* Timeout / Error with Explicit Retry (full alert when cache is empty, compact bar when cache exists) */}
-      {!communitySwr.loading && communitySwr.error && !bundle && (
+      {!communitySwr.loading && communitySwr.error && !bundle && activeSubView !== "reels" && (
         <section
           role="alert"
           className="research-card p-5 border-[var(--status-err)]/40 bg-[var(--status-err-bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <div className="flex items-center gap-2.5 text-sm font-bold text-[var(--status-err)]">
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            <span>{copy.loadError}</span>
+          <div className="flex items-start gap-2.5 text-sm font-bold text-[var(--status-err)]">
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div>{copy.loadError}</div>
+              <div className="text-xs font-semibold opacity-90">
+                {formatApiDiagnostic(new Error(communitySwr.error), lang)}
+              </div>
+            </div>
           </div>
           <button
             type="button"
@@ -851,14 +875,16 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         </section>
       )}
 
-      {!communitySwr.loading && communitySwr.staleError && bundle && subView !== "reels" && (
+      {!communitySwr.loading && communitySwr.staleError && bundle && activeSubView !== "reels" && (
         <section
           role="status"
           className="research-card px-4 py-2.5 border-[var(--gold)]/45 bg-[var(--tag-bg)] flex flex-wrap items-center justify-between gap-2"
         >
           <div className="flex items-center gap-2 text-xs font-bold text-[var(--text-primary)]">
             <AlertCircle className="w-4 h-4 shrink-0 text-[var(--gold-dark)]" />
-            <span>{copy.loadError}</span>
+            <span>
+              {formatApiDiagnostic(new Error(communitySwr.staleError), lang, copy.loadError)}
+            </span>
           </div>
           <button
             type="button"
@@ -872,7 +898,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
       )}
 
       {/* Influencers Horizontal Rail */}
-      {bundle && bundle.influencers.length > 0 && subView === "feed" && (
+      {bundle && bundle.influencers.length > 0 && activeSubView === "feed" && (
         <section className="research-card p-4 space-y-2.5">
           <div className="flex items-center gap-2 text-xs font-extrabold text-[var(--gold-text)]">
             <Sparkles className="w-4 h-4" />
@@ -931,7 +957,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
       )}
 
       {/* Subview 1: Feed */}
-      {bundle && subView === "feed" && (
+      {bundle && activeSubView === "feed" && (
         <div className="space-y-3">
           {posts.length === 0 ? (
             <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)]">
@@ -1017,7 +1043,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                     />
                   )}
 
-                  {(post.kind === "reel" || post.mediaType === "video") && (
+                  {REELS_ENABLED && (post.kind === "reel" || post.mediaType === "video") && (
                     <button
                       type="button"
                       onClick={() => setSubView("reels")}
@@ -1035,6 +1061,17 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                         {copy.tabReels}
                       </span>
                     </button>
+                  )}
+
+                  {!REELS_ENABLED && post.mediaUrl && post.mediaType === "video" && !brokenMedia[post.id] && (
+                    <video
+                      src={resolveAppAssetUrl(post.mediaUrl)}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      onError={() => setBrokenMedia((prev) => ({ ...prev, [post.id]: true }))}
+                      className="w-full max-h-80 object-contain rounded-xl border border-[var(--border-card)] bg-black"
+                    />
                   )}
 
                   <div className="flex items-center gap-2.5 pt-2 border-t border-[var(--border-card)]">
@@ -1109,7 +1146,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
       )}
 
       {/* Subview 2: Researchers */}
-      {bundle && subView === "researchers" && (
+      {bundle && activeSubView === "researchers" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {researchers.length === 0 ? (
             <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)] col-span-full">
@@ -1190,7 +1227,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
       )}
 
       {/* Subview 3: Rooms & Groups */}
-      {bundle && subView === "rooms" && (
+      {bundle && activeSubView === "rooms" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {bundle.rooms.length === 0 && bundle.groups.length === 0 ? (
             <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)] col-span-full">

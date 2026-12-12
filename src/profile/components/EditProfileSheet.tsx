@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { AlertCircle, Check, ImagePlus, Loader2, Trash2, Upload, X } from "lucide-react";
 import {
   BIO_MAX_LENGTH,
@@ -12,8 +12,11 @@ import { ACADEMIC_LEVELS_BY_LANG, type ProfileCopy } from "../i18n";
 import { resolveAppAssetUrl } from "../../lib/mediaUrl";
 import {
   DEFAULT_CAMPUS_COVER_URL,
+  MAX_IMAGE_UPLOAD_BYTES,
   compressImageFileToDataUrl,
-  fetchInstitutionsCatalog
+  fetchInstitutionsCatalog,
+  formatFileSize,
+  getImageSizeLimitError
 } from "../profileService";
 import type { AcademicInstitution, Language, UserProfile } from "../types";
 
@@ -58,6 +61,10 @@ export function EditProfileSheet({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [defaultCoverFailed, setDefaultCoverFailed] = useState(false);
   const [uniCoverFailed, setUniCoverFailed] = useState(false);
+  const [compressingKind, setCompressingKind] = useState<"avatar" | "cover" | null>(null);
+  const [avatarSizeBytes, setAvatarSizeBytes] = useState<number | null>(null);
+  const [coverSizeBytes, setCoverSizeBytes] = useState<number | null>(null);
+  const imageAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -88,6 +95,13 @@ export function EditProfileSheet({
     setInterestsInput(formatTagsInput(parsed.tags));
     setErrorMsg(null);
     setSaving(false);
+    setCompressingKind(null);
+    setAvatarSizeBytes(null);
+    setCoverSizeBytes(null);
+    return () => {
+      imageAbortRef.current?.abort();
+      imageAbortRef.current = null;
+    };
   }, [open, profile]);
 
   useEffect(() => {
@@ -138,6 +152,12 @@ export function EditProfileSheet({
     }
   };
 
+  const handleCancelImageProcessing = () => {
+    imageAbortRef.current?.abort();
+    imageAbortRef.current = null;
+    setCompressingKind(null);
+  };
+
   const handleImageFile = async (
     e: ChangeEvent<HTMLInputElement>,
     kind: "avatar" | "cover"
@@ -146,6 +166,12 @@ export function EditProfileSheet({
     e.target.value = "";
     if (!file) return;
     setErrorMsg(null);
+
+    if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+      setErrorMsg(getImageSizeLimitError(lang));
+      return;
+    }
+
     const readFailedMsg =
       lang === "ar"
         ? "تعذّر قراءة ملف الصورة. تأكد من سلامة الملف أو اختر صورة أخرى."
@@ -153,31 +179,32 @@ export function EditProfileSheet({
           ? "Impossible de lire le fichier image. Veuillez choisir une autre image."
           : "Could not read the selected image file. Please try another image.";
 
+    imageAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    imageAbortRef.current = ctrl;
+    setCompressingKind(kind);
+
     try {
-      const dataUrl =
+      const result =
         kind === "avatar"
-          ? await compressImageFileToDataUrl(file, 380, 380, 0.85)
-          : await compressImageFileToDataUrl(file, 1280, 440, 0.82);
-      if (kind === "avatar") setAvatarUrl(dataUrl);
-      else setCoverUrl(dataUrl);
-    } catch {
-      try {
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === "string" && reader.result.startsWith("data:image/")) {
-            if (kind === "avatar") setAvatarUrl(reader.result);
-            else setCoverUrl(reader.result);
-          } else {
-            setErrorMsg(readFailedMsg);
-          }
-        };
-        reader.onerror = () => {
-          setErrorMsg(readFailedMsg);
-        };
-        reader.readAsDataURL(file);
-      } catch {
-        setErrorMsg(readFailedMsg);
+          ? await compressImageFileToDataUrl(file, 380, 380, 0.78, lang, ctrl.signal)
+          : await compressImageFileToDataUrl(file, 1280, 440, 0.78, lang, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      if (kind === "avatar") {
+        setAvatarUrl(result.dataUrl);
+        setAvatarSizeBytes(result.compressedBytes);
+      } else {
+        setCoverUrl(result.dataUrl);
+        setCoverSizeBytes(result.compressedBytes);
       }
+    } catch (err: any) {
+      if (err?.name === "AbortError") return;
+      setErrorMsg(err?.message || readFailedMsg);
+    } finally {
+      if (imageAbortRef.current === ctrl) {
+        imageAbortRef.current = null;
+      }
+      setCompressingKind((prev) => (prev === kind ? null : prev));
     }
   };
 
@@ -273,6 +300,7 @@ export function EditProfileSheet({
                   <input
                     type="file"
                     accept="image/*"
+                    disabled={compressingKind !== null}
                     className="sr-only"
                     onChange={(e) => void handleImageFile(e, "avatar")}
                   />
@@ -280,7 +308,10 @@ export function EditProfileSheet({
                 {avatarUrl && (
                   <button
                     type="button"
-                    onClick={() => setAvatarUrl(undefined)}
+                    onClick={() => {
+                      setAvatarUrl(undefined);
+                      setAvatarSizeBytes(null);
+                    }}
                     className="min-h-[40px] px-2.5 rounded-xl text-xs font-bold text-[var(--status-err)] hover:bg-red-500/10 inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -288,6 +319,41 @@ export function EditProfileSheet({
                   </button>
                 )}
               </div>
+              {compressingKind === "avatar" && (
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--text-secondary)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C99A5B]" aria-hidden="true" />
+                    <span>
+                      {lang === "ar" ? "جارٍ ضغط الصورة..." : lang === "fr" ? "Compression..." : "Compressing..."}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCancelImageProcessing}
+                    className="text-red-600 dark:text-red-400 underline cursor-pointer"
+                  >
+                    {copy.cancel}
+                  </button>
+                </div>
+              )}
+              {avatarUrl && (
+                <div className="flex items-center gap-2 pt-0.5">
+                  <img
+                    src={resolveAppAssetUrl(avatarUrl)}
+                    alt=""
+                    className="w-9 h-9 rounded-full object-cover border border-[#D4AE74]/60 shrink-0"
+                  />
+                  {avatarSizeBytes !== null && (
+                    <span className="text-[11px] font-bold text-[var(--text-secondary)] tabular-nums">
+                      {lang === "ar"
+                        ? `بعد الضغط: ${formatFileSize(avatarSizeBytes, lang)}`
+                        : lang === "fr"
+                          ? `Compressée : ${formatFileSize(avatarSizeBytes, lang)}`
+                          : `Compressed: ${formatFileSize(avatarSizeBytes, lang)}`}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="p-3.5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-card)] space-y-2.5">
@@ -301,6 +367,7 @@ export function EditProfileSheet({
                   <input
                     type="file"
                     accept="image/*"
+                    disabled={compressingKind !== null}
                     className="sr-only"
                     onChange={(e) => void handleImageFile(e, "cover")}
                   />
@@ -308,7 +375,10 @@ export function EditProfileSheet({
                 {coverUrl && (
                   <button
                     type="button"
-                    onClick={() => setCoverUrl(undefined)}
+                    onClick={() => {
+                      setCoverUrl(undefined);
+                      setCoverSizeBytes(null);
+                    }}
                     className="min-h-[40px] px-2.5 rounded-xl text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -316,6 +386,41 @@ export function EditProfileSheet({
                   </button>
                 )}
               </div>
+              {compressingKind === "cover" && (
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--text-secondary)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C99A5B]" aria-hidden="true" />
+                    <span>
+                      {lang === "ar" ? "جارٍ ضغط الصورة..." : lang === "fr" ? "Compression..." : "Compressing..."}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCancelImageProcessing}
+                    className="text-red-600 dark:text-red-400 underline cursor-pointer"
+                  >
+                    {copy.cancel}
+                  </button>
+                </div>
+              )}
+              {coverUrl && (
+                <div className="space-y-1 pt-0.5">
+                  <img
+                    src={resolveAppAssetUrl(coverUrl)}
+                    alt=""
+                    className="w-full h-14 rounded-lg object-cover border border-[#D4AE74]/50"
+                  />
+                  {coverSizeBytes !== null && (
+                    <div className="text-[11px] font-bold text-[var(--text-secondary)] tabular-nums">
+                      {lang === "ar"
+                        ? `بعد الضغط: ${formatFileSize(coverSizeBytes, lang)}`
+                        : lang === "fr"
+                          ? `Compressée : ${formatFileSize(coverSizeBytes, lang)}`
+                          : `Compressed: ${formatFileSize(coverSizeBytes, lang)}`}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

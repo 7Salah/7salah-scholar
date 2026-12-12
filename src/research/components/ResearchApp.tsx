@@ -28,6 +28,7 @@ import {
 import { SplashIntro } from "../../components/SplashIntro";
 import { toBriefLanguage, useAppLanguage } from "../../lib/languageStore";
 import { awardClientDailyXp } from "../../lib/scholarIntegrity";
+import { REELS_ENABLED } from "../../lib/swrFetch";
 import {
   askFollowUpQuestion,
   fetchQuotaStatus,
@@ -169,12 +170,17 @@ function normalizeTabToken(raw?: string | null): ActiveTab | null {
   return null;
 }
 
+function normalizeTabForFlag(tab: ActiveTab): ActiveTab {
+  if (!REELS_ENABLED && tab === "reels") return "community";
+  return tab;
+}
+
 function tabFromPathname(pathname: string): ActiveTab {
   const clean = stripBasePrefix(pathname);
   if (clean === "/research") return "research";
   if (clean === "/universities") return "universities";
   if (clean === "/community") return "community";
-  if (clean === "/reels") return "reels";
+  if (clean === "/reels") return REELS_ENABLED ? "reels" : "community";
   if (clean === "/compare") return "compare";
   if (clean === "/history") return "history";
   if (clean === "/profile" || clean.startsWith("/profile/")) return "profile";
@@ -185,11 +191,22 @@ function tabFromPathname(pathname: string): ActiveTab {
   return "home";
 }
 
+function isDirectReelsUrl(): boolean {
+  if (typeof window === "undefined") return false;
+  const params = new URLSearchParams(window.location.search);
+  if (normalizeTabToken(params.get("tab")) === "reels") return true;
+  const hashMatch = window.location.hash.match(/(?:^|[#&])tab=([^&]+)/i);
+  if (hashMatch && hashMatch[1] && normalizeTabToken(decodeURIComponent(hashMatch[1])) === "reels") {
+    return true;
+  }
+  return stripBasePrefix(window.location.pathname) === "/reels";
+}
+
 function tabFromLocation(): ActiveTab {
   if (typeof window === "undefined") return "home";
   const params = new URLSearchParams(window.location.search);
   const qTab = normalizeTabToken(params.get("tab"));
-  if (qTab) return qTab;
+  if (qTab) return normalizeTabForFlag(qTab);
 
   const go = params.get("go")?.trim().toLowerCase();
   if (go === "search") return "research";
@@ -198,7 +215,7 @@ function tabFromLocation(): ActiveTab {
   const hashMatch = window.location.hash.match(/(?:^|[#&])tab=([^&]+)/i);
   if (hashMatch && hashMatch[1]) {
     const hTab = normalizeTabToken(decodeURIComponent(hashMatch[1]));
-    if (hTab) return hTab;
+    if (hTab) return normalizeTabForFlag(hTab);
   }
 
   return tabFromPathname(window.location.pathname);
@@ -345,17 +362,29 @@ export const ResearchApp: React.FC = () => {
   const emblemSrc = `${import.meta.env.BASE_URL}assets/aistudio/1796885451652_6dea4665.jpg`;
 
   const navigateTab = useCallback((nextTab: ActiveTab, nextProfileHandle: string | null = null) => {
-    setActiveTab(nextTab);
-    if (nextTab === "profile") {
+    const effectiveTab = normalizeTabForFlag(nextTab);
+    setActiveTab(effectiveTab);
+    if (effectiveTab === "profile") {
       setProfileHandle(nextProfileHandle);
     }
     if (typeof window !== "undefined") {
-      const targetPath = pathForTab(nextTab, nextTab === "profile" ? nextProfileHandle : null);
+      const targetPath = pathForTab(
+        effectiveTab,
+        effectiveTab === "profile" ? nextProfileHandle : null
+      );
       const currentFull = `${window.location.pathname}${window.location.search}`;
       if (currentFull !== targetPath) {
         window.history.pushState({}, "", targetPath);
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, []);
+
+  // Redirect any direct Reels link (/reels, ?tab=reels, #tab=reels) to Community when Reels are disabled
+  useEffect(() => {
+    if (!REELS_ENABLED && typeof window !== "undefined" && isDirectReelsUrl()) {
+      setActiveTab("community");
+      window.history.replaceState({}, "", pathForTab("community"));
     }
   }, []);
 
@@ -365,7 +394,9 @@ export const ResearchApp: React.FC = () => {
       void loadHomeTab();
       void loadUniversitiesTab();
       void loadCommunityTab();
-      void loadReelsViewer();
+      if (REELS_ENABLED) {
+        void loadReelsViewer();
+      }
       void loadProfilePage();
       void loadCompareView();
       void loadHistoryView();
@@ -383,7 +414,12 @@ export const ResearchApp: React.FC = () => {
 
   useEffect(() => {
     const onPop = () => {
-      setActiveTab(tabFromLocation());
+      if (!REELS_ENABLED && isDirectReelsUrl()) {
+        setActiveTab("community");
+        window.history.replaceState({}, "", pathForTab("community"));
+      } else {
+        setActiveTab(tabFromLocation());
+      }
       setProfileHandle(profileHandleFromLocation());
     };
     window.addEventListener("popstate", onPop);
@@ -902,18 +938,20 @@ export const ResearchApp: React.FC = () => {
             <span>{labelCommunity}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigateTab("reels")}
-            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              activeTab === "reels"
-                ? "bg-[#0E1546] text-[#F4D992] shadow-xs border border-[#D4AE74]"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Clapperboard className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
-            <span>{labelReels}</span>
-          </button>
+          {REELS_ENABLED && (
+            <button
+              type="button"
+              onClick={() => navigateTab("reels")}
+              className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeTab === "reels"
+                  ? "bg-[#0E1546] text-[#F4D992] shadow-xs border border-[#D4AE74]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Clapperboard className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+              <span>{labelReels}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1024,7 +1062,7 @@ export const ResearchApp: React.FC = () => {
                 onOpenHistory={() => navigateTab("history")}
                 onOpenUniversities={() => navigateTab("universities")}
                 onOpenCommunity={() => navigateTab("community")}
-                onOpenReels={() => navigateTab("reels")}
+                onOpenReels={REELS_ENABLED ? () => navigateTab("reels") : undefined}
                 onOpenProfile={(handle) => navigateTab("profile", handle || null)}
               />
             </Suspense>
@@ -1046,7 +1084,7 @@ export const ResearchApp: React.FC = () => {
             </Suspense>
           )}
 
-          {activeTab === "reels" && (
+          {REELS_ENABLED && activeTab === "reels" && (
             <Suspense
               fallback={
                 <div className="mx-auto w-full max-w-[460px] h-[calc(100dvh-11.5rem)] min-h-[480px] rounded-[26px] bg-[#050A2E] border border-[#D4AE74]/40 flex items-center justify-center">

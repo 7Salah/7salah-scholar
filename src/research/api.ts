@@ -1,8 +1,13 @@
 import { getFreshIdToken } from "../lib/firebase";
 import {
+  API_BASE,
   DEFAULT_FETCH_TIMEOUT_MS,
   fetchWithTimeout,
+  formatApiDiagnostic,
+  hasConfiguredApiBackend,
+  isStaticHostingEnv,
   readSwrCache,
+  resolveApiUrl,
   writeSwrCache
 } from "../lib/swrFetch";
 import { getStrings } from "./i18n";
@@ -33,31 +38,6 @@ import {
 
 const STARTUP_API_TIMEOUT_MS = DEFAULT_FETCH_TIMEOUT_MS;
 const RESEARCH_API_TIMEOUT_MS = 30000;
-
-const API_BASE = (() => {
-  try {
-    const raw = (import.meta as any)?.env?.VITE_API_BASE || "";
-    return String(raw).trim().replace(/\/+$/, "");
-  } catch {
-    return "";
-  }
-})();
-
-function resolveApiUrl(path: string): string {
-  if (/^https?:\/\//i.test(path)) return path;
-  return API_BASE ? `${API_BASE}${path}` : path;
-}
-
-function isStaticHostingEnv(): boolean {
-  if (typeof window === "undefined") return false;
-  const host = window.location.hostname || "";
-  return (
-    window.location.protocol === "file:" ||
-    /\.github\.io$/i.test(host) ||
-    /\.pages\.dev$/i.test(host) ||
-    /\.netlify\.app$/i.test(host)
-  );
-}
 
 export class FriendlyResearchError extends Error {
   code?: string;
@@ -114,30 +94,80 @@ async function requestJson<T>(
   } catch (err: any) {
     if (err?.name === "AbortError") {
       throw new FriendlyResearchError(
-        lang === "ar" ? "انتهت مهلة الاتصال بالخادم." : "Request timed out.",
+        lang === "ar" ? "انتهت مهلة الاتصال بالخادم (HTTP 408)." : "Request timed out (HTTP 408).",
         408,
         "TIMEOUT"
       );
     }
-    throw new FriendlyResearchError(t.offlineError, 0, "NETWORK_ERROR");
+    const netMsg = formatApiDiagnostic(
+      {
+        status: 0,
+        code: "NETWORK_ERROR",
+        message:
+          lang === "ar"
+            ? "تعذّر الاتصال بالخادم الخلفي (تحقق من تشغيل الخادم وإعدادات CORS)."
+            : "Could not reach backend server (check server status or CORS)."
+      },
+      lang
+    );
+    throw new FriendlyResearchError(netMsg, 0, "NETWORK_ERROR");
   } finally {
     if (timer) clearTimeout(timer);
   }
 
+  const rawText = await response.text().catch(() => "");
+  const trimmed = rawText.trim();
+  if (trimmed.startsWith("<")) {
+    const htmlCode = "STATIC_HTML_RESPONSE";
+    const diag = formatApiDiagnostic(
+      {
+        status: response.status,
+        code: htmlCode,
+        isHtmlFallback: true,
+        message: response.ok ? "Unexpected HTML response" : `HTTP ${response.status}`
+      },
+      lang
+    );
+    throw new FriendlyResearchError(diag, response.status || 404, htmlCode);
+  }
+
   let data: any = null;
-  try {
-    const contentType = response.headers.get("content-type") || "";
-    if (/json/i.test(contentType) || response.status !== 204) {
-      data = await response.json();
+  if (trimmed) {
+    try {
+      data = JSON.parse(trimmed);
+    } catch {
+      const parseMsg = formatApiDiagnostic(
+        {
+          status: response.status,
+          code: "INVALID_JSON_RESPONSE",
+          message: response.ok ? "Invalid JSON response" : `HTTP ${response.status}`
+        },
+        lang
+      );
+      throw new FriendlyResearchError(
+        parseMsg,
+        response.status || 502,
+        "INVALID_JSON_RESPONSE"
+      );
     }
-  } catch {
-    data = null;
   }
 
   if (!response.ok) {
-    const serverMessage =
-      typeof data?.error === "string" && data.error.trim() ? data.error.trim() : t.genericError;
-    throw new FriendlyResearchError(serverMessage, response.status, data?.code, data?.quota);
+    const rawMsg =
+      typeof data?.error === "string" && data.error.trim()
+        ? data.error.trim()
+        : typeof data?.message === "string" && data.message.trim()
+          ? data.message.trim()
+          : `HTTP ${response.status}`;
+    const code =
+      typeof data?.code === "string" && data.code.trim()
+        ? data.code.trim()
+        : `HTTP_${response.status}`;
+    const diag = formatApiDiagnostic(
+      { status: response.status, code, message: rawMsg },
+      lang
+    );
+    throw new FriendlyResearchError(diag, response.status, code, data?.quota);
   }
 
   if (!data || typeof data !== "object") {
@@ -202,6 +232,135 @@ export function readCachedResearchBrief(
   }
 }
 
+function extractValidYtId(raw: unknown): string {
+  const s = String(raw || "").trim();
+  const direct = s.match(/^[A-Za-z0-9_-]{11}$/);
+  if (direct) return direct[0];
+  const watch = s.match(/[?&]v=([A-Za-z0-9_-]{11})/);
+  if (watch) return watch[1];
+  const short = s.match(/youtu\.be\/([A-Za-z0-9_-]{11})/);
+  return short ? short[1] : "";
+}
+
+function formatSecondsShort(sec: number): string {
+  const total = Math.max(0, Math.floor(sec));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+async function fetchStaticYouTubeVideos(
+  topic: string,
+  lang: BriefLanguage
+): Promise<{ items: CommunityItem[]; reachedAnyMirror: boolean }> {
+  const ytQuery = `${topic} ${lang === "ar" ? "محاضرة شرح" : "lecture explained"}`.trim();
+  const endpoints = [
+    {
+      kind: "piped" as const,
+      url: `https://pipedapi.kavin.rocks/search?q=${encodeURIComponent(ytQuery)}&filter=videos`
+    },
+    {
+      kind: "piped" as const,
+      url: `https://pipedapi.adminforge.de/search?q=${encodeURIComponent(ytQuery)}&filter=videos`
+    },
+    {
+      kind: "invidious" as const,
+      url: `https://inv.nadeko.net/api/v1/search?q=${encodeURIComponent(ytQuery)}&type=video`
+    },
+    {
+      kind: "invidious" as const,
+      url: `https://invidious.nerdvpn.de/api/v1/search?q=${encodeURIComponent(ytQuery)}&type=video`
+    }
+  ];
+
+  const settled = await Promise.allSettled(
+    endpoints.map(async (ep) => {
+      const res = await fetchWithTimeout(ep.url, { headers: { Accept: "application/json" } }, 4500);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const rows = ep.kind === "piped" ? json?.items : json;
+      if (!Array.isArray(rows)) throw new Error("Unexpected payload");
+      const out: CommunityItem[] = [];
+      for (const row of rows) {
+        if (ep.kind === "piped") {
+          const vid = extractValidYtId(row?.url);
+          const title = String(row?.title || "").trim();
+          const dur = Number(row?.duration || 0);
+          if (!vid || !title || (dur > 0 && dur < 120)) continue;
+          const channel = String(row?.uploaderName || "YouTube").trim();
+          out.push({
+            summary: title,
+            quote: "",
+            platform: "YouTube",
+            url: `https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`,
+            videoId: vid,
+            authorLabel: channel,
+            isVideo: true,
+            videoTitle: title,
+            channelName: channel,
+            channelAvatarUrl:
+              typeof row?.uploaderAvatar === "string" && /^https?:\/\//i.test(row.uploaderAvatar)
+                ? row.uploaderAvatar
+                : "",
+            thumbnailUrl: `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/hqdefault.jpg`,
+            durationSeconds: dur > 0 ? dur : undefined,
+            durationText: dur > 0 ? formatSecondsShort(dur) : undefined,
+            viewCount: Number(row?.views || 0) || undefined,
+            publishedAt: typeof row?.uploadedDate === "string" ? row.uploadedDate : "",
+            videoTag: "Explainer"
+          });
+        } else {
+          if (row?.type && row.type !== "video") continue;
+          const vid = extractValidYtId(row?.videoId);
+          const title = String(row?.title || "").trim();
+          const dur = Number(row?.lengthSeconds || 0);
+          if (!vid || !title || (dur > 0 && dur < 120)) continue;
+          const channel = String(row?.author || "YouTube").trim();
+          out.push({
+            summary: title,
+            quote: "",
+            platform: "YouTube",
+            url: `https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`,
+            videoId: vid,
+            authorLabel: channel,
+            isVideo: true,
+            videoTitle: title,
+            channelName: channel,
+            thumbnailUrl: `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/hqdefault.jpg`,
+            durationSeconds: dur > 0 ? dur : undefined,
+            durationText: dur > 0 ? formatSecondsShort(dur) : undefined,
+            viewCount: Number(row?.viewCount || 0) || undefined,
+            publishedAt: row?.published
+              ? new Date(Number(row.published) * 1000).toISOString()
+              : "",
+            videoTag: "Explainer"
+          });
+        }
+        if (out.length >= 6) break;
+      }
+      return out;
+    })
+  );
+
+  let reachedAnyMirror = false;
+  const seenIds = new Set<string>();
+  const combined: CommunityItem[] = [];
+  for (const r of settled) {
+    if (r.status === "fulfilled") {
+      reachedAnyMirror = true;
+      for (const item of r.value) {
+        if (item.videoId && !seenIds.has(item.videoId)) {
+          seenIds.add(item.videoId);
+          combined.push(item);
+        }
+      }
+    }
+  }
+  return { items: combined.slice(0, 6), reachedAnyMirror };
+}
+
 async function fetchStaticScholarlyFallback(
   payload: ResearchRequestPayload,
   uiLang: BriefLanguage
@@ -236,7 +395,7 @@ async function fetchStaticScholarlyFallback(
     select: "DOI,title,author,issued,container-title,URL,abstract,is-referenced-by-count"
   });
 
-  const [oaRes, crRes, seAcadRes, seSoRes, hnRes, redditRes] = await Promise.allSettled([
+  const [oaRes, crRes, ytRes, seAcadRes, seSoRes, hnRes, redditRes] = await Promise.allSettled([
     fetchWithTimeout(
       `https://api.openalex.org/works?${openAlexParams.toString()}`,
       undefined,
@@ -247,6 +406,9 @@ async function fetchStaticScholarlyFallback(
       undefined,
       DEFAULT_FETCH_TIMEOUT_MS
     ).then((r) => (r.ok ? r.json() : null)),
+    payload.includeCommunity && wantedPlatforms.has("YouTube")
+      ? fetchStaticYouTubeVideos(topic, resolvedLang)
+      : Promise.resolve({ items: [] as CommunityItem[], reachedAnyMirror: true }),
     payload.includeCommunity && wantedPlatforms.has("Stack Exchange")
       ? fetchWithTimeout(
           `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=academia&pagesize=4&q=${encodeURIComponent(topic)}`,
@@ -367,6 +529,14 @@ async function fetchStaticScholarlyFallback(
   const platformItems: CommunityItem[] = [];
   const seenCommunityUrls = new Set<string>();
 
+  if (ytRes.status === "fulfilled" && Array.isArray(ytRes.value?.items)) {
+    for (const vItem of ytRes.value.items) {
+      if (!vItem.url || seenCommunityUrls.has(vItem.url)) continue;
+      seenCommunityUrls.add(vItem.url);
+      platformItems.push(vItem);
+    }
+  }
+
   for (const [siteLabel, seRes] of [
     ["academia", seAcadRes],
     ["stackoverflow", seSoRes]
@@ -425,6 +595,11 @@ async function fetchStaticScholarlyFallback(
     }
   }
 
+  const redditBlocked =
+    payload.includeCommunity &&
+    wantedPlatforms.has("Reddit") &&
+    (redditRes.status === "rejected" || redditRes.value === null);
+
   if (redditRes.status === "fulfilled" && Array.isArray(redditRes.value?.data?.children)) {
     for (const ch of redditRes.value.data.children) {
       const p = ch?.data;
@@ -453,6 +628,23 @@ async function fetchStaticScholarlyFallback(
       });
     }
   }
+
+  const ytBlocked =
+    payload.includeCommunity &&
+    wantedPlatforms.has("YouTube") &&
+    (ytRes.status === "rejected" ||
+      (ytRes.status === "fulfilled" && !ytRes.value.reachedAnyMirror));
+
+  const limitedPlatforms: string[] = [];
+  if (ytBlocked) limitedPlatforms.push("YouTube");
+  if (redditBlocked) limitedPlatforms.push("Reddit");
+
+  const staticFewPostsNote =
+    limitedPlatforms.length > 0
+      ? resolvedLang === "ar"
+        ? `بعض المنصات (${limitedPlatforms.join("، ")}) تعذّر جلبها مباشرة من المتصفح بسبب قيود CORS/الشبكة في النسخة الساكنة؛ استخدم أزرار «ابحث في ...» أدناه لفتح النتائج الحقيقية مباشرة.`
+        : `Some platforms (${limitedPlatforms.join(", ")}) could not be fetched directly from the browser due to CORS/network limits in static mode; use the direct search buttons below.`
+      : "";
 
   const communityThemes: CommunityTheme[] =
     payload.includeCommunity && platformItems.length > 0
@@ -488,7 +680,7 @@ async function fetchStaticScholarlyFallback(
         enabled: payload.includeCommunity,
         platforms: selectedPlatforms,
         topicQuery: topic,
-        fewPostsNote: "",
+        fewPostsNote: staticFewPostsNote,
         themes: communityThemes,
         realityCheck: []
       },
@@ -552,7 +744,7 @@ async function fetchStaticScholarlyFallback(
       enabled: payload.includeCommunity,
       platforms: selectedPlatforms,
       topicQuery: topic,
-      fewPostsNote: "",
+      fewPostsNote: staticFewPostsNote,
       themes: communityThemes,
       realityCheck: []
     },
@@ -570,6 +762,12 @@ export async function fetchResearchBrief(
   uiLang: BriefLanguage
 ): Promise<{ brief: ResearchBrief; quota?: QuotaStatus }> {
   const swrKey = buildBriefSwrKey(payload, uiLang);
+  if (!hasConfiguredApiBackend()) {
+    const staticRes = await fetchStaticScholarlyFallback(payload, uiLang);
+    writeSwrCache(swrKey, staticRes.brief);
+    return staticRes;
+  }
+
   try {
     const res = await requestJson<{ brief?: ResearchBrief | null; quota?: QuotaStatus }>(
       "/api/research/brief",
@@ -598,7 +796,8 @@ export async function fetchResearchBrief(
   } catch (err: any) {
     const isMissingStaticApi =
       !API_BASE &&
-      (err?.code === "INVALID_JSON_RESPONSE" ||
+      (err?.code === "STATIC_HTML_RESPONSE" ||
+        err?.code === "INVALID_JSON_RESPONSE" ||
         err?.status === 404 ||
         err?.status === 405 ||
         (isStaticHostingEnv() && err?.status === 0));
