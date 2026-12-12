@@ -744,25 +744,54 @@ export async function saveRealProfile(
   return { syncedToServer: dirOk && sqlOk };
 }
 
+function inferMediaMimeFromName(fileName: string): string {
+  const lower = (fileName || "").toLowerCase();
+  if (lower.endsWith(".mp4") || lower.endsWith(".m4v")) return "video/mp4";
+  if (lower.endsWith(".webm")) return "video/webm";
+  if (lower.endsWith(".mov")) return "video/quicktime";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".gif")) return "image/gif";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  return "";
+}
+
 export async function uploadMomentMedia(
   file: File,
   userId: string
 ): Promise<{ mediaUrl: string; mediaType: "image" | "video" }> {
-  const isVideo = file.type.startsWith("video/");
+  if (!file || file.size <= 0) {
+    throw new Error("Could not read media file.");
+  }
+  const effectiveMime = (file.type || inferMediaMimeFromName(file.name)).toLowerCase();
+  const isVideo = effectiveMime.startsWith("video/");
   const maxBytes = isVideo ? 22 * 1024 * 1024 : 8 * 1024 * 1024;
   if (file.size > maxBytes) {
     throw new Error(isVideo ? "Video exceeds 22MB limit." : "Image exceeds 8MB limit.");
   }
 
-  const dataUrl = await new Promise<string>((resolve, reject) => {
+  let dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error("Could not read media file."));
+      if (typeof reader.result === "string" && reader.result.length > 0) {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Could not read media file."));
+      }
     };
     reader.onerror = () => reject(new Error("Could not read media file."));
     reader.readAsDataURL(file);
   });
+
+  if (
+    effectiveMime &&
+    /^data:(?:application\/octet-stream|);base64,/i.test(dataUrl)
+  ) {
+    dataUrl = dataUrl.replace(
+      /^data:(?:application\/octet-stream|);base64,/i,
+      `data:${effectiveMime};base64,`
+    );
+  }
 
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 45000);
@@ -773,7 +802,7 @@ export async function uploadMomentMedia(
       body: JSON.stringify({
         userId,
         fileName: file.name,
-        mimeType: file.type,
+        mimeType: effectiveMime || file.type,
         dataUrl
       }),
       signal: controller.signal

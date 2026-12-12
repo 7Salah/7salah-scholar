@@ -1,4 +1,10 @@
 import { getFreshIdToken } from "../lib/firebase";
+import {
+  DEFAULT_FETCH_TIMEOUT_MS,
+  fetchWithTimeout,
+  readSwrCache,
+  writeSwrCache
+} from "../lib/swrFetch";
 import { getStrings } from "./i18n";
 import { validateBriefQuality } from "./quality";
 import {
@@ -10,6 +16,8 @@ import {
   AdminOverviewUser,
   ALL_PLATFORMS,
   BriefLanguage,
+  CommunityItem,
+  CommunityTheme,
   ExplanationLevel,
   FeedbackRating,
   FollowUpMessage,
@@ -23,8 +31,8 @@ import {
   TimeWindow
 } from "./types";
 
-const STARTUP_API_TIMEOUT_MS = 8000;
-const RESEARCH_API_TIMEOUT_MS = 45000;
+const STARTUP_API_TIMEOUT_MS = DEFAULT_FETCH_TIMEOUT_MS;
+const RESEARCH_API_TIMEOUT_MS = 30000;
 
 const API_BASE = (() => {
   try {
@@ -167,6 +175,33 @@ function computeCutoffIso(timeWindow: TimeWindow): string | null {
   return d.toISOString().slice(0, 10);
 }
 
+export function buildBriefSwrKey(
+  payload: Pick<
+    ResearchRequestPayload,
+    "topic" | "timeWindow" | "level" | "includeCommunity" | "platforms" | "lang"
+  >,
+  uiLang: BriefLanguage
+): string {
+  const normalizedPlatforms = [...(payload.platforms || [])].sort().join(",");
+  return `brief_v2_${uiLang}_${payload.timeWindow}_${payload.level}_${
+    payload.includeCommunity ? "1" : "0"
+  }_${normalizedPlatforms}_${payload.topic.trim().toLowerCase()}`;
+}
+
+export function readCachedResearchBrief(
+  payload: ResearchRequestPayload,
+  uiLang: BriefLanguage
+): ResearchBrief | null {
+  if (!payload.topic || payload.topic.trim().length < 2) return null;
+  const cached = readSwrCache<ResearchBrief>(buildBriefSwrKey(payload, uiLang));
+  if (!cached) return null;
+  try {
+    return validateBriefQuality(cached);
+  } catch {
+    return null;
+  }
+}
+
 async function fetchStaticScholarlyFallback(
   payload: ResearchRequestPayload,
   uiLang: BriefLanguage
@@ -179,6 +214,13 @@ async function fetchStaticScholarlyFallback(
       : /[\u0600-\u06FF]/.test(topic)
         ? "ar"
         : uiLang;
+  const selectedPlatforms =
+    payload.includeCommunity && payload.platforms?.length
+      ? payload.platforms
+      : payload.includeCommunity
+        ? [...ALL_PLATFORMS]
+        : [];
+  const wantedPlatforms = new Set(selectedPlatforms);
 
   const openAlexParams = new URLSearchParams({
     search: topic,
@@ -194,13 +236,45 @@ async function fetchStaticScholarlyFallback(
     select: "DOI,title,author,issued,container-title,URL,abstract,is-referenced-by-count"
   });
 
-  const [oaRes, crRes] = await Promise.allSettled([
-    fetch(`https://api.openalex.org/works?${openAlexParams.toString()}`).then((r) =>
-      r.ok ? r.json() : null
-    ),
-    fetch(`https://api.crossref.org/works?${crossrefParams.toString()}`).then((r) =>
-      r.ok ? r.json() : null
-    )
+  const [oaRes, crRes, seAcadRes, seSoRes, hnRes, redditRes] = await Promise.allSettled([
+    fetchWithTimeout(
+      `https://api.openalex.org/works?${openAlexParams.toString()}`,
+      undefined,
+      DEFAULT_FETCH_TIMEOUT_MS
+    ).then((r) => (r.ok ? r.json() : null)),
+    fetchWithTimeout(
+      `https://api.crossref.org/works?${crossrefParams.toString()}`,
+      undefined,
+      DEFAULT_FETCH_TIMEOUT_MS
+    ).then((r) => (r.ok ? r.json() : null)),
+    payload.includeCommunity && wantedPlatforms.has("Stack Exchange")
+      ? fetchWithTimeout(
+          `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=academia&pagesize=4&q=${encodeURIComponent(topic)}`,
+          undefined,
+          DEFAULT_FETCH_TIMEOUT_MS
+        ).then((r) => (r.ok ? r.json() : null))
+      : Promise.resolve(null),
+    payload.includeCommunity && wantedPlatforms.has("Stack Exchange")
+      ? fetchWithTimeout(
+          `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=4&q=${encodeURIComponent(topic)}`,
+          undefined,
+          DEFAULT_FETCH_TIMEOUT_MS
+        ).then((r) => (r.ok ? r.json() : null))
+      : Promise.resolve(null),
+    payload.includeCommunity && wantedPlatforms.has("Forums")
+      ? fetchWithTimeout(
+          `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(topic)}&tags=story&hitsPerPage=5`,
+          undefined,
+          DEFAULT_FETCH_TIMEOUT_MS
+        ).then((r) => (r.ok ? r.json() : null))
+      : Promise.resolve(null),
+    payload.includeCommunity && wantedPlatforms.has("Reddit")
+      ? fetchWithTimeout(
+          `https://www.reddit.com/search.json?q=${encodeURIComponent(topic)}&sort=relevance&limit=5&raw_json=1`,
+          undefined,
+          DEFAULT_FETCH_TIMEOUT_MS
+        ).then((r) => (r.ok ? r.json() : null))
+      : Promise.resolve(null)
   ]);
 
   const sources: AcademicSource[] = [];
@@ -290,11 +364,100 @@ async function fetchStaticScholarlyFallback(
     }
   }
 
-  const communityUnavailableNote = payload.includeCommunity
-    ? (resolvedLang === "ar"
-        ? "تُعرض الفيديوهات الشارحة المرتبطة مباشرة بالبحث عند تفعيل خادم البحث الذكي."
-        : "Topic-matched explainer videos appear when connected to the backend research API.")
-    : "";
+  const platformItems: CommunityItem[] = [];
+  const seenCommunityUrls = new Set<string>();
+
+  for (const [siteLabel, seRes] of [
+    ["academia", seAcadRes],
+    ["stackoverflow", seSoRes]
+  ] as const) {
+    if (seRes.status === "fulfilled" && Array.isArray(seRes.value?.items)) {
+      for (const row of seRes.value.items) {
+        const url = typeof row?.link === "string" ? row.link.trim() : "";
+        const title = typeof row?.title === "string" ? row.title.replace(/<[^>]+>/g, "").trim() : "";
+        if (!url || !title || seenCommunityUrls.has(url)) continue;
+        seenCommunityUrls.add(url);
+        const tags = Array.isArray(row?.tags) ? row.tags.slice(0, 3).join(" · ") : "";
+        platformItems.push({
+          summary: title,
+          quote: tags ? `${siteLabel}: ${tags}` : siteLabel,
+          platform: "Stack Exchange",
+          url,
+          authorLabel: String(row?.owner?.display_name || `Stack Exchange (${siteLabel})`),
+          isVideo: false,
+          videoTitle: title,
+          channelName: `Stack Exchange · ${siteLabel}`,
+          publishedAt: row?.creation_date
+            ? new Date(Number(row.creation_date) * 1000).toISOString()
+            : "",
+          score: Number(row?.score || 0),
+          commentsCount: Number(row?.answer_count || 0),
+          subtitle: siteLabel === "academia" ? "Academia Q&A" : "Technical Q&A"
+        });
+      }
+    }
+  }
+
+  if (hnRes.status === "fulfilled" && Array.isArray(hnRes.value?.hits)) {
+    for (const hit of hnRes.value.hits) {
+      const url =
+        (typeof hit?.url === "string" && /^https?:\/\//i.test(hit.url) ? hit.url : "") ||
+        (hit?.objectID
+          ? `https://news.ycombinator.com/item?id=${encodeURIComponent(String(hit.objectID))}`
+          : "");
+      const title = typeof hit?.title === "string" ? hit.title.trim() : "";
+      if (!url || !title || seenCommunityUrls.has(url)) continue;
+      seenCommunityUrls.add(url);
+      platformItems.push({
+        summary: title,
+        quote: hit?.author ? String(hit.author) : "",
+        platform: "Forums",
+        url,
+        authorLabel: String(hit?.author || "Hacker News"),
+        isVideo: false,
+        videoTitle: title,
+        channelName: "Hacker News Forum",
+        publishedAt: typeof hit?.created_at === "string" ? hit.created_at : "",
+        score: Number(hit?.points || 0),
+        commentsCount: Number(hit?.num_comments || 0),
+        subtitle: "Hacker News"
+      });
+    }
+  }
+
+  if (redditRes.status === "fulfilled" && Array.isArray(redditRes.value?.data?.children)) {
+    for (const ch of redditRes.value.data.children) {
+      const p = ch?.data;
+      const url = p?.permalink
+        ? `https://www.reddit.com${p.permalink}`
+        : typeof p?.url === "string"
+          ? p.url
+          : "";
+      const title = typeof p?.title === "string" ? p.title.trim() : "";
+      if (!url || !title || p?.over_18 || seenCommunityUrls.has(url)) continue;
+      seenCommunityUrls.add(url);
+      const subreddit = String(p?.subreddit_name_prefixed || "Reddit");
+      platformItems.push({
+        summary: title,
+        quote: typeof p?.selftext === "string" ? p.selftext.slice(0, 140) : "",
+        platform: "Reddit",
+        url,
+        authorLabel: subreddit,
+        isVideo: false,
+        videoTitle: title,
+        channelName: subreddit,
+        publishedAt: p?.created_utc ? new Date(Number(p.created_utc) * 1000).toISOString() : "",
+        score: Number(p?.score || 0),
+        commentsCount: Number(p?.num_comments || 0),
+        subtitle: subreddit
+      });
+    }
+  }
+
+  const communityThemes: CommunityTheme[] =
+    payload.includeCommunity && platformItems.length > 0
+      ? [{ category: "debates", items: platformItems }]
+      : [];
 
   if (sources.length === 0) {
     const emptyBrief: ResearchBrief = {
@@ -323,10 +486,10 @@ async function fetchStaticScholarlyFallback(
       providerCounts,
       community: {
         enabled: payload.includeCommunity,
-        platforms: payload.includeCommunity ? ["YouTube"] : [],
-        comingSoonPlatforms: [...ALL_PLATFORMS],
-        fewPostsNote: communityUnavailableNote,
-        themes: [],
+        platforms: selectedPlatforms,
+        topicQuery: topic,
+        fewPostsNote: "",
+        themes: communityThemes,
         realityCheck: []
       },
       qualityReport: {
@@ -358,8 +521,8 @@ async function fetchStaticScholarlyFallback(
     englishQueryUsed: topic,
     resolvedTopicNote:
       resolvedLang === "ar"
-        ? "تم جلب المراجع العلمية مباشرة من فهارس OpenAlex وCrossref (وضع الاستضافة الثابتة)."
-        : "Scholarly records retrieved directly from OpenAlex and Crossref (static hosting mode).",
+        ? "تم جلب المراجع العلمية والنقاشات عبر واجهات البحث المفتوحة (OpenAlex وCrossref وStack Exchange والمنتديات)."
+        : "Scholarly records and platform discussions retrieved directly via open search APIs.",
     language: resolvedLang,
     timeWindow: payload.timeWindow,
     level: payload.level,
@@ -378,8 +541,8 @@ async function fetchStaticScholarlyFallback(
     contradictions: [],
     notFoundAndLimits: [
       resolvedLang === "ar"
-        ? "يعمل التلخيص بالذكاء الاصطناعي المتقدم عند تشغيل الخادم الخلفي؛ في النسخة الثابتة تُعرض المراجع المسترجعة مباشرة مع روابطها."
-        : "AI cross-paper synthesis requires the backend API server; static hosting displays live retrieved scholarly records and direct DOIs."
+        ? "يعمل التلخيص بالذكاء الاصطناعي المتقدم عند تشغيل الخادم الخلفي؛ وتُعرض المراجع والنقاشات المسترجعة مباشرة مع روابطها."
+        : "AI cross-paper synthesis requires the backend API server; direct retrieved scholarly records and discussions are displayed below."
     ],
     researchGaps: [],
     suggestedKeywords: [topic],
@@ -387,10 +550,10 @@ async function fetchStaticScholarlyFallback(
     providerCounts,
     community: {
       enabled: payload.includeCommunity,
-      platforms: payload.includeCommunity ? ["YouTube"] : [],
-      comingSoonPlatforms: [...ALL_PLATFORMS],
-      fewPostsNote: communityUnavailableNote,
-      themes: [],
+      platforms: selectedPlatforms,
+      topicQuery: topic,
+      fewPostsNote: "",
+      themes: communityThemes,
       realityCheck: []
     },
     qualityReport: {
@@ -406,6 +569,7 @@ export async function fetchResearchBrief(
   payload: ResearchRequestPayload,
   uiLang: BriefLanguage
 ): Promise<{ brief: ResearchBrief; quota?: QuotaStatus }> {
+  const swrKey = buildBriefSwrKey(payload, uiLang);
   try {
     const res = await requestJson<{ brief?: ResearchBrief | null; quota?: QuotaStatus }>(
       "/api/research/brief",
@@ -425,8 +589,10 @@ export async function fetchResearchBrief(
       );
     }
 
+    const validated = validateBriefQuality(res.brief);
+    writeSwrCache(swrKey, validated);
     return {
-      brief: validateBriefQuality(res.brief),
+      brief: validated,
       quota: res.quota
     };
   } catch (err: any) {
@@ -438,7 +604,9 @@ export async function fetchResearchBrief(
         (isStaticHostingEnv() && err?.status === 0));
 
     if (isMissingStaticApi) {
-      return fetchStaticScholarlyFallback(payload, uiLang);
+      const staticRes = await fetchStaticScholarlyFallback(payload, uiLang);
+      writeSwrCache(swrKey, staticRes.brief);
+      return staticRes;
     }
     throw err;
   }

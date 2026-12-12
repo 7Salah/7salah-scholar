@@ -11,6 +11,7 @@ import {
   LogIn,
   RotateCcw,
   Search,
+  Settings,
   ShieldCheck,
   Sparkles,
   User as UserIcon,
@@ -32,6 +33,7 @@ import {
   fetchQuotaStatus,
   fetchResearchBrief,
   generateStudyPlan,
+  readCachedResearchBrief,
   rewriteBriefLevel,
   syncAccountSession
 } from "../api";
@@ -312,10 +314,11 @@ export const ResearchApp: React.FC = () => {
   const [timeWindow, setTimeWindow] = useState<TimeWindow>("any");
   const [level, setLevel] = useState<ExplanationLevel>("student");
   const [includeCommunity, setIncludeCommunity] = useState<boolean>(true);
-  const [platforms] = useState<string[]>([...ALL_PLATFORMS]);
+  const [platforms, setPlatforms] = useState<string[]>([...ALL_PLATFORMS]);
 
   // Active brief & tools state
   const [loadingBrief, setLoadingBrief] = useState(false);
+  const [revalidatingBrief, setRevalidatingBrief] = useState(false);
   const [loadingStepIdx, setLoadingStepIdx] = useState(0);
   const [briefError, setBriefError] = useState("");
   const [briefRateLimited, setBriefRateLimited] = useState(false);
@@ -520,29 +523,47 @@ export const ResearchApp: React.FC = () => {
 
   const runSearch = async (overrideTopic?: string) => {
     const queryTopic = (overrideTopic ?? topic).trim();
-    if (queryTopic.length < 2 || loadingBrief) return;
+    if (queryTopic.length < 2 || loadingBrief || revalidatingBrief) return;
 
     if (overrideTopic !== undefined) {
       setTopic(queryTopic);
     }
     navigateTab("research");
-    setLoadingBrief(true);
+
+    const requestPayload = {
+      topic: queryTopic,
+      timeWindow,
+      level,
+      includeCommunity,
+      platforms,
+      lang: "auto" as const
+    };
+    const swrCached = readCachedResearchBrief(requestPayload, briefLang);
+
     setBriefError("");
     setBriefRateLimited(false);
     setBriefDailyLimitHit(false);
 
+    if (swrCached) {
+      setCurrentBrief(swrCached);
+      setActiveLevel(swrCached.level);
+      setLevelCache({
+        [swrCached.level]: {
+          level: swrCached.level,
+          summary: swrCached.summary,
+          themes: swrCached.themes,
+          contradictions: swrCached.contradictions,
+          notFoundAndLimits: swrCached.notFoundAndLimits,
+          researchGaps: swrCached.researchGaps
+        }
+      });
+      setRevalidatingBrief(true);
+    } else {
+      setLoadingBrief(true);
+    }
+
     try {
-      const result = await fetchResearchBrief(
-        {
-          topic: queryTopic,
-          timeWindow,
-          level,
-          includeCommunity,
-          platforms,
-          lang: "auto"
-        },
-        briefLang
-      );
+      const result = await fetchResearchBrief(requestPayload, briefLang);
 
       if (result?.quota) setQuota(result.quota);
       const brief = result?.brief;
@@ -580,6 +601,7 @@ export const ResearchApp: React.FC = () => {
       setBriefRateLimited(err?.status === 429 || err?.code === "RATE_LIMIT");
     } finally {
       setLoadingBrief(false);
+      setRevalidatingBrief(false);
     }
   };
 
@@ -746,14 +768,14 @@ export const ResearchApp: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigateTab("admin")}
-                className={`min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`min-h-[36px] sm:min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeTab === "admin"
                     ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
                     : "border-[var(--gold)]/55 bg-[var(--tag-bg)] text-[var(--gold-text)] hover:border-[var(--gold)]"
                 }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[var(--gold-dark)] shrink-0" />
-                <span>{labelAdmin}</span>
+                <span className="hidden sm:inline">{labelAdmin}</span>
               </button>
             )}
 
@@ -761,14 +783,14 @@ export const ResearchApp: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigateTab("profile", null)}
-                className={`min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`min-h-[36px] sm:min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeTab === "profile"
                     ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
                     : "border-[var(--gold)]/55 bg-[var(--tag-bg)] text-[var(--tag-text)] hover:border-[var(--gold)]"
                 }`}
               >
                 <UserCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span className="max-w-[92px] sm:max-w-none truncate">
+                <span className="max-w-[78px] sm:max-w-none truncate">
                   {user.displayName?.split(/\s+/)[0] || labelAccount}
                 </span>
               </button>
@@ -779,12 +801,45 @@ export const ResearchApp: React.FC = () => {
                   setPendingEmailLinkPrompt(false);
                   setAuthModalOpen(true);
                 }}
-                className="min-h-[36px] sm:min-h-[38px] px-3 sm:px-3.5 py-1.5 rounded-xl btn-gold-gradient text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl btn-gold-gradient text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.signInBtn}</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label={
+                appLang === "ar"
+                  ? "الإعدادات"
+                  : appLang === "fr"
+                    ? "Paramètres"
+                    : "Settings"
+              }
+              title={
+                appLang === "ar"
+                  ? "الإعدادات واللغة والمظهر"
+                  : appLang === "fr"
+                    ? "Paramètres"
+                    : "Settings"
+              }
+              className={`min-h-[36px] min-w-[36px] sm:min-h-[38px] px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                settingsOpen
+                  ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
+                  : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--gold)]"
+              }`}
+            >
+              <Settings className="w-4 h-4 text-[var(--gold-dark)] shrink-0" />
+              <span className="hidden lg:inline">
+                {appLang === "ar"
+                  ? "الإعدادات"
+                  : appLang === "fr"
+                    ? "Paramètres"
+                    : "Settings"}
+              </span>
+            </button>
           </div>
         </div>
       </header>
@@ -1040,6 +1095,8 @@ export const ResearchApp: React.FC = () => {
                 onLevelChange={setLevel}
                 includeCommunity={includeCommunity}
                 onIncludeCommunityChange={setIncludeCommunity}
+                selectedPlatforms={platforms}
+                onPlatformsChange={setPlatforms}
                 loading={loadingBrief}
                 quota={quota}
                 userName={user?.displayName || user?.email?.split("@")[0] || null}
@@ -1160,7 +1217,12 @@ export const ResearchApp: React.FC = () => {
                       />
                     )}
 
-                    <CommunitySection uiLang={briefLang} community={currentBrief.community} />
+                    <CommunitySection
+                      uiLang={briefLang}
+                      community={currentBrief.community}
+                      topicQuery={currentBrief.englishQueryUsed || currentBrief.topic}
+                      onRetry={() => void runSearch()}
+                    />
 
                     <FollowUpChat
                       uiLang={briefLang}
@@ -1420,9 +1482,19 @@ export const ResearchApp: React.FC = () => {
           <SettingsModal
             open={settingsOpen}
             uiLang={briefLang}
+            appLang={appLang}
+            darkMode={darkMode}
             user={user}
             quota={quota}
             onClose={() => setSettingsOpen(false)}
+            onChangeLang={(next) => setAppLang(next)}
+            onToggleDarkMode={(nextDark) => {
+              setDarkMode((prev) => (typeof nextDark === "boolean" ? nextDark : !prev));
+            }}
+            onOpenAuth={() => {
+              setPendingEmailLinkPrompt(false);
+              setAuthModalOpen(true);
+            }}
             onOpenProfile={() => navigateTab("profile", null)}
             onOpenPremium={() => navigateTab("premium")}
             onAccountDeleted={() => {

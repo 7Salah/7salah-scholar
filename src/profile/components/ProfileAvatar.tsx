@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Camera, Check } from "lucide-react";
+import { resolveAppAssetUrl } from "../../lib/mediaUrl";
 
 interface ProfileAvatarProps {
   name: string;
@@ -28,7 +29,8 @@ export function ProfileAvatar({
     setImgFailed(false);
   }, [avatarUrl]);
 
-  const showImg = Boolean(avatarUrl && !imgFailed);
+  const resolvedAvatar = resolveAppAssetUrl(avatarUrl);
+  const showImg = Boolean(resolvedAvatar && !imgFailed);
   const trimmedName = (name || "").trim();
   const initialChar = trimmedName ? Array.from(trimmedName)[0] : "7";
   const fallbackSymbol = initialChar;
@@ -47,7 +49,7 @@ export function ProfileAvatar({
             <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-gradient-to-br from-[#0E1546] via-[#14226B] to-[#050A2E] text-white">
               {showImg ? (
                 <img
-                  src={avatarUrl}
+                  src={resolvedAvatar}
                   alt={name}
                   width={154}
                   height={154}

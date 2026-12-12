@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   AtSign,
@@ -36,8 +37,8 @@ import {
   markPostViewRecorded
 } from "../lib/scholarIntegrity";
 import { fetchJsonWithTimeout, useSwrResource } from "../lib/swrFetch";
+import { resolveAppAssetUrl } from "../lib/mediaUrl";
 import { uploadMomentMedia } from "../profile/profileService";
-import { AcademicCatMascot } from "./AcademicCatMascot";
 
 export interface ReelCommentItem {
   id: string;
@@ -148,7 +149,7 @@ const REELS_COPY: Record<AppLanguage, ReelsCopy> = {
     tabSuggested: "المقترحات",
     tabFriends: "الأصدقاء / المجتمع",
     createBtn: "نشر ريلز",
-    loadingTitle: "القط الأكاديمي يجهّز المقاطع القصيرة...",
+    loadingTitle: "جارٍ تجهيز مقاطع الريلز الأكاديمية...",
     loadingSub: "نحمّل المقطع النشط فقط لحماية ذاكرة هاتفك وسرعة التصفح.",
     emptySuggestedTitle: "لا توجد مقاطع ريلز بعد!",
     emptySuggestedSub: "كن أول طالب يشارك ملخصاً مرئياً أو تجربة جامعية قصيرة واربح نقاط XP.",
@@ -174,7 +175,7 @@ const REELS_COPY: Record<AppLanguage, ReelsCopy> = {
     unsavedToast: "تمت إزالة الحفظ",
     xpWatchToast: "+2 XP مشاهدة ريلز علمي",
     xpPublishCatTitle: "رائع! تم نشر الريلز بنجاح 🎉",
-    xpPublishCatSub: "القط الأكاديمي يحتفل معك! كسبت نقاط خبرة جديدة نحو شارة الطالب المؤثر.",
+    xpPublishCatSub: "تمت إضافة نقاط خبرة جديدة إلى رصيدك نحو شارة الطالب المؤثر.",
     composeTitle: "نشر مقطع ريلز أكاديمي قصير",
     videoPickerLabel: "اختر فيديو قصير (MP4 / WEBM / MOV)",
     videoPickerHint: "الحد الأقصى 22 MB — يفضّل عمودي 9:16 (15 إلى 60 ثانية)",
@@ -194,7 +195,7 @@ const REELS_COPY: Record<AppLanguage, ReelsCopy> = {
     tabSuggested: "Suggested",
     tabFriends: "Friends & Community",
     createBtn: "Post Reel",
-    loadingTitle: "Academic Cat is fetching short Reels...",
+    loadingTitle: "Loading short academic Reels...",
     loadingSub: "Only the active clip streams in memory for smooth mobile playback.",
     emptySuggestedTitle: "No short Reels yet!",
     emptySuggestedSub: "Be the first scholar to share a quick concept clip or campus tip and earn XP.",
@@ -220,7 +221,7 @@ const REELS_COPY: Record<AppLanguage, ReelsCopy> = {
     unsavedToast: "Removed from saved",
     xpWatchToast: "+2 XP Academic Reel Watched",
     xpPublishCatTitle: "Awesome! Your Reel is live 🎉",
-    xpPublishCatSub: "Academic Cat celebrates your contribution! XP added toward your daily goal.",
+    xpPublishCatSub: "New XP points were added toward your daily scholar goal.",
     composeTitle: "Publish Short Academic Reel",
     videoPickerLabel: "Choose short video (MP4 / WEBM / MOV)",
     videoPickerHint: "Up to 22 MB — vertical 9:16 recommended (15–60s)",
@@ -240,7 +241,7 @@ const REELS_COPY: Record<AppLanguage, ReelsCopy> = {
     tabSuggested: "Suggestions",
     tabFriends: "Amis & Communauté",
     createBtn: "Publier Reel",
-    loadingTitle: "Le Chat Académique prépare les Reels...",
+    loadingTitle: "Chargement des Reels académiques...",
     loadingSub: "Seule la vidéo visible est chargée pour préserver la mémoire Android.",
     emptySuggestedTitle: "Aucun Reel pour l'instant !",
     emptySuggestedSub: "Soyez le premier à partager un court résumé ou moment du campus.",
@@ -266,7 +267,7 @@ const REELS_COPY: Record<AppLanguage, ReelsCopy> = {
     unsavedToast: "Retiré des favoris",
     xpWatchToast: "+2 XP Reel académique regardé",
     xpPublishCatTitle: "Bravo ! Votre Reel est en ligne 🎉",
-    xpPublishCatSub: "Le Chat Académique fête votre partage ! Points XP ajoutés.",
+    xpPublishCatSub: "Points XP ajoutés à votre progression quotidienne.",
     composeTitle: "Publier un court Reel académique",
     videoPickerLabel: "Choisir une vidéo (MP4 / WEBM / MOV)",
     videoPickerHint: "Max 22 Mo — format vertical 9:16 recommandé",
@@ -308,11 +309,7 @@ function getActor(user: User | null) {
 }
 
 function resolveMediaSrc(rawUrl?: string): string {
-  if (!rawUrl) return "";
-  if (/^(https?:|blob:|data:)/i.test(rawUrl)) return rawUrl;
-  const clean = rawUrl.replace(/^\/+/, "");
-  const base = import.meta.env.BASE_URL || "/";
-  return `${base.endsWith("/") ? base : `${base}/`}${clean}`;
+  return resolveAppAssetUrl(rawUrl);
 }
 
 function getSavedSet(actorId: string): Set<string> {
@@ -775,85 +772,98 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
         standalone ? "max-w-[460px]" : "max-w-[440px]"
       } h-[calc(100dvh-11.5rem)] min-h-[480px] max-h-[820px] rounded-[26px] overflow-hidden bg-[#050A2E] border border-[#D4AE74]/45 shadow-2xl select-none`}
     >
-      {/* Top Overlay Header Bar (Compact <12% height: Scope Tabs + Create CTA) */}
-      <header className="absolute top-0 inset-x-0 z-20 px-3 pt-3 pb-2 bg-gradient-to-b from-[#050A2E]/95 via-[#050A2E]/75 to-transparent flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={copy.backBtn}
-              className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
+      {/* Top Overlay Header Bar — Two clean rows so Suggested, Friends/Community, and +Post Reel never collide on mobile */}
+      <header className="absolute top-0 inset-x-0 z-20 px-3 pt-2.5 pb-2.5 bg-gradient-to-b from-[#050A2E]/95 via-[#050A2E]/82 to-transparent space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label={copy.backBtn}
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                {lang === "ar" ? (
+                  <ArrowRight className="w-4 h-4" />
+                ) : (
+                  <ArrowLeft className="w-4 h-4" />
+                )}
+              </button>
+            )}
+            <span
+              title={copy.dailyXpLabel}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#0E1546]/90 border border-[#D4AE74]/40 text-[11px] font-extrabold text-[#F4D992] tabular-nums shrink-0"
             >
-              {lang === "ar" ? (
-                <ArrowRight className="w-4 h-4" />
-              ) : (
-                <ArrowLeft className="w-4 h-4" />
-              )}
-            </button>
-          )}
-          <div className="inline-flex items-center p-1 rounded-2xl bg-[#0E1546]/90 border border-white/15 backdrop-blur-md">
-            <button
-              type="button"
-              onClick={() => setScope("suggested")}
-              className={`min-h-[34px] px-3 rounded-xl text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
-                scope === "suggested"
-                  ? "bg-[#14226B] text-[#F4D992] border border-[#D4AE74]/70"
-                  : "text-[#C5D1EE] hover:text-white border border-transparent"
-              }`}
-            >
-              {copy.tabSuggested}
-            </button>
-            <button
-              type="button"
-              onClick={() => setScope("friends")}
-              className={`min-h-[34px] px-3 rounded-xl text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
-                scope === "friends"
-                  ? "bg-[#14226B] text-[#F4D992] border border-[#D4AE74]/70"
-                  : "text-[#C5D1EE] hover:text-white border border-transparent"
-              }`}
-            >
-              {copy.tabFriends}
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span
-            title={copy.dailyXpLabel}
-            className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#0E1546]/85 border border-[#D4AE74]/40 text-[10.5px] font-extrabold text-[#F4D992] tabular-nums"
-          >
-            <Sparkles className="w-3 h-3 text-[#D4AE74]" />
-            <span>
-              {xpSummary.dailyXp}/{xpSummary.dailyLimit}
+              <Sparkles className="w-3 h-3 text-[#D4AE74]" />
+              <span>
+                {xpSummary.dailyXp}/{xpSummary.dailyLimit} XP
+              </span>
             </span>
-          </span>
+          </div>
+
           <button
             type="button"
             onClick={() => setComposeOpen(true)}
-            className="btn-gold-gradient min-h-[38px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shadow-md cursor-pointer"
+            className="btn-gold-gradient min-h-[36px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shadow-md shrink-0 whitespace-nowrap cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 shrink-0" />
             <span>{copy.createBtn}</span>
+          </button>
+        </div>
+
+        <div
+          role="tablist"
+          className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#0E1546]/90 border border-white/15 backdrop-blur-md"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === "suggested"}
+            onClick={() => setScope("suggested")}
+            className={`min-h-[34px] px-2 rounded-xl text-[11.5px] sm:text-xs font-extrabold text-center truncate transition-colors cursor-pointer ${
+              scope === "suggested"
+                ? "bg-[#14226B] text-[#F4D992] border border-[#D4AE74]/70"
+                : "text-[#C5D1EE] hover:text-white border border-transparent"
+            }`}
+          >
+            {copy.tabSuggested}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === "friends"}
+            onClick={() => setScope("friends")}
+            className={`min-h-[34px] px-2 rounded-xl text-[11.5px] sm:text-xs font-extrabold text-center truncate transition-colors cursor-pointer ${
+              scope === "friends"
+                ? "bg-[#14226B] text-[#F4D992] border border-[#D4AE74]/70"
+                : "text-[#C5D1EE] hover:text-white border border-transparent"
+            }`}
+          >
+            {copy.tabFriends}
           </button>
         </div>
       </header>
 
-      {/* Initial Loading State with Playful Academic Cat */}
+      {/* Initial Loading State */}
       {reelsSwr.loading && reels.length === 0 && (
-        <div className="h-full w-full flex flex-col items-center justify-center p-6 bg-gradient-to-b from-[#050A2E] via-[#0E1546] to-[#050A2E]">
-          <AcademicCatMascot
-            mood="loading"
-            caption={copy.loadingTitle}
-            subcaption={copy.loadingSub}
-          />
+        <div className="h-full w-full flex flex-col items-center justify-center p-6 pt-24 text-center bg-gradient-to-b from-[#050A2E] via-[#0E1546] to-[#050A2E] space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-[#14226B] border border-[#D4AE74]/60 flex items-center justify-center shadow-lg">
+            <Loader2 className="w-7 h-7 text-[#F4D992] animate-spin" />
+          </div>
+          <div className="space-y-1.5 max-w-xs">
+            <p className="text-sm sm:text-base font-extrabold text-white">{copy.loadingTitle}</p>
+            <p className="text-xs text-[#C5D1EE] leading-relaxed">{copy.loadingSub}</p>
+          </div>
         </div>
       )}
 
       {/* Error State */}
       {!reelsSwr.loading && reelsSwr.error && reels.length === 0 && (
-        <div className="h-full w-full flex flex-col items-center justify-center p-6 text-center bg-[#050A2E] space-y-4">
-          <AcademicCatMascot mood="empty" caption={copy.loadError} />
+        <div className="h-full w-full flex flex-col items-center justify-center p-6 pt-24 text-center bg-[#050A2E] space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#14226B] border border-[#D4AE74]/50 flex items-center justify-center">
+            <AlertCircle className="w-7 h-7 text-[#F4D992]" />
+          </div>
+          <p className="text-sm font-bold text-[#DCE5FB] max-w-xs">{copy.loadError}</p>
           <button
             type="button"
             onClick={reelsSwr.retry}
@@ -865,15 +875,21 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
         </div>
       )}
 
-      {/* Empty State with Playful Academic Cat */}
+      {/* Empty State */}
       {!reelsSwr.loading && !reelsSwr.error && reels.length === 0 && (
-        <div className="h-full w-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-[#050A2E] via-[#0E1546] to-[#050A2E] space-y-5">
-          <AcademicCatMascot
-            mood="empty"
-            caption={scope === "friends" ? copy.emptyFriendsTitle : copy.emptySuggestedTitle}
-            subcaption={scope === "friends" ? copy.emptyFriendsSub : copy.emptySuggestedSub}
-          />
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
+        <div className="h-full w-full flex flex-col items-center justify-center p-6 pt-24 text-center bg-gradient-to-b from-[#050A2E] via-[#0E1546] to-[#050A2E] space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-[#14226B] border border-[#D4AE74]/60 flex items-center justify-center shadow-lg">
+            <Clapperboard className="w-7 h-7 text-[#F4D992]" />
+          </div>
+          <div className="space-y-1.5 max-w-xs">
+            <p className="text-sm sm:text-base font-extrabold text-white">
+              {scope === "friends" ? copy.emptyFriendsTitle : copy.emptySuggestedTitle}
+            </p>
+            <p className="text-xs text-[#C5D1EE] leading-relaxed">
+              {scope === "friends" ? copy.emptyFriendsSub : copy.emptySuggestedSub}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={() => setComposeOpen(true)}
@@ -1146,13 +1162,15 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
         </div>
       )}
 
-      {/* Playful Academic Cat Celebration Toast/Banner */}
+      {/* Publish Celebration Banner */}
       {celebrateVisible && (
         <div
           role="status"
-          className="absolute inset-x-4 top-16 z-30 rounded-2xl bg-[#0E1546]/95 border border-[#D4AE74] p-3.5 shadow-2xl backdrop-blur-md flex items-center gap-3 animate-toast-in"
+          className="absolute inset-x-4 top-28 z-30 rounded-2xl bg-[#0E1546]/95 border border-[#D4AE74] p-3.5 shadow-2xl backdrop-blur-md flex items-center gap-3 animate-toast-in"
         >
-          <AcademicCatMascot mood="celebrate" compact />
+          <div className="w-10 h-10 rounded-xl btn-gold-gradient flex items-center justify-center shrink-0">
+            <Award className="w-5 h-5 text-[#050A2E]" />
+          </div>
           <div className="min-w-0 flex-1 text-start">
             <p className="text-xs sm:text-sm font-extrabold text-[#F4D992]">
               {copy.xpPublishCatTitle}
@@ -1176,7 +1194,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
       {toast && !celebrateVisible && (
         <div
           role="status"
-          className="absolute top-16 inset-x-4 mx-auto w-fit z-30 px-3.5 py-2 rounded-xl bg-[#0E1546]/95 border border-[#D4AE74] text-[#F4D992] text-xs font-extrabold shadow-lg animate-toast-in"
+          className="absolute top-28 inset-x-4 mx-auto w-fit z-30 px-3.5 py-2 rounded-xl bg-[#0E1546]/95 border border-[#D4AE74] text-[#F4D992] text-xs font-extrabold shadow-lg animate-toast-in"
         >
           {toast}
         </div>

@@ -404,6 +404,7 @@ async function startServer() {
   app.use("/uploads", express.static(UPLOADS_DIR, { maxAge: "7d" }));
   app.use("/7salah-scholar/uploads", express.static(UPLOADS_DIR, { maxAge: "7d" }));
   app.use("/institution-media", express.static(path.join(__dirname, "public", "institution-media"), { maxAge: "1d" }));
+  app.use("/7salah-scholar/institution-media", express.static(path.join(__dirname, "public", "institution-media"), { maxAge: "1d" }));
   app.use("/api", (req, res, next) => {
     if (!req.path.startsWith("/admin/") && !req.path.startsWith("/account/")) {
       res.setHeader("Access-Control-Allow-Origin", "*");
@@ -2247,6 +2248,7 @@ async function startServer() {
       }
       next();
     });
+    app.use("/7salah-scholar", express.static(path.join(__dirname, "public")));
     app.use(express.static(path.join(__dirname, "public")));
     app.use(viteDevServer.middlewares);
   } else {

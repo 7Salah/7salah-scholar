@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { CheckCircle2, Loader2, Mail, Sparkles, X } from "lucide-react";
+import { CheckCircle2, GraduationCap, Loader2, Mail, Sparkles, X } from "lucide-react";
 import { isDisposableEmail, isValidEmailFormat, normalizeEmail } from "../../lib/disposable-emails";
 import {
   completeEmailLinkSignIn,
@@ -31,6 +31,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [loadingEmail, setLoadingEmail] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
   const [error, setError] = useState("");
+  const [emblemFailed, setEmblemFailed] = useState(false);
 
   if (!open) return null;
 
@@ -149,11 +150,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <>
             <div className="space-y-2 pe-8">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--navy-deep)]/90 text-[#F4D992] border border-[#D4AE74]/40 text-[11px] font-bold">
-                <img
-                  src={`${import.meta.env.BASE_URL}assets/aistudio/1796885451652_6dea4665.jpg`}
-                  alt=""
-                  className="w-4 h-4 rounded-sm object-cover shrink-0"
-                />
+                {!emblemFailed ? (
+                  <img
+                    src={`${import.meta.env.BASE_URL}assets/aistudio/1796885451652_6dea4665.jpg`}
+                    alt=""
+                    onError={() => setEmblemFailed(true)}
+                    className="w-4 h-4 rounded-sm object-cover shrink-0"
+                  />
+                ) : (
+                  <GraduationCap className="w-3.5 h-3.5 text-[#F4D992] shrink-0" aria-hidden="true" />
+                )}
                 <span>7Salah Scholar</span>
                 <Sparkles className="w-3 h-3" />
               </div>

@@ -37,18 +37,19 @@ export type RealityVerdict =
   | "Not supported"
   | "No research found";
 
-export const COMING_SOON_PLATFORMS = [
-  "Reddit",
-  "X",
-  "LinkedIn",
-  "Quora",
+export const OTHER_COMMUNITY_PLATFORMS = [
   "Stack Exchange",
+  "Reddit",
+  "Forums",
   "Medium",
-  "Forums"
+  "Quora",
+  "LinkedIn",
+  "X"
 ] as const;
 
-export const ALL_PLATFORMS = ["YouTube", ...COMING_SOON_PLATFORMS] as const;
+export const ALL_PLATFORMS = ["YouTube", ...OTHER_COMMUNITY_PLATFORMS] as const;
 
+const PLATFORM_FETCH_TIMEOUT_MS = 8000;
 const MODEL_NAME = "gemini-4-hydrogen";
 const FAST_MODEL = "gemini-3.1-flash-lite";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -67,7 +68,8 @@ function buildCacheKey(
   level: ExplanationLevel,
   includeCommunity: boolean,
   lang: BriefLanguage,
-  hasYouTubeKey: boolean
+  hasYouTubeKey: boolean,
+  selectedPlatforms: string[]
 ): string {
   return JSON.stringify([
     topic.trim().toLowerCase(),
@@ -75,7 +77,8 @@ function buildCacheKey(
     level,
     includeCommunity,
     lang,
-    hasYouTubeKey
+    hasYouTubeKey,
+    [...selectedPlatforms].sort()
   ]);
 }
 
@@ -313,7 +316,7 @@ async function fetchJsonWithTimeout(url: string, headers: Record<string, string>
       Accept: "application/json",
       ...headers
     },
-    signal: AbortSignal.timeout(9500)
+    signal: AbortSignal.timeout(PLATFORM_FETCH_TIMEOUT_MS)
   });
   if (!res.ok) {
     const err = new Error(`HTTP ${res.status} from ${url}`) as Error & { status?: number };
@@ -459,7 +462,7 @@ async function searchArxiv(
   });
   const res = await fetch(`https://export.arxiv.org/api/query?${params.toString()}`, {
     headers: { "User-Agent": SCHOLARLY_UA },
-    signal: AbortSignal.timeout(9500)
+    signal: AbortSignal.timeout(PLATFORM_FETCH_TIMEOUT_MS)
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} from arXiv`);
   const xml = await res.text();
@@ -965,6 +968,356 @@ function dedupeRealYouTubeVideos(
   };
 }
 
+function parseDurationLabelToSeconds(label: string): number {
+  const parts = String(label || "")
+    .trim()
+    .split(":")
+    .map((n) => Number(n));
+  if (!parts.length || parts.some((n) => !Number.isFinite(n))) return 0;
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return parts[0] || 0;
+}
+
+async function fetchYouTubePublicSearchFallback(
+  queries: { query: string; relevanceLanguage: BriefLanguage }[],
+  ai: GoogleGenAI,
+  rawTopic: string,
+  englishQuery: string
+): Promise<YouTubeVideoCard[]> {
+  const results = await Promise.allSettled(
+    queries.slice(0, 2).map(async ({ query }) => {
+      const res = await fetch(
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=EgIQAQ%253D%253D`,
+        {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.9,ar;q=0.8"
+          },
+          signal: AbortSignal.timeout(PLATFORM_FETCH_TIMEOUT_MS)
+        }
+      );
+      if (!res.ok) return [] as YouTubeVideoCard[];
+      const html = await res.text();
+      const markerMatch = html.match(/var\s+ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
+      if (!markerMatch?.[1]) return [] as YouTubeVideoCard[];
+      const parsed = JSON.parse(markerMatch[1]);
+      const sections =
+        parsed?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer
+          ?.contents || [];
+      const cards: YouTubeVideoCard[] = [];
+      for (const sec of Array.isArray(sections) ? sections : []) {
+        const items = sec?.itemSectionRenderer?.contents || [];
+        for (const item of Array.isArray(items) ? items : []) {
+          const vr = item?.videoRenderer;
+          if (!vr?.videoId) continue;
+          const videoId = cleanText(vr.videoId, 40);
+          const durationText = cleanText(vr?.lengthText?.simpleText || "", 20);
+          const durationSeconds = parseDurationLabelToSeconds(durationText);
+          if (durationSeconds > 0 && durationSeconds < 120) continue;
+          const videoTitle = cleanText(
+            vr?.title?.runs?.map((r: any) => r?.text).join("") ||
+              vr?.title?.simpleText ||
+              "",
+            180
+          );
+          const channelName = cleanText(
+            vr?.ownerText?.runs?.map((r: any) => r?.text).join("") || "YouTube",
+            100
+          );
+          if (!videoId || !videoTitle) continue;
+          const viewText = String(vr?.viewCountText?.simpleText || "").replace(/[^\d]/g, "");
+          const viewCount = viewText ? Number(viewText) || 0 : 0;
+          const thumbArr = vr?.thumbnail?.thumbnails;
+          const thumb =
+            (Array.isArray(thumbArr) && thumbArr[thumbArr.length - 1]?.url) ||
+            `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
+          const avatarArr =
+            vr?.channelThumbnailSupportedRenderers?.channelThumbnailWithLinkRenderer?.thumbnail
+              ?.thumbnails;
+          const avatarUrl = (Array.isArray(avatarArr) && avatarArr[0]?.url) || "";
+          cards.push({
+            videoId,
+            summary: videoTitle,
+            quote: "",
+            platform: "YouTube",
+            url: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+            authorLabel: channelName,
+            isVideo: true,
+            videoTitle,
+            channelName,
+            channelAvatarUrl: safeHttpUrl(avatarUrl),
+            thumbnailUrl: safeHttpUrl(thumb),
+            durationSeconds,
+            durationText: durationText || (durationSeconds ? formatDurationText(durationSeconds) : ""),
+            viewCount,
+            publishedAt: "",
+            videoTag: "Explainer"
+          });
+          if (cards.length >= 6) break;
+        }
+        if (cards.length >= 6) break;
+      }
+      return cards;
+    })
+  );
+
+  const combined: YouTubeVideoCard[] = [];
+  const seen = new Set<string>();
+  for (const r of results) {
+    if (r.status !== "fulfilled") continue;
+    for (const c of r.value) {
+      if (!seen.has(c.videoId)) {
+        seen.add(c.videoId);
+        combined.push(c);
+      }
+    }
+  }
+  if (combined.length === 0) return [];
+  return scoreAndFilterYouTubeVideos(ai, combined.slice(0, 10), rawTopic, englishQuery);
+}
+
+interface CommunityDiscussionItem {
+  summary: string;
+  quote: string;
+  platform: string;
+  url: string;
+  authorLabel: string;
+  isVideo: boolean;
+  videoTitle: string;
+  channelName: string;
+  publishedAt?: string;
+  score?: number;
+  commentsCount?: number;
+  subtitle?: string;
+}
+
+async function fetchOtherPlatformDiscussions(
+  rawTopic: string,
+  englishQuery: string,
+  selectedPlatforms: string[],
+  lang: BriefLanguage
+): Promise<{ items: CommunityDiscussionItem[]; anyTimedOut: boolean }> {
+  const wanted = new Set(selectedPlatforms);
+  const queryText = cleanText(englishQuery || rawTopic, 120);
+  const tasks: Promise<CommunityDiscussionItem[]>[] = [];
+  let anyTimedOut = false;
+
+  if (wanted.has("Stack Exchange")) {
+    for (const site of ["academia", "stackoverflow"] as const) {
+      tasks.push(
+        (async () => {
+          const qs = new URLSearchParams({
+            order: "desc",
+            sort: "relevance",
+            q: queryText,
+            site,
+            pagesize: "4"
+          });
+          const res = await fetch(
+            `https://api.stackexchange.com/2.3/search/advanced?${qs.toString()}`,
+            {
+              headers: { "User-Agent": SCHOLARLY_UA, Accept: "application/json" },
+              signal: AbortSignal.timeout(PLATFORM_FETCH_TIMEOUT_MS)
+            }
+          );
+          if (!res.ok) return [];
+          const data = await res.json();
+          const rows = Array.isArray(data?.items) ? data.items : [];
+          return rows
+            .map((row: any) => {
+              const url = safeHttpUrl(row?.link || "");
+              const title = cleanText(stripXmlTags(row?.title || ""), 180);
+              if (!url || !title) return null;
+              const tags = Array.isArray(row?.tags) ? row.tags.slice(0, 3).join(" · ") : "";
+              return {
+                summary: title,
+                quote: tags ? `${site}: ${tags}` : site,
+                platform: "Stack Exchange",
+                url,
+                authorLabel: cleanText(row?.owner?.display_name || `Stack Exchange (${site})`, 60),
+                isVideo: false,
+                videoTitle: title,
+                channelName: `Stack Exchange · ${site}`,
+                publishedAt: row?.creation_date
+                  ? new Date(Number(row.creation_date) * 1000).toISOString()
+                  : "",
+                score: Number(row?.score || 0),
+                commentsCount: Number(row?.answer_count || 0),
+                subtitle: site === "academia" ? "Academia Q&A" : "Technical Q&A"
+              } as CommunityDiscussionItem;
+            })
+            .filter(Boolean) as CommunityDiscussionItem[];
+        })()
+      );
+    }
+  }
+
+  if (wanted.has("Reddit")) {
+    tasks.push(
+      (async () => {
+        const qs = new URLSearchParams({
+          q: queryText,
+          sort: "relevance",
+          limit: "6",
+          raw_json: "1"
+        });
+        const res = await fetch(`https://www.reddit.com/search.json?${qs.toString()}`, {
+          headers: { "User-Agent": SCHOLARLY_UA, Accept: "application/json" },
+          signal: AbortSignal.timeout(PLATFORM_FETCH_TIMEOUT_MS)
+        });
+        if (!res.ok) return [];
+        const data = await res.json();
+        const children = Array.isArray(data?.data?.children) ? data.data.children : [];
+        return children
+          .map((ch: any) => {
+            const p = ch?.data;
+            const url = safeHttpUrl(
+              p?.permalink ? `https://www.reddit.com${p.permalink}` : p?.url || ""
+            );
+            const title = cleanText(p?.title || "", 180);
+            if (!url || !title || p?.over_18) return null;
+            const excerpt = cleanText(p?.selftext || "", 160);
+            const subreddit = cleanText(p?.subreddit_name_prefixed || "Reddit", 50);
+            return {
+              summary: title,
+              quote: excerpt,
+              platform: "Reddit",
+              url,
+              authorLabel: subreddit,
+              isVideo: false,
+              videoTitle: title,
+              channelName: subreddit,
+              publishedAt: p?.created_utc
+                ? new Date(Number(p.created_utc) * 1000).toISOString()
+                : "",
+              score: Number(p?.score || 0),
+              commentsCount: Number(p?.num_comments || 0),
+              subtitle: subreddit
+            } as CommunityDiscussionItem;
+          })
+          .filter(Boolean) as CommunityDiscussionItem[];
+      })()
+    );
+  }
+
+  if (wanted.has("Forums")) {
+    tasks.push(
+      (async () => {
+        const qs = new URLSearchParams({
+          query: queryText,
+          tags: "story",
+          hitsPerPage: "5"
+        });
+        const res = await fetch(`https://hn.algolia.com/api/v1/search?${qs.toString()}`, {
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(PLATFORM_FETCH_TIMEOUT_MS)
+        });
+        if (!res.ok) return [];
+        const data = await res.json();
+        const hits = Array.isArray(data?.hits) ? data.hits : [];
+        return hits
+          .map((hit: any) => {
+            const url = safeHttpUrl(
+              hit?.url ||
+                (hit?.objectID
+                  ? `https://news.ycombinator.com/item?id=${encodeURIComponent(hit.objectID)}`
+                  : "")
+            );
+            const title = cleanText(hit?.title || "", 180);
+            if (!url || !title) return null;
+            return {
+              summary: title,
+              quote: hit?.author
+                ? lang === "ar"
+                  ? `مناقشة منشورة بواسطة ${hit.author}`
+                  : `Discussion shared by ${hit.author}`
+                : "",
+              platform: "Forums",
+              url,
+              authorLabel: cleanText(hit?.author || "Hacker News", 60),
+              isVideo: false,
+              videoTitle: title,
+              channelName: "Hacker News Forum",
+              publishedAt: cleanText(hit?.created_at || "", 40),
+              score: Number(hit?.points || 0),
+              commentsCount: Number(hit?.num_comments || 0),
+              subtitle: "Hacker News"
+            } as CommunityDiscussionItem;
+          })
+          .filter(Boolean) as CommunityDiscussionItem[];
+      })()
+    );
+  }
+
+  if (wanted.has("Medium")) {
+    const slug = queryText
+      .toLowerCase()
+      .split(/\s+/)
+      .map((w) => w.replace(/[^a-z0-9-]/g, ""))
+      .find((w) => w.length >= 3);
+    if (slug) {
+      tasks.push(
+        (async () => {
+          const res = await fetch(`https://medium.com/feed/tag/${encodeURIComponent(slug)}`, {
+            headers: { "User-Agent": SCHOLARLY_UA },
+            signal: AbortSignal.timeout(PLATFORM_FETCH_TIMEOUT_MS)
+          });
+          if (!res.ok) return [];
+          const xml = await res.text();
+          const items = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
+          return items
+            .slice(0, 4)
+            .map((entry) => {
+              const titleMatch = entry.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/);
+              const linkMatch = entry.match(/<link>([\s\S]*?)<\/link>/);
+              const creatorMatch = entry.match(
+                /<dc:creator>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/dc:creator>/
+              );
+              const pubMatch = entry.match(/<pubDate>([\s\S]*?)<\/pubDate>/);
+              const title = cleanText(stripXmlTags(titleMatch?.[1] || ""), 180);
+              const url = safeHttpUrl(stripXmlTags(linkMatch?.[1] || "").split("?")[0]);
+              if (!title || !url) return null;
+              const author = cleanText(stripXmlTags(creatorMatch?.[1] || "Medium"), 60);
+              const pubDate = pubMatch?.[1] ? new Date(pubMatch[1]).toISOString() : "";
+              return {
+                summary: title,
+                quote: `#${slug}`,
+                platform: "Medium",
+                url,
+                authorLabel: author,
+                isVideo: false,
+                videoTitle: title,
+                channelName: `Medium · ${author}`,
+                publishedAt: pubDate,
+                subtitle: `#${slug}`
+              } as CommunityDiscussionItem;
+            })
+            .filter(Boolean) as CommunityDiscussionItem[];
+        })()
+      );
+    }
+  }
+
+  const settled = await Promise.allSettled(tasks);
+  const items: CommunityDiscussionItem[] = [];
+  const seenUrls = new Set<string>();
+  for (const res of settled) {
+    if (res.status === "rejected") {
+      anyTimedOut = true;
+      continue;
+    }
+    for (const item of res.value) {
+      if (!seenUrls.has(item.url)) {
+        seenUrls.add(item.url);
+        items.push(item);
+      }
+    }
+  }
+  return { items: items.slice(0, 14), anyTimedOut };
+}
+
 async function fetchYouTubeExplainerVideos(
   ai: GoogleGenAI,
   rawTopic: string,
@@ -974,30 +1327,39 @@ async function fetchYouTubeExplainerVideos(
   lang: BriefLanguage
 ): Promise<YouTubeResult> {
   const ytKey = getYouTubeApiKey();
-  if (!ytKey) {
-    return {
-      videos: [],
-      statusNote:
-        lang === "ar"
-          ? "يتطلب عرض الفيديوهات التعليمية المرتبطة تفعيل YOUTUBE_API_KEY على الخادم."
-          : "Configure YOUTUBE_API_KEY on the server to display real, matched YouTube educational videos."
-    };
-  }
-
   const queries = buildYouTubeQueries(rawTopic, englishQuery, suggestedKeywords, lang);
   const ytCacheKey = JSON.stringify([
     queries.map((q) => `${q.relevanceLanguage}:${q.query.toLowerCase()}`),
     cutoffDate || "any",
-    lang
+    lang,
+    Boolean(ytKey)
   ]);
   const cachedYt = youtubeCache.get(ytCacheKey);
   if (cachedYt && Date.now() <= cachedYt.expiresAt && cachedYt.result.videos.length >= 1) {
     return cachedYt.result;
   }
 
+  if (!ytKey) {
+    try {
+      const publicVideos = await fetchYouTubePublicSearchFallback(
+        queries,
+        ai,
+        rawTopic,
+        englishQuery
+      );
+      const res = dedupeRealYouTubeVideos(publicVideos, "");
+      if (res.videos.length > 0) {
+        youtubeCache.set(ytCacheKey, { result: res, expiresAt: Date.now() + CACHE_TTL_MS });
+      }
+      return res;
+    } catch {
+      return { videos: [], statusNote: "" };
+    }
+  }
+
   try {
-    // Dual search.list calls (one in user's language, one in English)
-    const searchResponses = await Promise.all(
+    // Dual search.list calls independently via Promise.allSettled with 8s timeout
+    const searchSettled = await Promise.allSettled(
       queries.map(async ({ query, relevanceLanguage }) => {
         const searchParams = new URLSearchParams({
           part: "snippet",
@@ -1015,7 +1377,7 @@ async function fetchYouTubeExplainerVideos(
 
         const res = await fetch(
           `https://www.googleapis.com/youtube/v3/search?${searchParams.toString()}`,
-          { signal: AbortSignal.timeout(8000) }
+          { signal: AbortSignal.timeout(PLATFORM_FETCH_TIMEOUT_MS) }
         );
         if (!res.ok) {
           const err = new Error(`YouTube search HTTP ${res.status}`) as Error & { status?: number };
@@ -1026,6 +1388,16 @@ async function fetchYouTubeExplainerVideos(
         return Array.isArray(data?.items) ? data.items : [];
       })
     );
+    const searchResponses = searchSettled
+      .filter((r): r is PromiseFulfilledResult<any[]> => r.status === "fulfilled")
+      .map((r) => r.value);
+
+    if (searchResponses.length === 0) {
+      const firstErr = searchSettled.find((r) => r.status === "rejected") as
+        | PromiseRejectedResult
+        | undefined;
+      throw firstErr?.reason || new Error("YouTube search failed");
+    }
 
     const combinedSearchItems = searchResponses.flat();
     const uniqueVideoIds = Array.from(
@@ -1097,14 +1469,7 @@ async function fetchYouTubeExplainerVideos(
     // ONE Gemini call to score 0-10, drop < 6 / clickbait / motivational fluff, and tag
     const keptVideos = await scoreAndFilterYouTubeVideos(ai, candidates, rawTopic, englishQuery);
 
-    const statusNote =
-      keptVideos.length === 0
-        ? lang === "ar"
-          ? "لم تتوفر فيديوهات أكاديمية مطابقة بما يكفي لهذا البحث."
-          : "No sufficiently relevant academic explainer videos matched this search."
-        : "";
-
-    const result = dedupeRealYouTubeVideos(keptVideos, statusNote);
+    const result = dedupeRealYouTubeVideos(keptVideos, "");
 
     if (youtubeCache.size >= MAX_CACHE_ENTRIES) {
       const oldest = youtubeCache.keys().next().value;
@@ -1114,21 +1479,20 @@ async function fetchYouTubeExplainerVideos(
     return result;
   } catch (err: any) {
     console.error("[youtube/search]", err);
-    if (err?.status === 403 || err?.status === 429) {
-      return {
-        videos: [],
-        statusNote:
-          lang === "ar"
-            ? "تم بلوغ الحصة اليومية لـ YouTube Data API حالياً."
-            : "YouTube Data API daily quota reached."
-      };
-    }
+    try {
+      const publicFallback = await fetchYouTubePublicSearchFallback(
+        queries,
+        ai,
+        rawTopic,
+        englishQuery
+      );
+      if (publicFallback.length > 0) {
+        return dedupeRealYouTubeVideos(publicFallback, "");
+      }
+    } catch {}
     return {
       videos: [],
-      statusNote:
-        lang === "ar"
-          ? "تعذّر الوصول المباشر إلى YouTube Data API حالياً."
-          : "YouTube Data API is temporarily unavailable."
+      statusNote: ""
     };
   }
 }
@@ -1205,6 +1569,14 @@ export function registerResearchRoutes(app: Express) {
         ? req.body.level
         : "student") as ExplanationLevel;
       const includeCommunity = req.body?.includeCommunity !== false;
+      const requestedPlatforms = Array.isArray(req.body?.platforms)
+        ? req.body.platforms.map((p: unknown) => cleanText(p, 40)).filter(Boolean)
+        : [];
+      const selectedPlatforms = includeCommunity
+        ? requestedPlatforms.length > 0
+          ? requestedPlatforms
+          : [...ALL_PLATFORMS]
+        : [];
 
       const cacheKey = buildCacheKey(
         rawTopic,
@@ -1212,7 +1584,8 @@ export function registerResearchRoutes(app: Express) {
         level,
         includeCommunity,
         lang,
-        Boolean(getYouTubeApiKey())
+        Boolean(getYouTubeApiKey()),
+        selectedPlatforms
       );
       const cached = getCachedBrief(cacheKey);
       if (cached) {
@@ -1261,18 +1634,39 @@ export function registerResearchRoutes(app: Express) {
 
       const records = mergeAndRankRecords(rawRecords);
       let youtubeResult: YouTubeResult = { videos: [], statusNote: "" };
+      let platformDiscussions: CommunityDiscussionItem[] = [];
 
       // Handle zero scholarly records cleanly without calling Gemini with empty data
       if (records.length === 0) {
         if (includeCommunity) {
-          youtubeResult = await fetchYouTubeExplainerVideos(
-            ai,
-            rawTopic,
-            englishQuery,
-            [englishQuery],
-            cutoffDate,
-            lang
-          );
+          const [ytSettled, otherSettled] = await Promise.allSettled([
+            selectedPlatforms.includes("YouTube")
+              ? fetchYouTubeExplainerVideos(
+                  ai,
+                  rawTopic,
+                  englishQuery,
+                  [englishQuery],
+                  cutoffDate,
+                  lang
+                )
+              : Promise.resolve({ videos: [], statusNote: "" }),
+            fetchOtherPlatformDiscussions(rawTopic, englishQuery, selectedPlatforms, lang)
+          ]);
+          if (ytSettled.status === "fulfilled") youtubeResult = ytSettled.value;
+          if (otherSettled.status === "fulfilled") platformDiscussions = otherSettled.value.items;
+        }
+        const emptyThemes: Array<{ category: CommunityCategory; items: any[] }> = [];
+        if (youtubeResult.videos.length > 0) {
+          emptyThemes.push({
+            category: "explanations_tutorials" as CommunityCategory,
+            items: youtubeResult.videos
+          });
+        }
+        if (platformDiscussions.length > 0) {
+          emptyThemes.push({
+            category: "debates" as CommunityCategory,
+            items: platformDiscussions
+          });
         }
         const emptyBrief = {
           id: `brief_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -1300,12 +1694,10 @@ export function registerResearchRoutes(app: Express) {
           providerCounts,
           community: {
             enabled: includeCommunity,
-            platforms: includeCommunity ? ["YouTube"] : [],
-            comingSoonPlatforms: [...COMING_SOON_PLATFORMS],
+            platforms: selectedPlatforms,
+            topicQuery: rawTopic,
             fewPostsNote: youtubeResult.statusNote,
-            themes: youtubeResult.videos.length
-              ? [{ category: "explanations_tutorials" as CommunityCategory, items: youtubeResult.videos }]
-              : [],
+            themes: emptyThemes,
             realityCheck: []
           },
           qualityReport: {
@@ -1475,16 +1867,37 @@ export function registerResearchRoutes(app: Express) {
         .filter(Boolean)
         .slice(0, 10);
 
-      // Step 4: Build smarter YouTube queries from academic brief keywords & filter via 1 Gemini call
+      // Step 4: Fetch YouTube explainer videos & other platform discussions independently via Promise.allSettled
       if (includeCommunity) {
-        youtubeResult = await fetchYouTubeExplainerVideos(
-          ai,
-          rawTopic,
-          englishQuery,
-          suggestedKeywords,
-          cutoffDate,
-          lang
-        );
+        const [ytSettled, otherSettled] = await Promise.allSettled([
+          selectedPlatforms.includes("YouTube")
+            ? fetchYouTubeExplainerVideos(
+                ai,
+                rawTopic,
+                englishQuery,
+                suggestedKeywords,
+                cutoffDate,
+                lang
+              )
+            : Promise.resolve({ videos: [], statusNote: "" }),
+          fetchOtherPlatformDiscussions(rawTopic, englishQuery, selectedPlatforms, lang)
+        ]);
+        if (ytSettled.status === "fulfilled") youtubeResult = ytSettled.value;
+        if (otherSettled.status === "fulfilled") platformDiscussions = otherSettled.value.items;
+      }
+
+      const communityThemes: Array<{ category: CommunityCategory; items: any[] }> = [];
+      if (includeCommunity && youtubeResult.videos.length > 0) {
+        communityThemes.push({
+          category: "explanations_tutorials" as CommunityCategory,
+          items: youtubeResult.videos
+        });
+      }
+      if (includeCommunity && platformDiscussions.length > 0) {
+        communityThemes.push({
+          category: "debates" as CommunityCategory,
+          items: platformDiscussions
+        });
       }
 
       const brief = {
@@ -1512,18 +1925,10 @@ export function registerResearchRoutes(app: Express) {
         providerCounts,
         community: {
           enabled: includeCommunity,
-          platforms: includeCommunity ? ["YouTube"] : [],
-          comingSoonPlatforms: [...COMING_SOON_PLATFORMS],
+          platforms: selectedPlatforms,
+          topicQuery: rawTopic,
           fewPostsNote: youtubeResult.statusNote,
-          themes:
-            includeCommunity && youtubeResult.videos.length > 0
-              ? [
-                  {
-                    category: "explanations_tutorials" as CommunityCategory,
-                    items: youtubeResult.videos
-                  }
-                ]
-              : [],
+          themes: communityThemes,
           realityCheck: []
         },
         qualityReport: {

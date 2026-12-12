@@ -1,11 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ExternalLink,
+  Globe2,
+  MessageSquare,
   MessageSquareWarning,
   Play,
   PlayCircle,
+  RotateCcw,
   Scale,
+  ThumbsUp,
   Users,
   X
 } from "lucide-react";
@@ -25,6 +29,8 @@ import {
 interface CommunitySectionProps {
   uiLang: BriefLanguage;
   community: CommunitySectionData;
+  topicQuery?: string;
+  onRetry?: () => void;
 }
 
 function verdictStyle(verdict: RealityVerdict): string {
@@ -71,12 +77,45 @@ export const YouTubeCardsSkeleton: React.FC<{ uiLang: BriefLanguage }> = ({ uiLa
   );
 };
 
+function buildDirectPlatformUrl(platform: string, query: string): string | null {
+  const q = encodeURIComponent(query.trim());
+  if (!q) return null;
+  switch (platform) {
+    case "YouTube":
+      return `https://www.youtube.com/results?search_query=${q}`;
+    case "Stack Exchange":
+      return `https://stackexchange.com/search?q=${q}`;
+    case "Reddit":
+      return `https://www.reddit.com/search/?q=${q}`;
+    case "Forums":
+      return `https://hn.algolia.com/?q=${q}`;
+    case "Medium":
+      return `https://medium.com/search?q=${q}`;
+    case "Quora":
+      return `https://www.quora.com/search?q=${q}`;
+    case "LinkedIn":
+      return `https://www.linkedin.com/search/results/content/?keywords=${q}`;
+    case "X":
+      return `https://x.com/search?q=${q}`;
+    default:
+      return null;
+  }
+}
+
 export const CommunitySection: React.FC<CommunitySectionProps> = ({
   uiLang,
-  community
+  community,
+  topicQuery,
+  onRetry
 }) => {
   const t = getStrings(uiLang);
   const [activeVideo, setActiveVideo] = useState<CommunityItem | null>(null);
+  const [platformFilter, setPlatformFilter] = useState<string>("all");
+  const [brokenChannelAvatars, setBrokenChannelAvatars] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setPlatformFilter("all");
+  }, [community]);
 
   useEffect(() => {
     if (!activeVideo) return;
@@ -86,6 +125,34 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeVideo]);
+
+  const allItems = useMemo(
+    () => (Array.isArray(community.themes) ? community.themes.flatMap((ct) => ct.items) : []),
+    [community.themes]
+  );
+
+  const allVideos = useMemo(
+    () => allItems.filter((item) => Boolean(extractYouTubeVideoId(item.url, item.videoId))),
+    [allItems]
+  );
+
+  const platformItems = useMemo(
+    () => allItems.filter((item) => !extractYouTubeVideoId(item.url, item.videoId)),
+    [allItems]
+  );
+
+  const platformNames = useMemo(
+    () => Array.from(new Set(platformItems.map((it) => it.platform).filter(Boolean))),
+    [platformItems]
+  );
+
+  const filteredPlatformItems = useMemo(
+    () =>
+      platformFilter === "all"
+        ? platformItems
+        : platformItems.filter((it) => it.platform === platformFilter),
+    [platformItems, platformFilter]
+  );
 
   if (!community.enabled) {
     return (
@@ -98,12 +165,14 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
     );
   }
 
-  const allVideos = community.themes
-    .flatMap((ct) => ct.items)
-    .filter((item) => Boolean(extractYouTubeVideoId(item.url, item.videoId)));
   const activeVideoId = activeVideo
     ? extractYouTubeVideoId(activeVideo.url, activeVideo.videoId)
     : "";
+  const resolvedTopic = (topicQuery || community.topicQuery || "").trim();
+  const hasAnyResults = allVideos.length > 0 || platformItems.length > 0;
+  const directLinks = (community.platforms || [])
+    .map((p) => ({ platform: p, url: buildDirectPlatformUrl(p, resolvedTopic) }))
+    .filter((entry): entry is { platform: string; url: string } => Boolean(entry.url));
 
   return (
     <section
@@ -117,6 +186,16 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
             <PlayCircle className="w-5 h-5 text-[var(--status-warn)]" />
             <span>{t.communitySectionTitle}</span>
           </h3>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+              <span>{t.retryBtn}</span>
+            </button>
+          )}
         </div>
 
         <div className="rounded-xl bg-[var(--status-warn-bg)] border border-[var(--status-warn)]/30 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-[var(--status-warn)] flex items-start gap-2">
@@ -126,17 +205,41 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
       </div>
 
       {community.fewPostsNote && (
-        <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs sm:text-sm text-[var(--text-secondary)] flex items-start gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--gold-dark)]" />
-          <span>{community.fewPostsNote}</span>
+        <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs sm:text-sm text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--gold-dark)]" />
+            <span>{community.fewPostsNote}</span>
+          </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-[30px] px-2.5 py-1 rounded-lg border border-[var(--gold)]/45 bg-[var(--tag-bg)] text-xs font-bold text-[var(--gold-text)] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>{t.retryBtn}</span>
+            </button>
+          )}
         </div>
       )}
 
-      {allVideos.length === 0 ? (
-        !community.fewPostsNote ? (
-          <p className="text-sm text-[var(--text-secondary)]">{t.communityEmptyNote}</p>
-        ) : null
-      ) : (
+      {!hasAnyResults ? (
+        <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-medium text-[var(--text-secondary)]">{t.communityEmptyNote}</p>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-[var(--gold)]/55 bg-[var(--bg-card)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+              <span>{t.retryBtn}</span>
+            </button>
+          )}
+        </div>
+      ) : null}
+
+      {allVideos.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {allVideos.map((item, i) => {
             const vid = extractYouTubeVideoId(item.url, item.videoId);
@@ -204,12 +307,18 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
 
                   {/* Channel Avatar + Title (max 2 lines) + Channel · Views · Age */}
                   <div className="flex items-start gap-3 w-full">
-                    {item.channelAvatarUrl ? (
+                    {item.channelAvatarUrl && !brokenChannelAvatars[item.channelAvatarUrl] ? (
                       <img
                         src={item.channelAvatarUrl}
                         alt={item.channelName || "Channel"}
                         loading="lazy"
                         decoding="async"
+                        onError={() =>
+                          setBrokenChannelAvatars((prev) => ({
+                            ...prev,
+                            [item.channelAvatarUrl!]: true
+                          }))
+                        }
                         className="w-9 h-9 rounded-full object-cover shrink-0 bg-[var(--bg-surface)] border border-[var(--border-card)]"
                       />
                     ) : (
@@ -253,13 +362,126 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
         </div>
       )}
 
-      {/* Coming soon notice for other platforms */}
-      <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] flex flex-wrap items-center gap-2">
-        <span className="px-2 py-0.5 rounded bg-[var(--bg-card)] border border-[var(--border-card)] font-bold text-[10px]">
-          {t.comingSoonBadge}
-        </span>
-        <span>{t.comingSoonPlatformsNote}</span>
-      </div>
+      {/* Other Platforms Results & Discussions */}
+      {platformItems.length > 0 && (
+        <div className="space-y-3 pt-2 border-t border-[var(--border-card)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)] flex items-center gap-2">
+              <Globe2 className="w-4 h-4 text-[var(--gold-dark)]" />
+              <span>{t.otherPlatformsTitle}</span>
+            </h4>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPlatformFilter("all")}
+                className={`min-h-[30px] px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${
+                  platformFilter === "all"
+                    ? "border-[var(--gold)] bg-[var(--tag-bg)] text-[var(--tag-text)]"
+                    : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                }`}
+              >
+                {t.allPlatformsFilterLabel} ({platformItems.length})
+              </button>
+              {platformNames.map((pName) => {
+                const count = platformItems.filter((it) => it.platform === pName).length;
+                return (
+                  <button
+                    key={pName}
+                    type="button"
+                    onClick={() => setPlatformFilter(pName)}
+                    className={`min-h-[30px] px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${
+                      platformFilter === pName
+                        ? "border-[var(--gold)] bg-[var(--tag-bg)] text-[var(--tag-text)]"
+                        : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {pName} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredPlatformItems.map((item, idx) => {
+              const ageLabel = formatRelativeAge(item.publishedAt, uiLang);
+              return (
+                <a
+                  key={`${item.url}_${idx}`}
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] p-3.5 flex flex-col justify-between gap-2.5 transition-colors"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[11px] font-extrabold text-[var(--tag-text)]">
+                        {item.platform}
+                      </span>
+                      {ageLabel && (
+                        <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                          {ageLabel}
+                        </span>
+                      )}
+                    </div>
+                    <h5 className="text-xs sm:text-sm font-bold text-[var(--text-primary)] leading-snug line-clamp-2 group-hover:text-[var(--gold-text)] transition-colors">
+                      {item.videoTitle || item.summary}
+                    </h5>
+                    {item.quote && (
+                      <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+                        {item.quote}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-card)]/60 text-[11px] text-[var(--text-secondary)]">
+                    <span className="font-semibold truncate max-w-[180px]">
+                      {item.authorLabel || item.channelName}
+                    </span>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {typeof item.score === "number" && (
+                        <span className="inline-flex items-center gap-1 tabular-nums">
+                          <ThumbsUp className="w-3 h-3 text-[var(--gold-dark)]" />
+                          <span>{item.score}</span>
+                        </span>
+                      )}
+                      {typeof item.commentsCount === "number" && (
+                        <span className="inline-flex items-center gap-1 tabular-nums">
+                          <MessageSquare className="w-3 h-3" />
+                          <span>{item.commentsCount}</span>
+                        </span>
+                      )}
+                      <ExternalLink className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+                    </div>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Direct Platform Search Launchers for Active Platforms */}
+      {directLinks.length > 0 && (
+        <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-[var(--text-secondary)]">
+            {t.directPlatformSearchHint}
+          </span>
+          {directLinks.map((entry) => (
+            <a
+              key={entry.platform}
+              href={entry.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[30px] px-2.5 py-1 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] hover:border-[var(--gold)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1"
+            >
+              <span>{entry.platform}</span>
+              <ExternalLink className="w-3 h-3 text-[var(--gold-dark)]" />
+            </a>
+          ))}
+        </div>
+      )}
 
       {/* Reality Check Box */}
       {community.realityCheck.length > 0 && (

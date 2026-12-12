@@ -1,7 +1,13 @@
 import React from "react";
-import { Search, SlidersHorizontal, Sparkles, Clock, BookOpen } from "lucide-react";
+import { Check, Search, SlidersHorizontal, Sparkles, Clock, BookOpen } from "lucide-react";
 import { getStrings, levelLabel, SAMPLE_TOPICS, timeWindowLabel } from "../i18n";
-import { BriefLanguage, ExplanationLevel, QuotaStatus, TimeWindow } from "../types";
+import {
+  ALL_PLATFORMS,
+  BriefLanguage,
+  ExplanationLevel,
+  QuotaStatus,
+  TimeWindow
+} from "../types";
 
 interface SearchFormProps {
   uiLang: BriefLanguage;
@@ -13,6 +19,8 @@ interface SearchFormProps {
   onLevelChange: (val: ExplanationLevel) => void;
   includeCommunity: boolean;
   onIncludeCommunityChange: (val: boolean) => void;
+  selectedPlatforms: string[];
+  onPlatformsChange: (next: string[]) => void;
   loading: boolean;
   quota: QuotaStatus | null;
   userName?: string | null;
@@ -33,6 +41,8 @@ export const SearchForm: React.FC<SearchFormProps> = ({
   onLevelChange,
   includeCommunity,
   onIncludeCommunityChange,
+  selectedPlatforms,
+  onPlatformsChange,
   loading,
   quota,
   userName,
@@ -42,6 +52,15 @@ export const SearchForm: React.FC<SearchFormProps> = ({
   const t = getStrings(uiLang);
   const samples = SAMPLE_TOPICS[uiLang];
   const firstName = userName ? userName.trim().split(/\s+/)[0] : "";
+
+  const togglePlatform = (platform: string) => {
+    if (selectedPlatforms.includes(platform)) {
+      if (selectedPlatforms.length === 1) return;
+      onPlatformsChange(selectedPlatforms.filter((p) => p !== platform));
+    } else {
+      onPlatformsChange([...selectedPlatforms, platform]);
+    }
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -206,21 +225,44 @@ export const SearchForm: React.FC<SearchFormProps> = ({
           </div>
 
           {includeCommunity && (
-            <div className="pt-2.5 border-t border-[var(--border-card)] space-y-2">
+            <div className="pt-2.5 border-t border-[var(--border-card)] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[var(--text-secondary)]">
                   {t.platformsLabel}:
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg border border-[var(--gold)] bg-[var(--bg-card)] text-[var(--text-primary)]">
-                  {t.youtubeActiveLabel}
-                </span>
+                {selectedPlatforms.length < ALL_PLATFORMS.length && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => onPlatformsChange([...ALL_PLATFORMS])}
+                    className="text-[11px] font-bold text-[var(--gold-text)] hover:underline cursor-pointer"
+                  >
+                    {t.selectAllPlatforms}
+                  </button>
+                )}
               </div>
-              <p className="text-xs text-[var(--text-secondary)] flex flex-wrap items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded bg-[var(--status-neutral-bg)] border border-[var(--border-card)] font-bold text-[10px]">
-                  {t.comingSoonBadge}
-                </span>
-                <span>{t.comingSoonPlatformsNote}</span>
-              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {ALL_PLATFORMS.map((platform) => {
+                  const active = selectedPlatforms.includes(platform);
+                  return (
+                    <button
+                      key={platform}
+                      type="button"
+                      disabled={loading}
+                      aria-pressed={active}
+                      onClick={() => togglePlatform(platform)}
+                      className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        active
+                          ? "border-[var(--gold)] bg-[var(--tag-bg)] text-[var(--tag-text)] shadow-xs"
+                          : "border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {active && <Check className="w-3 h-3 text-[var(--gold-dark)] shrink-0" />}
+                      <span>{platform === "YouTube" ? t.youtubeActiveLabel : platform}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

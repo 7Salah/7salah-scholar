@@ -74,8 +74,9 @@ export interface UIStrings {
   includeCommunityHint: string;
   platformsLabel: string;
   youtubeActiveLabel: string;
-  comingSoonBadge: string;
-  comingSoonPlatformsNote: string;
+  otherPlatformsTitle: string;
+  allPlatformsFilterLabel: string;
+  directPlatformSearchHint: string;
   selectAllPlatforms: string;
   researchBtn: string;
   researchingBtn: string;
@@ -296,19 +297,20 @@ const AR: UIStrings = {
   sampleTopicsLabel: "جرّب موضوعاً:",
   timeWindowLabel: "الإطار الزمني",
   levelLabel: "مستوى الشرح",
-  includeCommunityLabel: "تضمين فيديوهات الشرح (وجهات نظر المجتمع)",
-  includeCommunityHint: "جلب الفيديوهات الشارحة عبر YouTube Data API في قسم منفصل",
-  platformsLabel: "المنصة المتاحة",
+  includeCommunityLabel: "تضمين الفيديوهات الشارحة ومنصات النقاش",
+  includeCommunityHint: "جلب الفيديوهات الشارحة من YouTube والنقاشات العلمية من المنصات الأخرى في قسم منفصل",
+  platformsLabel: "المنصات المفعّلة",
   youtubeActiveLabel: "YouTube (فيديوهات شارحة)",
-  comingSoonBadge: "قريباً",
-  comingSoonPlatformsNote: "Reddit وX وLinkedIn وQuora وStack Exchange وMedium والمنتديات: قريباً.",
+  otherPlatformsTitle: "نتائج ونقاشات المنصات الأخرى",
+  allPlatformsFilterLabel: "الكل",
+  directPlatformSearchHint: "استكشف الموضوع مباشرة عبر:",
   selectAllPlatforms: "تحديد الكل",
   researchBtn: "ابحث الآن",
   researchingBtn: "جارٍ البحث والتلخيص...",
 
   loadingSteps: [
     "البحث في OpenAlex وSemantic Scholar وarXiv وCrossref...",
-    "جلب الفيديوهات الشارحة من YouTube وترتيب السجلات حسب الصلة والاستشهادات...",
+    "جلب الفيديوهات الشارحة من YouTube ونقاشات المنصات الأخرى بالتوازي...",
     "تلخيص السجلات المسترجعة عبر Gemini وتوثيق كل نتيجة برقم السجل..."
   ],
   loadingCalmNote: "تُحفظ النتائج لمدة 24 ساعة لتسريع البحث وحفظ الحصة المجانية.",
@@ -366,7 +368,7 @@ const AR: UIStrings = {
   communityWarningBanner: "فيديوهات شارحة – آراء وتجارب شخصية، وليست أدلة علمية.",
   communityBottomNote: "محتوى المجتمع قد يكون خاطئاً أو متحيزاً. تحقّق منه قبل الاعتماد عليه.",
   communityDisabledNote: "تم إيقاف عرض وجهات نظر المجتمع لهذا البحث.",
-  communityEmptyNote: "لم يُعثر على فيديوهات شارحة مطابقة على YouTube.",
+  communityEmptyNote: "لا توجد نتائج مطابقة لهذا البحث حالياً.",
   explainerVideoBadge: "فيديو شارح",
   channelPrefix: "القناة:",
   openOnYouTube: "فتح على YouTube",
@@ -529,19 +531,20 @@ const EN: UIStrings = {
   sampleTopicsLabel: "Try a topic:",
   timeWindowLabel: "Time window",
   levelLabel: "Explanation level",
-  includeCommunityLabel: "Include community perspectives",
-  includeCommunityHint: "Fetches explainer videos via YouTube Data API in a separate section",
-  platformsLabel: "Available platform",
+  includeCommunityLabel: "Include explainer videos & community platforms",
+  includeCommunityHint: "Fetches YouTube explainer videos and discussions across active platforms",
+  platformsLabel: "Active platforms",
   youtubeActiveLabel: "YouTube (Explainer videos)",
-  comingSoonBadge: "Coming soon",
-  comingSoonPlatformsNote: "Reddit, X, LinkedIn, Quora, Stack Exchange, Medium & Forums: Coming soon.",
+  otherPlatformsTitle: "Other Platforms & Discussions",
+  allPlatformsFilterLabel: "All",
+  directPlatformSearchHint: "Browse topic directly on:",
   selectAllPlatforms: "Select all",
   researchBtn: "Research",
   researchingBtn: "Searching & summarizing...",
 
   loadingSteps: [
     "Searching OpenAlex, Semantic Scholar, arXiv, and Crossref...",
-    "Fetching YouTube explainer videos & ranking records by relevance, recency, and citations...",
+    "Fetching YouTube explainers & cross-platform discussions in parallel...",
     "Summarizing retrieved records with Gemini and citing each claim by record ID..."
   ],
   loadingCalmNote: "Results for the same topic and options are cached for 24 hours to save quota.",
@@ -599,7 +602,7 @@ const EN: UIStrings = {
   communityWarningBanner: "Explainer videos – opinions and experiences, not scientific evidence.",
   communityBottomNote: "Community content may be wrong or biased. Verify before relying on it.",
   communityDisabledNote: "Community perspectives were turned off for this search.",
-  communityEmptyNote: "No matching explainer videos were found on YouTube.",
+  communityEmptyNote: "No matching results were found for this search right now.",
   explainerVideoBadge: "Explainer video",
   channelPrefix: "Channel:",
   openOnYouTube: "Open on YouTube",

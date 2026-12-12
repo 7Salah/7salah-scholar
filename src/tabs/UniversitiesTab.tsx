@@ -24,6 +24,7 @@ import {
 } from "../data/globalUniversities";
 import { getFreshIdToken } from "../lib/firebase";
 import type { AppLanguage } from "../lib/languageStore";
+import { resolveAppAssetUrl } from "../lib/mediaUrl";
 import { fetchJsonWithTimeout, fetchWithTimeout, useSwrResource } from "../lib/swrFetch";
 
 interface NationalInstitution {
@@ -86,10 +87,7 @@ function verifiedMediaUrl(relPath?: string | null): string | null {
   const trimmed = relPath.trim();
   // Exclude generic shared stock/AI campus-covers; keep only authentic institution-media or direct URLs
   if (/campus-covers\//i.test(trimmed)) return null;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  const base = import.meta.env.BASE_URL || "/";
-  const clean = trimmed.replace(/^\/+/, "");
-  return `${base}${clean}`;
+  return resolveAppAssetUrl(trimmed) || null;
 }
 
 function buildIdentityMonogram(shortName?: string | null, fallbackCode?: string, fallbackName?: string): string {
@@ -940,6 +938,19 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                         >
                           <span>{copy.detailsBtn}</span>
                         </button>
+                        {inst.officialWebsite && /^https?:\/\//i.test(inst.officialWebsite) && (
+                          <a
+                            href={inst.officialWebsite}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="min-h-[36px] px-3 rounded-xl border border-[var(--gold)]/55 bg-[var(--tag-bg)] hover:border-[var(--gold)] text-xs font-extrabold text-[var(--gold-text)] inline-flex items-center gap-1"
+                          >
+                            <Globe2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>{copy.websiteBtn}</span>
+                            <ExternalLink className="w-3 h-3 opacity-80 shrink-0" />
+                          </a>
+                        )}
                         <button
                           type="button"
                           onClick={() =>
@@ -1054,6 +1065,19 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                     >
                       {copy.detailsBtn}
                     </button>
+                    {g.officialWebsite && /^https?:\/\//i.test(g.officialWebsite) && (
+                      <a
+                        href={g.officialWebsite}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="min-h-[36px] px-3 rounded-xl border border-[var(--gold)]/55 bg-[var(--tag-bg)] hover:border-[var(--gold)] text-xs font-extrabold text-[var(--gold-text)] inline-flex items-center gap-1"
+                      >
+                        <Globe2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>{copy.websiteBtn}</span>
+                        <ExternalLink className="w-3 h-3 opacity-80 shrink-0" />
+                      </a>
+                    )}
                     <button
                       type="button"
                       onClick={() => openWayfinder(title, g.coords, g.mapQuery)}
@@ -1171,6 +1195,19 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
 
                     <div className="p-5 space-y-4">
                       <div className="flex flex-wrap gap-2">
+                        {inst.officialWebsite && /^https?:\/\//i.test(inst.officialWebsite) && (
+                          <a
+                            href={inst.officialWebsite}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5"
+                          >
+                            <Globe2 className="w-4 h-4 shrink-0" />
+                            <span>{copy.websiteBtn}</span>
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          </a>
+                        )}
+
                         <button
                           type="button"
                           disabled={joiningId === inst.id}
@@ -1178,7 +1215,9 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                           className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
                             inst.joined
                               ? "bg-[var(--status-ok-bg)] text-[var(--status-ok)] border border-[var(--status-ok)]/40"
-                              : "btn-gold-gradient"
+                              : inst.officialWebsite
+                                ? "border border-[var(--gold)]/60 bg-[var(--tag-bg)] text-[var(--gold-text)]"
+                                : "btn-gold-gradient"
                           }`}
                         >
                           <Check className="w-4 h-4" />
@@ -1200,6 +1239,15 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                           <span>{copy.whereBtn}</span>
                         </button>
                       </div>
+
+                      {enrich?.social && (
+                        <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 space-y-2">
+                          <h3 className="text-xs font-extrabold text-[var(--text-secondary)]">
+                            {copy.socialTitle}
+                          </h3>
+                          {renderSocialLinks(enrich.social, null)}
+                        </div>
+                      )}
 
                       {distinction && (
                         <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3.5 space-y-1">
@@ -1259,14 +1307,6 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                         </div>
                       )}
 
-                      {(inst.officialWebsite || enrich?.social) && (
-                        <div className="space-y-2 pt-2 border-t border-[var(--border-card)]">
-                          <h3 className="text-xs font-extrabold text-[var(--text-secondary)]">
-                            {copy.socialTitle}
-                          </h3>
-                          {renderSocialLinks(enrich?.social, inst.officialWebsite)}
-                        </div>
-                      )}
                     </div>
                   </>
                 );
@@ -1327,14 +1367,37 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                     </div>
 
                     <div className="p-5 space-y-4">
-                      <button
-                        type="button"
-                        onClick={() => openWayfinder(title, g.coords, g.mapQuery)}
-                        className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Navigation className="w-4 h-4" />
-                        <span>{copy.whereBtn}</span>
-                      </button>
+                      <div className="flex flex-wrap gap-2">
+                        {g.officialWebsite && /^https?:\/\//i.test(g.officialWebsite) && (
+                          <a
+                            href={g.officialWebsite}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5"
+                          >
+                            <Globe2 className="w-4 h-4 shrink-0" />
+                            <span>{copy.websiteBtn}</span>
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openWayfinder(title, g.coords, g.mapQuery)}
+                          className="min-h-[40px] px-4 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Navigation className="w-4 h-4 text-[var(--gold-dark)]" />
+                          <span>{copy.whereBtn}</span>
+                        </button>
+                      </div>
+
+                      {g.social && (
+                        <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 space-y-2">
+                          <h3 className="text-xs font-extrabold text-[var(--text-secondary)]">
+                            {copy.socialTitle}
+                          </h3>
+                          {renderSocialLinks(g.social, null)}
+                        </div>
+                      )}
 
                       <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3.5 space-y-1">
                         <h3 className="text-xs font-extrabold text-[var(--gold-text)]">
@@ -1370,12 +1433,6 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                         </div>
                       </div>
 
-                      <div className="space-y-2 pt-2 border-t border-[var(--border-card)]">
-                        <h3 className="text-xs font-extrabold text-[var(--text-secondary)]">
-                          {copy.socialTitle}
-                        </h3>
-                        {renderSocialLinks(g.social, g.officialWebsite)}
-                      </div>
                     </div>
                   </>
                 );

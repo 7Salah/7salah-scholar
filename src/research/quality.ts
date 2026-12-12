@@ -75,7 +75,7 @@ export function validateBriefQuality(brief: ResearchBrief): ResearchBrief {
     : {
         enabled: false,
         platforms: [],
-        comingSoonPlatforms: [],
+        topicQuery: brief.topic,
         fewPostsNote: "",
         themes: [],
         realityCheck: []
@@ -112,9 +112,7 @@ export function validateBriefQuality(brief: ResearchBrief): ResearchBrief {
     community: {
       enabled: Boolean(rawCommunity.enabled),
       platforms: Array.isArray(rawCommunity.platforms) ? rawCommunity.platforms : [],
-      comingSoonPlatforms: Array.isArray(rawCommunity.comingSoonPlatforms)
-        ? rawCommunity.comingSoonPlatforms
-        : [],
+      topicQuery: rawCommunity.topicQuery || brief.topic,
       fewPostsNote: rawCommunity.fewPostsNote || "",
       themes: communityThemes,
       realityCheck: Array.isArray(rawCommunity.realityCheck) ? rawCommunity.realityCheck : []

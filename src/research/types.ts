@@ -28,17 +28,17 @@ export type RealityVerdict =
   | "Not supported"
   | "No research found";
 
-export const COMING_SOON_PLATFORMS = [
-  "Reddit",
-  "X",
-  "LinkedIn",
-  "Quora",
+export const OTHER_COMMUNITY_PLATFORMS = [
   "Stack Exchange",
+  "Reddit",
+  "Forums",
   "Medium",
-  "Forums"
+  "Quora",
+  "LinkedIn",
+  "X"
 ] as const;
 
-export const ALL_PLATFORMS = ["YouTube"] as const;
+export const ALL_PLATFORMS = ["YouTube", ...OTHER_COMMUNITY_PLATFORMS] as const;
 
 export type CommunityPlatform = (typeof ALL_PLATFORMS)[number] | string;
 
@@ -88,6 +88,9 @@ export interface CommunityItem {
   publishedAt?: string;
   videoTag?: VideoCategoryTag;
   relevanceScore?: number;
+  score?: number;
+  commentsCount?: number;
+  subtitle?: string;
 }
 
 export interface CommunityTheme {
@@ -106,7 +109,7 @@ export interface RealityCheckItem {
 export interface CommunitySectionData {
   enabled: boolean;
   platforms: string[];
-  comingSoonPlatforms?: string[];
+  topicQuery?: string;
   fewPostsNote: string;
   themes: CommunityTheme[];
   realityCheck: RealityCheckItem[];

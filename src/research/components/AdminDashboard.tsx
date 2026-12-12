@@ -20,6 +20,7 @@ import {
   Trash2,
   Users
 } from "lucide-react";
+import { resolveAppAssetUrl } from "../../lib/mediaUrl";
 import { getInfluentialVerifiedLabel, MAX_DAILY_XP } from "../../lib/scholarIntegrity";
 import {
   createAdminInstitutionApi,
@@ -120,6 +121,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [error, setError] = useState("");
   const [statusNote, setStatusNote] = useState("");
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const [brokenMedia, setBrokenMedia] = useState<Record<string, boolean>>({});
 
   const loadMetrics = useCallback(async () => {
     if (!authReady) return;
@@ -674,20 +676,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {post.body && (
                       <p className="text-xs text-[var(--text-secondary)] line-clamp-2">{post.body}</p>
                     )}
-                    {post.mediaUrl && (
+                    {post.mediaUrl && !brokenMedia[post.id] && (
                       <div className="pt-1.5">
                         {post.mediaType === "video" ? (
                           <video
-                            src={post.mediaUrl}
+                            src={resolveAppAssetUrl(post.mediaUrl)}
                             controls
                             playsInline
                             preload="metadata"
+                            onError={() =>
+                              setBrokenMedia((prev) => ({ ...prev, [post.id]: true }))
+                            }
                             className="max-h-44 rounded-xl border border-[var(--border-card)] bg-black"
                           />
                         ) : (
                           <img
-                            src={post.mediaUrl}
+                            src={resolveAppAssetUrl(post.mediaUrl)}
                             alt={post.title}
+                            onError={() =>
+                              setBrokenMedia((prev) => ({ ...prev, [post.id]: true }))
+                            }
                             className="max-h-40 rounded-xl border border-[var(--border-card)] object-cover"
                           />
                         )}
