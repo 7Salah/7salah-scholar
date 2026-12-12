@@ -1,5 +1,6 @@
-import { useEffect, useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { BadgeCheck, Check, GraduationCap, UserPlus, X } from "lucide-react";
+import { resolveAppAssetUrl } from "../../lib/mediaUrl";
 import type { ProfileCopy } from "../i18n";
 import type { ConnectionRecord, FollowPerson } from "../types";
 
@@ -31,6 +32,7 @@ export function FollowersModal({
   onConnectPeer
 }: FollowersModalProps) {
   const titleId = useId();
+  const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!open) return;
@@ -187,10 +189,16 @@ export function FollowersModal({
                     <li key={person.id} className="py-2.5 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="w-9 h-9 rounded-full overflow-hidden bg-gradient-to-br from-[#0E1546] to-[#14226B] border border-[#D4AE74] text-[#F7EEDD] font-extrabold text-xs flex items-center justify-center shrink-0">
-                          {person.avatarUrl ? (
+                          {person.avatarUrl && !brokenAvatars[person.avatarUrl] ? (
                             <img
-                              src={person.avatarUrl}
+                              src={resolveAppAssetUrl(person.avatarUrl)}
                               alt={person.name}
+                              onError={() =>
+                                setBrokenAvatars((prev) => ({
+                                  ...prev,
+                                  [person.avatarUrl!]: true
+                                }))
+                              }
                               className="w-full h-full object-cover"
                             />
                           ) : (

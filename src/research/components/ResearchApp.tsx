@@ -295,6 +295,7 @@ export const ResearchApp: React.FC = () => {
   const [welcomeBanner, setWelcomeBanner] = useState<string | null>(null);
   const [researchToast, setResearchToast] = useState<string | null>(null);
   const [quota, setQuota] = useState<QuotaStatus | null>(DEFAULT_GUEST_QUOTA);
+  const [headerEmblemFailed, setHeaderEmblemFailed] = useState(false);
 
   const showResearchToast = useCallback((msg: string) => {
     setResearchToast(msg);
@@ -717,36 +718,41 @@ export const ResearchApp: React.FC = () => {
       <SplashIntro emblemSrc={emblemSrc} />
       {/* Top App Bar — Clean Brand w/ Wordless Student Collaboration Emblem + Account */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => navigateTab("home")}
-            className="flex items-center gap-2.5 text-start shrink-0 whitespace-nowrap cursor-pointer"
+            className="flex items-center gap-2 min-w-0 text-start cursor-pointer"
           >
-            <span className="w-9 h-9 rounded-xl overflow-hidden border border-[var(--gold)]/65 bg-[#050A2E] shadow-xs shrink-0">
-              <img
-                src={emblemSrc}
-                alt="7Salah Scholar"
-                className="w-full h-full object-cover"
-              />
+            <span className="w-9 h-9 rounded-xl overflow-hidden border border-[var(--gold)]/65 bg-[#050A2E] shadow-xs shrink-0 flex items-center justify-center">
+              {!headerEmblemFailed ? (
+                <img
+                  src={emblemSrc}
+                  alt="7Salah Scholar"
+                  onError={() => setHeaderEmblemFailed(true)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <GraduationCap className="w-5 h-5 text-[#F4D992]" aria-hidden="true" />
+              )}
             </span>
-            <span className="text-base sm:text-lg font-extrabold tracking-tight text-[var(--text-primary)]">
+            <span className="text-sm sm:text-lg font-extrabold tracking-tight text-[var(--text-primary)] truncate">
               7Salah Scholar
             </span>
           </button>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {isAdmin && (
               <button
                 type="button"
                 onClick={() => navigateTab("admin")}
-                className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeTab === "admin"
                     ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
                     : "border-[var(--gold)]/55 bg-[var(--tag-bg)] text-[var(--gold-text)] hover:border-[var(--gold)]"
                 }`}
               >
-                <ShieldCheck className="w-4 h-4 text-[var(--gold-dark)]" />
+                <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[var(--gold-dark)] shrink-0" />
                 <span>{labelAdmin}</span>
               </button>
             )}
@@ -755,14 +761,16 @@ export const ResearchApp: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigateTab("profile", null)}
-                className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeTab === "profile"
                     ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
                     : "border-[var(--gold)]/55 bg-[var(--tag-bg)] text-[var(--tag-text)] hover:border-[var(--gold)]"
                 }`}
               >
-                <UserCircle2 className="w-4 h-4" />
-                <span>{user.displayName?.split(/\s+/)[0] || labelAccount}</span>
+                <UserCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span className="max-w-[92px] sm:max-w-none truncate">
+                  {user.displayName?.split(/\s+/)[0] || labelAccount}
+                </span>
               </button>
             ) : (
               <button
@@ -771,9 +779,9 @@ export const ResearchApp: React.FC = () => {
                   setPendingEmailLinkPrompt(false);
                   setAuthModalOpen(true);
                 }}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-xl btn-gold-gradient text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[36px] sm:min-h-[38px] px-3 sm:px-3.5 py-1.5 rounded-xl btn-gold-gradient text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <LogIn className="w-3.5 h-3.5" />
+                <LogIn className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.signInBtn}</span>
               </button>
             )}
@@ -1309,7 +1317,7 @@ export const ResearchApp: React.FC = () => {
             type="button"
             onClick={() => navigateTab("home")}
             aria-current={activeTab === "home" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "home"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
@@ -1323,7 +1331,7 @@ export const ResearchApp: React.FC = () => {
             type="button"
             onClick={() => navigateTab("research")}
             aria-current={isSearchCluster ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               isSearchCluster
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
@@ -1337,7 +1345,7 @@ export const ResearchApp: React.FC = () => {
             type="button"
             onClick={() => navigateTab("universities")}
             aria-current={activeTab === "universities" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "universities"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
@@ -1351,7 +1359,7 @@ export const ResearchApp: React.FC = () => {
             type="button"
             onClick={() => navigateTab("community")}
             aria-current={activeTab === "community" || activeTab === "reels" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "community" || activeTab === "reels"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
@@ -1365,7 +1373,7 @@ export const ResearchApp: React.FC = () => {
             type="button"
             onClick={() => navigateTab("profile", null)}
             aria-current={activeTab === "profile" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "profile"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/55 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"

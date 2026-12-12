@@ -26,7 +26,8 @@ import {
   hasRecordedPostView,
   markPostViewRecorded
 } from "../lib/scholarIntegrity";
-import { fetchJsonWithTimeout, useSwrResource } from "../lib/swrFetch";
+import { resolveAppAssetUrl } from "../lib/mediaUrl";
+import { fetchJsonWithTimeout, readSwrCache, useSwrResource } from "../lib/swrFetch";
 
 const ReelsViewer = lazy(() =>
   import("../components/ReelsViewer").then((m) => ({ default: m.ReelsViewer }))
@@ -337,12 +338,15 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [sentConnections, setSentConnections] = useState<Record<string, boolean>>({});
   const [joinedGroups, setJoinedGroups] = useState<Record<string, boolean>>({});
+  const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
+  const [brokenMedia, setBrokenMedia] = useState<Record<string, boolean>>({});
   const recordedViewsRef = useRef<Set<string>>(new Set());
 
   const communitySwr = useSwrResource<CommunityBundle>(
     "community_bundle_v1",
     async (signal) => {
-      const [feedRes, infRes, dirRes, roomsRes, groupsRes] = await Promise.all([
+      const cachedFallback = readSwrCache<CommunityBundle>("community_bundle_v1");
+      const results = await Promise.allSettled([
         fetchJsonWithTimeout<{ posts: CommunityPost[] }>("/api/community/feed", { signal }, 8000),
         fetchJsonWithTimeout<{ influencers: InfluencerItem[] }>(
           "/api/community/influencers",
@@ -361,12 +365,37 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
           8000
         )
       ]);
+
+      const [feedRes, infRes, dirRes, roomsRes, groupsRes] = results;
+      const anySuccess = results.some((r) => r.status === "fulfilled");
+      if (!anySuccess) {
+        const firstErr = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+        throw firstErr?.reason instanceof Error
+          ? firstErr.reason
+          : new Error("Community request failed");
+      }
+
       return {
-        posts: Array.isArray(feedRes?.posts) ? feedRes.posts : [],
-        influencers: Array.isArray(infRes?.influencers) ? infRes.influencers : [],
-        profiles: Array.isArray(dirRes?.profiles) ? dirRes.profiles : [],
-        rooms: Array.isArray(roomsRes?.rooms) ? roomsRes.rooms : [],
-        groups: Array.isArray(groupsRes?.groups) ? groupsRes.groups : []
+        posts:
+          feedRes.status === "fulfilled" && Array.isArray(feedRes.value?.posts)
+            ? feedRes.value.posts
+            : cachedFallback?.posts || [],
+        influencers:
+          infRes.status === "fulfilled" && Array.isArray(infRes.value?.influencers)
+            ? infRes.value.influencers
+            : cachedFallback?.influencers || [],
+        profiles:
+          dirRes.status === "fulfilled" && Array.isArray(dirRes.value?.profiles)
+            ? dirRes.value.profiles
+            : cachedFallback?.profiles || [],
+        rooms:
+          roomsRes.status === "fulfilled" && Array.isArray(roomsRes.value?.rooms)
+            ? roomsRes.value.rooms
+            : cachedFallback?.rooms || [],
+        groups:
+          groupsRes.status === "fulfilled" && Array.isArray(groupsRes.value?.groups)
+            ? groupsRes.value.groups
+            : cachedFallback?.groups || []
       };
     },
     { timeoutMs: 8000 }
@@ -654,22 +683,22 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-4">
       {/* Community Header */}
       <section className="research-card p-4 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-extrabold text-[var(--text-primary)]">
               {copy.title}
             </h1>
-            <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-0.5">
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-0.5 leading-relaxed">
               {copy.subtitle}
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setComposeOpen(true)}
               className="btn-gold-gradient min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>{copy.newPostBtn}</span>
             </button>
             <button
@@ -677,18 +706,18 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               onClick={() => setRoomModalOpen(true)}
               className="min-h-[38px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Video className="w-4 h-4 text-[var(--gold-dark)]" />
+              <Video className="w-4 h-4 shrink-0 text-[var(--gold-dark)]" />
               <span>{copy.newRoomBtn}</span>
             </button>
           </div>
         </div>
 
-        {/* Sub-Tabs */}
-        <div className="flex flex-wrap gap-2">
+        {/* Sub-Tabs — 2-column grid on narrow mobile so zero truncation or overlap occurs */}
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 w-full">
           <button
             type="button"
             onClick={() => setSubView("feed")}
-            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+            className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors text-center leading-tight cursor-pointer ${
               subView === "feed"
                 ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
                 : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
@@ -699,19 +728,19 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
           <button
             type="button"
             onClick={() => setSubView("reels")}
-            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold border transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-tight cursor-pointer ${
               subView === "reels"
                 ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
                 : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
             }`}
           >
-            <Clapperboard className="w-3.5 h-3.5 text-[#D4AE74]" />
+            <Clapperboard className="w-3.5 h-3.5 shrink-0 text-[#D4AE74]" />
             <span>{copy.tabReels}</span>
           </button>
           <button
             type="button"
             onClick={() => setSubView("researchers")}
-            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+            className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors text-center leading-tight cursor-pointer ${
               subView === "researchers"
                 ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
                 : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
@@ -722,7 +751,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
           <button
             type="button"
             onClick={() => setSubView("rooms")}
-            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+            className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors text-center leading-tight cursor-pointer ${
               subView === "rooms"
                 ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
                 : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
@@ -749,13 +778,13 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               />
             </div>
             {subView === "feed" && (
-              <div className="horizontal-rail gap-1.5 items-center">
+              <div className="flex flex-wrap gap-1.5 items-center">
                 {(["all", "post", "moment", "question", "research"] as const).map((k) => (
                   <button
                     key={k}
                     type="button"
                     onClick={() => setKindFilter(k)}
-                    className={`shrink-0 min-h-[36px] px-3 rounded-xl text-xs font-bold border cursor-pointer ${
+                    className={`min-h-[36px] px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                       kindFilter === k
                         ? "bg-[var(--tag-bg)] border-[var(--tag-border)] text-[var(--tag-text)]"
                         : "bg-[var(--bg-surface)] border-[var(--border-card)] text-[var(--text-secondary)]"
@@ -801,7 +830,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         </div>
       )}
 
-      {/* Timeout / Error with Explicit Retry */}
+      {/* Timeout / Error with Explicit Retry (full alert when cache is empty, compact bar when cache exists) */}
       {!communitySwr.loading && communitySwr.error && !bundle && (
         <section
           role="alert"
@@ -817,6 +846,26 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
             className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
+            <span>{copy.retryBtn}</span>
+          </button>
+        </section>
+      )}
+
+      {!communitySwr.loading && communitySwr.staleError && bundle && subView !== "reels" && (
+        <section
+          role="status"
+          className="research-card px-4 py-2.5 border-[var(--gold)]/45 bg-[var(--tag-bg)] flex flex-wrap items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2 text-xs font-bold text-[var(--text-primary)]">
+            <AlertCircle className="w-4 h-4 shrink-0 text-[var(--gold-dark)]" />
+            <span>{copy.loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={communitySwr.retry}
+            className="min-h-[32px] px-3 rounded-lg bg-[#0E1546] text-[#F7EEDD] border border-[#D4AE74] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
             <span>{copy.retryBtn}</span>
           </button>
         </section>
@@ -840,8 +889,15 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                   className="shrink-0 w-44 text-start rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] p-3 flex items-center gap-2.5 cursor-pointer"
                 >
                   <div className="w-10 h-10 rounded-full overflow-hidden border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
-                    {inf.avatarUrl ? (
-                      <img src={inf.avatarUrl} alt={inf.name} className="w-full h-full object-cover" />
+                    {inf.avatarUrl && !brokenAvatars[inf.avatarUrl] ? (
+                      <img
+                        src={resolveAppAssetUrl(inf.avatarUrl)}
+                        alt={inf.name}
+                        onError={() =>
+                          setBrokenAvatars((prev) => ({ ...prev, [inf.avatarUrl!]: true }))
+                        }
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
                       <span>{initial}</span>
                     )}
@@ -898,10 +954,16 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                       className="flex items-center gap-2.5 min-w-0 text-start cursor-pointer"
                     >
                       <div className="w-10 h-10 rounded-full overflow-hidden border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
-                        {post.authorAvatarUrl ? (
+                        {post.authorAvatarUrl && !brokenAvatars[post.authorAvatarUrl] ? (
                           <img
-                            src={post.authorAvatarUrl}
+                            src={resolveAppAssetUrl(post.authorAvatarUrl)}
                             alt={post.authorName}
+                            onError={() =>
+                              setBrokenAvatars((prev) => ({
+                                ...prev,
+                                [post.authorAvatarUrl!]: true
+                              }))
+                            }
                             className="w-full h-full object-cover"
                           />
                         ) : (
@@ -945,11 +1007,12 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                     </p>
                   )}
 
-                  {post.mediaUrl && post.mediaType === "image" && (
+                  {post.mediaUrl && post.mediaType === "image" && !brokenMedia[post.id] && (
                     <img
-                      src={post.mediaUrl}
+                      src={resolveAppAssetUrl(post.mediaUrl)}
                       alt={post.title || "Campus moment"}
                       loading="lazy"
+                      onError={() => setBrokenMedia((prev) => ({ ...prev, [post.id]: true }))}
                       className="w-full max-h-80 object-cover rounded-xl border border-[var(--border-card)]"
                     />
                   )}
@@ -1067,8 +1130,15 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                     className="flex items-center gap-3 min-w-0 text-start cursor-pointer"
                   >
                     <div className="w-11 h-11 rounded-full overflow-hidden border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
-                      {person.avatarUrl ? (
-                        <img src={person.avatarUrl} alt={person.name} className="w-full h-full object-cover" />
+                      {person.avatarUrl && !brokenAvatars[person.avatarUrl] ? (
+                        <img
+                          src={resolveAppAssetUrl(person.avatarUrl)}
+                          alt={person.name}
+                          onError={() =>
+                            setBrokenAvatars((prev) => ({ ...prev, [person.avatarUrl!]: true }))
+                          }
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
                         <span>{initial}</span>
                       )}

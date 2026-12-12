@@ -253,6 +253,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 }) => {
   const copy = HOME_COPY[lang] || HOME_COPY.ar;
   const [query, setQuery] = useState("");
+  const [emblemFailed, setEmblemFailed] = useState(false);
   const emblemSrc = `${import.meta.env.BASE_URL}assets/aistudio/1796885451652_6dea4665.jpg`;
 
   const displayName = useMemo(() => {
@@ -323,12 +324,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       {/* Hero Banner with Wordless Student Collaboration Emblem */}
       <section className="rounded-[22px] bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] text-white p-5 sm:p-7 border border-[#D4AE74]/40 shadow-[var(--card-shadow)] space-y-4">
         <div className="flex items-center gap-3.5 sm:gap-4">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border border-[#D4AE74]/70 bg-[#050A2E] shrink-0 shadow-md">
-            <img
-              src={emblemSrc}
-              alt="7Salah Scholar"
-              className="w-full h-full object-cover"
-            />
+          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border border-[#D4AE74]/70 bg-[#050A2E] shrink-0 shadow-md flex items-center justify-center">
+            {!emblemFailed ? (
+              <img
+                src={emblemSrc}
+                alt="7Salah Scholar"
+                onError={() => setEmblemFailed(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <GraduationCap className="w-7 h-7 text-[#F4D992]" aria-hidden="true" />
+            )}
           </div>
           <div className="min-w-0">
             <p className="text-[11px] sm:text-xs font-extrabold tracking-wide text-[#E5C793] uppercase">

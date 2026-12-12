@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { BarChart3, FlaskConical, GraduationCap, Landmark, Pencil, Users } from "lucide-react";
+import { resolveAppAssetUrl } from "../../lib/mediaUrl";
 import { DEFAULT_CAMPUS_COVER_URL } from "../profileService";
 import type { ProfileCopy } from "../i18n";
 
@@ -23,6 +25,21 @@ export function AcademicIdentityCard({
   copy,
   onEditClick
 }: AcademicIdentityCardProps) {
+  const [customFailed, setCustomFailed] = useState(false);
+  const [defaultFailed, setDefaultFailed] = useState(false);
+
+  useEffect(() => {
+    setCustomFailed(false);
+  }, [coverUrl]);
+
+  const resolvedCustom = coverUrl ? resolveAppAssetUrl(coverUrl) : "";
+  const resolvedSrc =
+    !customFailed && resolvedCustom
+      ? resolvedCustom
+      : !defaultFailed
+        ? DEFAULT_CAMPUS_COVER_URL
+        : "";
+
   const fields = [
     {
       key: "level",
@@ -62,12 +79,18 @@ export function AcademicIdentityCard({
       }}
     >
       {/* Subtle monochrome campus architecture silhouette */}
-      <img
-        src={coverUrl || DEFAULT_CAMPUS_COVER_URL}
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none select-none absolute inset-y-0 end-0 w-[44%] h-full object-cover opacity-[0.16] mix-blend-luminosity"
-      />
+      {resolvedSrc && (
+        <img
+          src={resolvedSrc}
+          alt=""
+          aria-hidden="true"
+          onError={() => {
+            if (!customFailed && resolvedCustom) setCustomFailed(true);
+            else setDefaultFailed(true);
+          }}
+          className="pointer-events-none select-none absolute inset-y-0 end-0 w-[44%] h-full object-cover opacity-[0.16] mix-blend-luminosity"
+        />
+      )}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"

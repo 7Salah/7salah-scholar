@@ -214,6 +214,9 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
         onNotify(copy.backupInvalidToast);
       }
     };
+    reader.onerror = () => {
+      onNotify(copy.backupInvalidToast);
+    };
     reader.readAsText(file);
   };
 

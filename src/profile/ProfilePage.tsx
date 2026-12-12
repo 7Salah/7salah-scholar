@@ -57,6 +57,7 @@ import { ProfileTabs } from "./components/ProfileTabs";
 import { ProfilePosts } from "./components/ProfilePosts";
 import { AboutBlock } from "./components/AboutBlock";
 import { EditProfileSheet } from "./components/EditProfileSheet";
+import { resolveAppAssetUrl } from "../lib/mediaUrl";
 import { FollowersModal } from "./components/FollowersModal";
 import { AccountSettingsTab } from "./components/AccountSettingsTab";
 
@@ -105,6 +106,7 @@ export function ProfilePage({
   onAccountDeleted
 }: ProfilePageProps) {
   const [storeLang, setStoreLang] = useAppLanguage();
+  const [brokenDirectoryAvatars, setBrokenDirectoryAvatars] = useState<Record<string, boolean>>({});
   const lang = controlledLang ?? storeLang;
   const copy = PROFILE_I18N[lang];
 
@@ -870,10 +872,16 @@ export function ProfilePage({
                           className="flex items-center gap-2.5 min-w-0 text-start cursor-pointer"
                         >
                           <div className="w-9 h-9 rounded-full overflow-hidden border border-[#D4AE74] bg-gradient-to-br from-[#0E1546] to-[#14226B] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
-                            {person.avatarUrl ? (
+                            {person.avatarUrl && !brokenDirectoryAvatars[person.avatarUrl] ? (
                               <img
-                                src={person.avatarUrl}
+                                src={resolveAppAssetUrl(person.avatarUrl)}
                                 alt={person.name}
+                                onError={() =>
+                                  setBrokenDirectoryAvatars((prev) => ({
+                                    ...prev,
+                                    [person.avatarUrl!]: true
+                                  }))
+                                }
                                 className="w-full h-full object-cover"
                               />
                             ) : (

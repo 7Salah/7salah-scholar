@@ -16,6 +16,7 @@ import {
   Trash2,
   X
 } from "lucide-react";
+import { resolveAppAssetUrl } from "../../lib/mediaUrl";
 import { hasRecordedPostView } from "../../lib/scholarIntegrity";
 import type { ProfileCopy } from "../i18n";
 import { uploadMomentMedia } from "../profileService";
@@ -71,8 +72,11 @@ export function ProfilePosts({
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaPreviewUrl, setMediaPreviewUrl] = useState<string | null>(null);
   const [mediaKind, setMediaKind] = useState<"image" | "video" | null>(null);
+  const [mediaPreviewError, setMediaPreviewError] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
+  const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
+  const [brokenMedia, setBrokenMedia] = useState<Record<string, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [openCommentsMap, setOpenCommentsMap] = useState<Record<string, boolean>>({});
@@ -136,11 +140,13 @@ export function ProfilePosts({
     setMediaFile(null);
     setMediaPreviewUrl(null);
     setMediaKind(null);
+    setMediaPreviewError(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleSelectMedia = (e: ChangeEvent<HTMLInputElement>) => {
     setComposerError(null);
+    setMediaPreviewError(false);
     const file = e.target.files?.[0];
     if (!file) return;
     const isVideo = file.type.startsWith("video/");
@@ -150,11 +156,17 @@ export function ProfilePosts({
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
-    if (mediaPreviewUrl) URL.revokeObjectURL(mediaPreviewUrl);
-    setMediaFile(file);
-    setMediaKind(isVideo ? "video" : "image");
-    setMediaPreviewUrl(URL.createObjectURL(file));
-    if (kind !== "moment") setKind("moment");
+    try {
+      const nextUrl = URL.createObjectURL(file);
+      if (mediaPreviewUrl) URL.revokeObjectURL(mediaPreviewUrl);
+      setMediaFile(file);
+      setMediaKind(isVideo ? "video" : "image");
+      setMediaPreviewUrl(nextUrl);
+      if (kind !== "moment") setKind("moment");
+    } catch {
+      setComposerError(copy.mediaUploadError);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
   };
 
   const handleSubmitPost = async (e: FormEvent) => {
@@ -342,19 +354,27 @@ export function ProfilePosts({
               )}
             </div>
 
-            {mediaPreviewUrl && (
+            {mediaPreviewUrl && !mediaPreviewError && (
               <div className="rounded-xl overflow-hidden border border-[var(--border-card)] bg-black/5 max-h-[340px]">
                 {mediaKind === "video" ? (
                   <video
                     src={mediaPreviewUrl}
                     controls
                     playsInline
+                    onError={() => {
+                      setMediaPreviewError(true);
+                      setComposerError(copy.mediaUploadError);
+                    }}
                     className="w-full max-h-[320px] object-contain bg-black"
                   />
                 ) : (
                   <img
                     src={mediaPreviewUrl}
                     alt="Moment preview"
+                    onError={() => {
+                      setMediaPreviewError(true);
+                      setComposerError(copy.mediaUploadError);
+                    }}
                     className="w-full max-h-[320px] object-cover"
                   />
                 )}
@@ -461,10 +481,16 @@ export function ProfilePosts({
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-10 h-10 rounded-full overflow-hidden border border-[#D4AE74] bg-gradient-to-br from-[#0E1546] to-[#14226B] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
-                      {post.authorAvatarUrl ? (
+                      {post.authorAvatarUrl && !brokenAvatars[post.authorAvatarUrl] ? (
                         <img
-                          src={post.authorAvatarUrl}
+                          src={resolveAppAssetUrl(post.authorAvatarUrl)}
                           alt={post.authorName}
+                          onError={() =>
+                            setBrokenAvatars((prev) => ({
+                              ...prev,
+                              [post.authorAvatarUrl!]: true
+                            }))
+                          }
                           className="w-full h-full object-cover"
                         />
                       ) : (
@@ -542,21 +568,23 @@ export function ProfilePosts({
                 )}
 
                 {/* Campus Moment Media (Photo / Short Video) */}
-                {post.mediaUrl && (
+                {post.mediaUrl && !brokenMedia[post.id] && (
                   <div className="mt-3 rounded-2xl overflow-hidden border border-[var(--border-card)] bg-black/5">
                     {post.mediaType === "video" ? (
                       <video
-                        src={post.mediaUrl}
+                        src={resolveAppAssetUrl(post.mediaUrl)}
                         controls
                         playsInline
                         preload="metadata"
+                        onError={() => setBrokenMedia((prev) => ({ ...prev, [post.id]: true }))}
                         className="w-full max-h-[420px] object-contain bg-black"
                       />
                     ) : (
                       <img
-                        src={post.mediaUrl}
+                        src={resolveAppAssetUrl(post.mediaUrl)}
                         alt={post.title || copy.postKindMoment}
                         loading="lazy"
+                        onError={() => setBrokenMedia((prev) => ({ ...prev, [post.id]: true }))}
                         className="w-full max-h-[420px] object-cover"
                       />
                     )}

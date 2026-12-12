@@ -9,6 +9,7 @@ import {
   splitBio
 } from "../bioUtils";
 import { ACADEMIC_LEVELS_BY_LANG, type ProfileCopy } from "../i18n";
+import { resolveAppAssetUrl } from "../../lib/mediaUrl";
 import {
   DEFAULT_CAMPUS_COVER_URL,
   compressImageFileToDataUrl,
@@ -55,6 +56,8 @@ export function EditProfileSheet({
   const [institutions, setInstitutions] = useState<AcademicInstitution[]>([]);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [defaultCoverFailed, setDefaultCoverFailed] = useState(false);
+  const [uniCoverFailed, setUniCoverFailed] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -142,6 +145,14 @@ export function EditProfileSheet({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    setErrorMsg(null);
+    const readFailedMsg =
+      lang === "ar"
+        ? "تعذّر قراءة ملف الصورة. تأكد من سلامة الملف أو اختر صورة أخرى."
+        : lang === "fr"
+          ? "Impossible de lire le fichier image. Veuillez choisir une autre image."
+          : "Could not read the selected image file. Please try another image.";
+
     try {
       const dataUrl =
         kind === "avatar"
@@ -150,14 +161,23 @@ export function EditProfileSheet({
       if (kind === "avatar") setAvatarUrl(dataUrl);
       else setCoverUrl(dataUrl);
     } catch {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          if (kind === "avatar") setAvatarUrl(reader.result);
-          else setCoverUrl(reader.result);
-        }
-      };
-      reader.readAsDataURL(file);
+      try {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === "string" && reader.result.startsWith("data:image/")) {
+            if (kind === "avatar") setAvatarUrl(reader.result);
+            else setCoverUrl(reader.result);
+          } else {
+            setErrorMsg(readFailedMsg);
+          }
+        };
+        reader.onerror = () => {
+          setErrorMsg(readFailedMsg);
+        };
+        reader.readAsDataURL(file);
+      } catch {
+        setErrorMsg(readFailedMsg);
+      }
     }
   };
 
@@ -314,11 +334,16 @@ export function EditProfileSheet({
                     : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                 }`}
               >
-                <img
-                  src={DEFAULT_CAMPUS_COVER_URL}
-                  alt=""
-                  className="w-11 h-7 rounded-md object-cover shrink-0"
-                />
+                {!defaultCoverFailed ? (
+                  <img
+                    src={DEFAULT_CAMPUS_COVER_URL}
+                    alt=""
+                    onError={() => setDefaultCoverFailed(true)}
+                    className="w-11 h-7 rounded-md object-cover shrink-0"
+                  />
+                ) : (
+                  <span className="w-11 h-7 rounded-md bg-[#0E1546] border border-[#D4AE74]/50 shrink-0" />
+                )}
                 <span>{copy.defaultCampusCover}</span>
                 {!coverUrl && <Check className="w-3.5 h-3.5 text-[#C99A5B]" />}
               </button>
@@ -326,20 +351,29 @@ export function EditProfileSheet({
               {matchedInstitution?.coverPath && (
                 <button
                   type="button"
-                  onClick={() => setCoverUrl(matchedInstitution.coverPath || undefined)}
+                  onClick={() =>
+                    setCoverUrl(resolveAppAssetUrl(matchedInstitution.coverPath) || undefined)
+                  }
                   className={`relative overflow-hidden rounded-xl border p-1.5 flex items-center gap-2 text-xs font-bold cursor-pointer ${
+                    coverUrl === resolveAppAssetUrl(matchedInstitution.coverPath) ||
                     coverUrl === matchedInstitution.coverPath
                       ? "border-[#D4AE74] bg-[var(--tag-bg)] text-[var(--tag-text)]"
                       : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                   }`}
                 >
-                  <img
-                    src={matchedInstitution.coverPath}
-                    alt=""
-                    className="w-11 h-7 rounded-md object-cover shrink-0"
-                  />
+                  {!uniCoverFailed ? (
+                    <img
+                      src={resolveAppAssetUrl(matchedInstitution.coverPath)}
+                      alt=""
+                      onError={() => setUniCoverFailed(true)}
+                      className="w-11 h-7 rounded-md object-cover shrink-0"
+                    />
+                  ) : (
+                    <span className="w-11 h-7 rounded-md bg-[#0E1546] border border-[#D4AE74]/50 shrink-0" />
+                  )}
                   <span>{copy.uniCampusCover}</span>
-                  {coverUrl === matchedInstitution.coverPath && (
+                  {(coverUrl === resolveAppAssetUrl(matchedInstitution.coverPath) ||
+                    coverUrl === matchedInstitution.coverPath) && (
                     <Check className="w-3.5 h-3.5 text-[#C99A5B]" />
                   )}
                 </button>

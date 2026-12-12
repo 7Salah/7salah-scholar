@@ -77,7 +77,18 @@ export async function fetchJsonWithTimeout<T>(
 ): Promise<T> {
   const res = await fetchWithTimeout(input, init, timeoutMs);
   const text = await res.text();
-  const parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  let parsed: Record<string, unknown> = {};
+  if (text) {
+    const trimmed = text.trim();
+    if (trimmed.startsWith("<")) {
+      throw new Error(res.ok ? "Unexpected HTML response" : `HTTP ${res.status}`);
+    }
+    try {
+      parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    } catch {
+      throw new Error(res.ok ? "Invalid JSON response" : `HTTP ${res.status}`);
+    }
+  }
   if (!res.ok) {
     const msg =
       (parsed && (parsed.error || parsed.message)) || `HTTP ${res.status}`;
@@ -91,6 +102,7 @@ export interface UseSwrResult<T> {
   loading: boolean;
   refreshing: boolean;
   error: string | null;
+  staleError: string | null;
   retry: () => void;
   setData: (next: T | ((prev: T | null) => T)) => void;
 }
@@ -107,6 +119,7 @@ export function useSwrResource<T>(
   const [loading, setLoading] = useState<boolean>(() => enabled && readSwrCache<T>(cacheKey) === null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [staleError, setStaleError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   const fetcherRef = useRef(fetcher);
@@ -139,6 +152,7 @@ export function useSwrResource<T>(
     const timer = window.setTimeout(() => {
       controller.abort();
     }, timeoutMs);
+    let raceTimer: number | undefined;
 
     if (cached !== null) {
       setRefreshing(true);
@@ -146,11 +160,12 @@ export function useSwrResource<T>(
       setLoading(true);
     }
     setError(null);
+    setStaleError(null);
 
     Promise.race([
       fetcherRef.current(controller.signal),
       new Promise<never>((_, reject) => {
-        window.setTimeout(() => reject(new Error("Request timed out")), timeoutMs);
+        raceTimer = window.setTimeout(() => reject(new Error("Request timed out")), timeoutMs);
       })
     ])
       .then((fresh) => {
@@ -158,6 +173,7 @@ export function useSwrResource<T>(
         writeSwrCache(cacheKey, fresh);
         setDataState(fresh);
         setError(null);
+        setStaleError(null);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -167,10 +183,13 @@ export function useSwrResource<T>(
             : "Failed to load data";
         if (cached === null) {
           setError(msg);
+        } else {
+          setStaleError(msg);
         }
       })
       .finally(() => {
         window.clearTimeout(timer);
+        if (raceTimer !== undefined) window.clearTimeout(raceTimer);
         if (cancelled) return;
         setLoading(false);
         setRefreshing(false);
@@ -179,6 +198,7 @@ export function useSwrResource<T>(
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      if (raceTimer !== undefined) window.clearTimeout(raceTimer);
       controller.abort();
     };
   }, [cacheKey, enabled, timeoutMs, reloadTick]);
@@ -187,5 +207,5 @@ export function useSwrResource<T>(
     setReloadTick((n) => n + 1);
   }, []);
 
-  return { data, loading, refreshing, error, retry, setData };
+  return { data, loading, refreshing, error, staleError, retry, setData };
 }

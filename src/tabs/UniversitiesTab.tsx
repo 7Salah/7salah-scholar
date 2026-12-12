@@ -49,6 +49,7 @@ interface NationalInstitution {
   descriptionAr?: string | null;
   descriptionFr?: string | null;
   coverPath?: string | null;
+  logoPath?: string | null;
   memberCount?: number;
   joined?: boolean;
   faculties?: Array<{ nameAr: string; nameFr: string; specialties?: string[] }>;
@@ -80,28 +81,29 @@ type SelectedDetail =
   | { kind: "national"; item: NationalInstitution }
   | { kind: "global"; item: GlobalUniversity };
 
-const COVER_FALLBACK_POOL = [
-  "campus-covers/oran-mediterranean.jpg",
-  "campus-covers/oran-usto-tower.jpg",
-  "campus-covers/oran-belgaid-campus.jpg",
-  "campus-covers/oran-polytech-campus.jpg",
-  "campus-covers/polytech-lab.jpg",
-  "campus-covers/biomed-research.jpg"
-];
-
-function assetPath(relPath?: string | null, seedKey = "default"): string {
+function verifiedMediaUrl(relPath?: string | null): string | null {
+  if (!relPath || !relPath.trim()) return null;
+  const trimmed = relPath.trim();
+  // Exclude generic shared stock/AI campus-covers; keep only authentic institution-media or direct URLs
+  if (/campus-covers\//i.test(trimmed)) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
   const base = import.meta.env.BASE_URL || "/";
-  if (relPath && /^https?:\/\//i.test(relPath)) return relPath;
-  if (relPath && relPath.trim()) {
-    const clean = relPath.replace(/^\/+/, "");
-    return `${base}${clean}`;
+  const clean = trimmed.replace(/^\/+/, "");
+  return `${base}${clean}`;
+}
+
+function buildIdentityMonogram(shortName?: string | null, fallbackCode?: string, fallbackName?: string): string {
+  const s = (shortName || "").trim();
+  if (s && s.length <= 10) return s;
+  if (fallbackCode && fallbackCode.trim()) return fallbackCode.trim().toUpperCase();
+  const words = (fallbackName || "U")
+    .replace(/[-–—]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length >= 2) {
+    return `${Array.from(words[0])[0] || ""}${Array.from(words[1])[0] || ""}`.toUpperCase();
   }
-  let hash = 0;
-  for (let i = 0; i < seedKey.length; i++) {
-    hash = ((hash << 5) - hash + seedKey.charCodeAt(i)) | 0;
-  }
-  const picked = COVER_FALLBACK_POOL[Math.abs(hash) % COVER_FALLBACK_POOL.length];
-  return `${base}${picked}`;
+  return Array.from(words[0] || "U").slice(0, 2).join("").toUpperCase();
 }
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -346,6 +348,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
   const [countryFilter, setCountryFilter] = useState("");
   const [selectedDetail, setSelectedDetail] = useState<SelectedDetail | null>(null);
   const [joiningId, setJoiningId] = useState<number | null>(null);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   // Wayfinder state
   const [wayfinderTarget, setWayfinderTarget] = useState<{
@@ -356,6 +359,10 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
   const [userCoords, setUserCoords] = useState<[number, number] | null>(null);
   const [locating, setLocating] = useState(false);
   const [geoErr, setGeoErr] = useState<string | null>(null);
+
+  const markImageBroken = (url: string) => {
+    setBrokenImages((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  };
 
   // SWR + 8s AbortController timeout with static JSON fallback if DB/API unavailable
   const nationalSwr = useSwrResource<NationalBundle>(
@@ -585,28 +592,37 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
 
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-4">
-      {/* Universities Hero — Explicitly full opacity (zero fade/transparency overlay) */}
+      {/* Universities Hero — Full-width horizontal text block + responsive scope switcher */}
       <section
-        className="univ-hero rounded-[22px] p-5 sm:p-6 border border-[#D4AE74]/45 shadow-[var(--card-shadow)] space-y-4 text-white"
+        className="univ-hero rounded-[22px] p-4 sm:p-6 border border-[#D4AE74]/45 shadow-[var(--card-shadow)] space-y-4 text-white overflow-hidden"
         style={{
           opacity: 1,
           animation: "none",
           background: "linear-gradient(135deg, #050A2E 0%, #0E1546 58%, #14226B 100%)"
         }}
       >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden border border-[#D4AE74]/70 bg-[#050A2E] shrink-0">
-              <img src={emblemSrc} alt="7Salah Scholar" className="w-full h-full object-cover" />
+        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 w-full">
+          <div className="flex items-start gap-3 sm:gap-3.5 w-full lg:flex-1 min-w-0">
+            <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl overflow-hidden border border-[#D4AE74]/70 bg-[#050A2E] shrink-0 flex items-center justify-center">
+              {!brokenImages[emblemSrc] ? (
+                <img
+                  src={emblemSrc}
+                  alt="7Salah Scholar"
+                  onError={() => markImageBroken(emblemSrc)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <GraduationCap className="w-6 h-6 text-[#F4D992]" aria-hidden="true" />
+              )}
             </div>
-            <div className="min-w-0">
-              <p className="text-[11px] font-extrabold tracking-wide text-[#E5C793] uppercase">
+            <div className="flex-1 min-w-0 w-full">
+              <p className="text-[11px] font-extrabold tracking-wide text-[#E5C793] uppercase break-words">
                 {copy.heroEyebrow}
               </p>
-              <h1 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5 leading-snug">
+              <h1 className="text-lg sm:text-2xl font-extrabold text-white mt-0.5 leading-snug break-words">
                 {copy.heroTitle}
               </h1>
-              <p className="text-xs sm:text-sm text-[#DCE4FA] mt-1 leading-relaxed max-w-3xl">
+              <p className="text-xs sm:text-sm text-[#DCE4FA] mt-1 leading-relaxed max-w-3xl break-words">
                 {copy.heroSubtitle}
               </p>
             </div>
@@ -615,35 +631,35 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
           {/* Scope Toggle: National vs Global */}
           <div
             role="tablist"
-            className="inline-flex rounded-xl bg-[#050A2E] p-1 border border-[#D4AE74]/45 shrink-0"
+            className="grid grid-cols-2 w-full lg:w-auto lg:inline-flex rounded-xl bg-[#050A2E] p-1 border border-[#D4AE74]/45 shrink-0 gap-1"
           >
             <button
               type="button"
               role="tab"
               aria-selected={scope === "national"}
               onClick={() => setScope("national")}
-              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`min-h-[40px] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 text-center leading-tight cursor-pointer transition-colors ${
                 scope === "national"
                   ? "btn-gold-gradient text-[#050A2E]"
                   : "text-[#D7E0F7] hover:text-white"
               }`}
             >
-              <GraduationCap className="w-4 h-4" />
-              <span>{copy.nationalTab}</span>
+              <GraduationCap className="w-4 h-4 shrink-0" />
+              <span className="whitespace-normal sm:whitespace-nowrap">{copy.nationalTab}</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={scope === "global"}
               onClick={() => setScope("global")}
-              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`min-h-[40px] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 text-center leading-tight cursor-pointer transition-colors ${
                 scope === "global"
                   ? "btn-gold-gradient text-[#050A2E]"
                   : "text-[#D7E0F7] hover:text-white"
               }`}
             >
-              <Globe2 className="w-4 h-4" />
-              <span>{copy.globalTab}</span>
+              <Globe2 className="w-4 h-4 shrink-0" />
+              <span className="whitespace-normal sm:whitespace-nowrap">{copy.globalTab}</span>
             </button>
           </div>
         </div>
@@ -695,12 +711,12 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
           </div>
 
           {scope === "national" ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto">
               <select
                 value={wilayaFilter}
                 onChange={(e) => setWilayaFilter(e.target.value)}
                 aria-label={copy.allWilayas}
-                className="min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
+                className="w-full sm:w-auto min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
               >
                 <option value="">{copy.allWilayas}</option>
                 {wilayaList.map((w) => (
@@ -714,7 +730,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                 value={regionFilter}
                 onChange={(e) => setRegionFilter(e.target.value)}
                 aria-label={copy.allRegions}
-                className="min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
+                className="w-full sm:w-auto min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
               >
                 <option value="">{copy.allRegions}</option>
                 {Object.entries(copy.regions).map(([k, v]) => (
@@ -728,7 +744,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
                 aria-label={copy.allTypes}
-                className="min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
+                className="w-full sm:w-auto min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
               >
                 <option value="">{copy.allTypes}</option>
                 {Object.entries(copy.types).map(([k, v]) => (
@@ -743,7 +759,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
               value={countryFilter}
               onChange={(e) => setCountryFilter(e.target.value)}
               aria-label={copy.allCountries}
-              className="min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
+              className="w-full sm:w-auto min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs sm:text-sm font-bold text-[var(--text-primary)]"
             >
               <option value="">{copy.allCountries}</option>
               {GLOBAL_COUNTRIES.map((c) => (
@@ -802,7 +818,11 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredNational.map((inst) => {
                 const enrich = ORAN_ENRICHMENTS[inst.slug];
-                const coverUrl = assetPath(inst.coverPath || enrich?.coverPath, inst.slug);
+                const coverUrl = verifiedMediaUrl(inst.coverPath);
+                const logoUrl = verifiedMediaUrl(inst.logoPath);
+                const hasRealCover = Boolean(coverUrl && !brokenImages[coverUrl]);
+                const hasRealLogo = Boolean(logoUrl && !brokenImages[logoUrl]);
+                const monogram = buildIdentityMonogram(inst.shortName, inst.wilayaCode, inst.nameFr || inst.nameAr);
                 const coords = enrich?.coords || WILAYA_COORDS[inst.wilayaCode];
                 const title = lang === "ar" ? inst.nameAr : inst.nameFr || inst.nameAr;
                 const secondary = lang === "ar" ? inst.nameFr : inst.nameAr;
@@ -829,24 +849,45 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                     <button
                       type="button"
                       onClick={() => setSelectedDetail({ kind: "national", item: inst })}
-                      className="relative h-40 w-full bg-[#050A2E] overflow-hidden text-start cursor-pointer"
+                      className="relative h-40 w-full bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden text-start cursor-pointer"
                     >
-                      <img
-                        src={coverUrl}
-                        alt={title}
-                        loading="lazy"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = assetPath(null, inst.slug);
-                        }}
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/25 to-transparent" />
+                      {hasRealCover && coverUrl ? (
+                        <img
+                          src={coverUrl}
+                          alt={title}
+                          loading="lazy"
+                          onError={() => markImageBroken(coverUrl)}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center px-4 pb-3 pt-6 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.18),transparent_60%)]">
+                          {hasRealLogo && logoUrl ? (
+                            <div className="w-16 h-16 rounded-2xl bg-white/95 border-2 border-[#D4AE74] p-1.5 shadow-lg flex items-center justify-center overflow-hidden">
+                              <img
+                                src={logoUrl}
+                                alt={title}
+                                loading="lazy"
+                                onError={() => markImageBroken(logoUrl)}
+                                className="w-full h-full object-contain"
+                              />
+                            </div>
+                          ) : (
+                            <div className="w-16 h-16 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74]/80 shadow-lg flex flex-col items-center justify-center px-1.5">
+                              <GraduationCap className="w-4 h-4 text-[#D4AE74] mb-0.5" />
+                              <span className="text-[11px] font-extrabold text-[#F4D992] tracking-wider truncate max-w-full">
+                                {monogram}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/15 to-transparent pointer-events-none" />
                       <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2">
-                        <span className="px-2.5 py-1 rounded-lg bg-[#050A2E]/85 border border-[#D4AE74]/60 text-[11px] font-extrabold text-[#F3D286]">
+                        <span className="px-2.5 py-1 rounded-lg bg-[#050A2E]/85 border border-[#D4AE74]/60 text-[11px] font-extrabold text-[#F3D286] truncate max-w-[65%]">
                           {copy.types[inst.institutionType] || inst.institutionType}
                         </span>
                         {inst.wilayaCode === "31" && (
-                          <span className="px-2.5 py-1 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold">
+                          <span className="px-2.5 py-1 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold shrink-0">
                             {copy.oranBadge}
                           </span>
                         )}
@@ -939,6 +980,9 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                 : lang === "fr"
                   ? g.distinctionFr
                   : g.distinctionEn;
+            const coverUrl = verifiedMediaUrl(g.coverPath);
+            const hasRealCover = Boolean(coverUrl && !brokenImages[coverUrl]);
+            const monogram = buildIdentityMonogram(g.shortName, g.countryCode, g.nameEn);
 
             return (
               <article
@@ -948,27 +992,36 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                 <button
                   type="button"
                   onClick={() => setSelectedDetail({ kind: "global", item: g })}
-                  className="relative h-40 w-full bg-[#050A2E] overflow-hidden text-start cursor-pointer"
+                  className="relative h-40 w-full bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden text-start cursor-pointer"
                 >
-                  <img
-                    src={assetPath(g.coverPath, g.slug)}
-                    alt={title}
-                    loading="lazy"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = assetPath(null, g.slug);
-                    }}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/25 to-transparent" />
+                  {hasRealCover && coverUrl ? (
+                    <img
+                      src={coverUrl}
+                      alt={title}
+                      loading="lazy"
+                      onError={() => markImageBroken(coverUrl)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center px-4 pb-3 pt-6 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.18),transparent_60%)]">
+                      <div className="w-16 h-16 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74]/80 shadow-lg flex flex-col items-center justify-center px-1.5">
+                        <Globe2 className="w-4 h-4 text-[#D4AE74] mb-0.5" />
+                        <span className="text-[11px] font-extrabold text-[#F4D992] tracking-wider truncate max-w-full">
+                          {monogram}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/15 to-transparent pointer-events-none" />
                   <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2">
-                    <span className="px-2.5 py-1 rounded-lg bg-[#050A2E]/85 border border-white/25 text-[11px] font-extrabold text-white">
+                    <span className="px-2.5 py-1 rounded-lg bg-[#050A2E]/85 border border-white/25 text-[11px] font-extrabold text-white truncate max-w-[68%]">
                       {countryName}
                     </span>
-                    <span className="px-2 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold tabular-nums">
+                    <span className="px-2 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold tabular-nums shrink-0">
                       {g.establishedYear}
                     </span>
                   </div>
-                  <div className="absolute bottom-2.5 inset-x-3 text-xs font-extrabold text-[#F3D286]">
+                  <div className="absolute bottom-2.5 inset-x-3 text-xs font-extrabold text-[#F3D286] truncate">
                     {g.shortName}
                   </div>
                 </button>
@@ -1031,7 +1084,11 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                 const inst = selectedDetail.item;
                 const enrich = ORAN_ENRICHMENTS[inst.slug];
                 const title = lang === "ar" ? inst.nameAr : inst.nameFr || inst.nameAr;
-                const coverUrl = assetPath(inst.coverPath || enrich?.coverPath, inst.slug);
+                const coverUrl = verifiedMediaUrl(inst.coverPath);
+                const logoUrl = verifiedMediaUrl(inst.logoPath);
+                const hasRealCover = Boolean(coverUrl && !brokenImages[coverUrl]);
+                const hasRealLogo = Boolean(logoUrl && !brokenImages[logoUrl]);
+                const monogram = buildIdentityMonogram(inst.shortName, inst.wilayaCode, inst.nameFr || inst.nameAr);
                 const coords = enrich?.coords || WILAYA_COORDS[inst.wilayaCode];
                 const distinction =
                   lang === "ar"
@@ -1054,9 +1111,36 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
 
                 return (
                   <>
-                    <div className="relative h-48 sm:h-56 bg-[#050A2E]">
-                      <img src={coverUrl} alt={title} className="w-full h-full object-cover" />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/30 to-transparent" />
+                    <div className="relative h-48 sm:h-56 bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden">
+                      {hasRealCover && coverUrl ? (
+                        <img
+                          src={coverUrl}
+                          alt={title}
+                          onError={() => markImageBroken(coverUrl)}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center pb-14 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.22),transparent_60%)]">
+                          {hasRealLogo && logoUrl ? (
+                            <div className="w-20 h-20 rounded-2xl bg-white/95 border-2 border-[#D4AE74] p-2 shadow-xl flex items-center justify-center overflow-hidden">
+                              <img
+                                src={logoUrl}
+                                alt={title}
+                                onError={() => markImageBroken(logoUrl)}
+                                className="w-full h-full object-contain"
+                              />
+                            </div>
+                          ) : (
+                            <div className="w-20 h-20 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74] shadow-xl flex flex-col items-center justify-center px-2">
+                              <GraduationCap className="w-5 h-5 text-[#D4AE74] mb-1" />
+                              <span className="text-xs font-extrabold text-[#F4D992] tracking-wider truncate max-w-full">
+                                {monogram}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/92 via-[#050A2E]/25 to-transparent pointer-events-none" />
                       <button
                         type="button"
                         aria-label={copy.closeBtn}
@@ -1200,16 +1284,31 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                   lang === "ar" ? g.achievementsAr : lang === "fr" ? g.achievementsFr : g.achievementsEn;
                 const majors =
                   lang === "ar" ? g.majorsAr : lang === "fr" ? g.majorsFr : g.majorsEn;
+                const coverUrl = verifiedMediaUrl(g.coverPath);
+                const hasRealCover = Boolean(coverUrl && !brokenImages[coverUrl]);
+                const monogram = buildIdentityMonogram(g.shortName, g.countryCode, g.nameEn);
 
                 return (
                   <>
-                    <div className="relative h-48 sm:h-56 bg-[#050A2E]">
-                      <img
-                        src={assetPath(g.coverPath, g.slug)}
-                        alt={title}
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/30 to-transparent" />
+                    <div className="relative h-48 sm:h-56 bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden">
+                      {hasRealCover && coverUrl ? (
+                        <img
+                          src={coverUrl}
+                          alt={title}
+                          onError={() => markImageBroken(coverUrl)}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center pb-14 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.22),transparent_60%)]">
+                          <div className="w-20 h-20 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74] shadow-xl flex flex-col items-center justify-center px-2">
+                            <Globe2 className="w-5 h-5 text-[#D4AE74] mb-1" />
+                            <span className="text-xs font-extrabold text-[#F4D992] tracking-wider truncate max-w-full">
+                              {monogram}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/92 via-[#050A2E]/25 to-transparent pointer-events-none" />
                       <button
                         type="button"
                         aria-label={copy.closeBtn}

@@ -173,6 +173,8 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
                         onError={(e) => {
                           if (fallbackThumb && e.currentTarget.src !== fallbackThumb) {
                             e.currentTarget.src = fallbackThumb;
+                          } else {
+                            e.currentTarget.style.display = "none";
                           }
                         }}
                         className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"

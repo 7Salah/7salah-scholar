@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Camera, GraduationCap } from "lucide-react";
+import { resolveAppAssetUrl } from "../../lib/mediaUrl";
 import { DEFAULT_CAMPUS_COVER_URL } from "../profileService";
 
 interface ProfileCoverProps {
@@ -18,8 +19,15 @@ export function ProfileCover({
   onEditCover
 }: ProfileCoverProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [defaultFailed, setDefaultFailed] = useState(false);
 
-  const resolvedSrc = !imgFailed && coverUrl ? coverUrl : DEFAULT_CAMPUS_COVER_URL;
+  const normalizedCustom = coverUrl ? resolveAppAssetUrl(coverUrl) : "";
+  const resolvedSrc =
+    !imgFailed && normalizedCustom
+      ? normalizedCustom
+      : !defaultFailed
+        ? DEFAULT_CAMPUS_COVER_URL
+        : "";
 
   useEffect(() => {
     setImgFailed(false);
@@ -32,20 +40,24 @@ export function ProfileCover({
         background: "linear-gradient(125deg, #050A2E 0%, #0E1546 58%, #14226B 100%)"
       }}
     >
-      <img
-        src={resolvedSrc}
-        alt={userName}
-        width={1200}
-        height={320}
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onError={() => {
-          if (coverUrl && !imgFailed) {
-            setImgFailed(true);
-          }
-        }}
-        className="absolute inset-0 w-full h-full object-cover object-left"
-      />
+      {resolvedSrc && (
+        <img
+          src={resolvedSrc}
+          alt={userName}
+          width={1200}
+          height={320}
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => {
+            if (normalizedCustom && !imgFailed) {
+              setImgFailed(true);
+            } else {
+              setDefaultFailed(true);
+            }
+          }}
+          className="absolute inset-0 w-full h-full object-cover object-left"
+        />
+      )}
 
       {/* Navy gradient harmonization veil so custom covers blend cleanly with brand navy */}
       <div

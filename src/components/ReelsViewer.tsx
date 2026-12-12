@@ -349,6 +349,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
   const [muted, setMuted] = useState(true);
   const [paused, setPaused] = useState(false);
   const [videoErrors, setVideoErrors] = useState<Record<string, boolean>>({});
+  const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
   const [savedIds, setSavedIds] = useState<Set<string>>(() => getSavedSet(actor.id));
   const [xpSummary, setXpSummary] = useState(() => getClientXpSummary());
 
@@ -1064,10 +1065,16 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                     className="flex items-center gap-2.5 text-start cursor-pointer group"
                   >
                     <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-[#D4AE74] bg-[#14226B] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
-                      {reel.authorAvatarUrl ? (
+                      {reel.authorAvatarUrl && !brokenAvatars[reel.authorAvatarUrl] ? (
                         <img
-                          src={reel.authorAvatarUrl}
+                          src={resolveMediaSrc(reel.authorAvatarUrl)}
                           alt={reel.authorName}
+                          onError={() =>
+                            setBrokenAvatars((prev) => ({
+                              ...prev,
+                              [reel.authorAvatarUrl!]: true
+                            }))
+                          }
                           className="w-full h-full object-cover"
                         />
                       ) : (

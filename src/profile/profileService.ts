@@ -42,10 +42,21 @@ async function fetchJsonWithTimeout<T>(url: string, init?: RequestInit): Promise
       signal: controller.signal
     });
     const text = await res.text();
-    const data = text ? JSON.parse(text) : {};
+    let data: Record<string, unknown> = {};
+    if (text) {
+      const trimmed = text.trim();
+      if (trimmed.startsWith("<")) {
+        throw new Error(res.ok ? "Unexpected HTML response" : `Request failed (${res.status})`);
+      }
+      try {
+        data = JSON.parse(trimmed) as Record<string, unknown>;
+      } catch {
+        throw new Error(res.ok ? "Invalid JSON response" : `Request failed (${res.status})`);
+      }
+    }
     if (!res.ok) {
       const msg = (data && (data.error || data.message)) || `Request failed (${res.status})`;
-      const err = new Error(msg) as Error & { status?: number };
+      const err = new Error(String(msg)) as Error & { status?: number };
       err.status = res.status;
       throw err;
     }
@@ -193,17 +204,34 @@ export function buildImmediateOwnerProfile(user: User | null, lang: Language): U
 export async function fetchInstitutionsCatalog(): Promise<AcademicInstitution[]> {
   if (institutionsCache) return institutionsCache;
   if (!institutionsPromise) {
-    institutionsPromise = fetchJsonWithTimeout<{ institutions?: AcademicInstitution[] }>(
-      "/api/institutions"
-    )
-      .then((res) => {
-        institutionsCache = Array.isArray(res.institutions) ? res.institutions : [];
+    institutionsPromise = (async () => {
+      try {
+        const res = await fetchJsonWithTimeout<{ institutions?: AcademicInstitution[] }>(
+          "/api/institutions"
+        );
+        if (Array.isArray(res.institutions) && res.institutions.length > 0) {
+          institutionsCache = res.institutions;
+          return institutionsCache;
+        }
+      } catch {
+        // Fallback to bundled static dataset (works offline & on GitHub Pages)
+      }
+
+      try {
+        const base = import.meta.env.BASE_URL || "/";
+        const normalizedBase = base.endsWith("/") ? base : `${base}/`;
+        const fallbackRes = await fetchJsonWithTimeout<AcademicInstitution[]>(
+          `${normalizedBase}data/algerian-institutions.json`
+        );
+        institutionsCache = Array.isArray(fallbackRes)
+          ? fallbackRes.map((item, idx) => ({ ...item, id: item.id || idx + 1 }))
+          : [];
         return institutionsCache;
-      })
-      .catch(() => {
+      } catch {
         institutionsPromise = null;
         return [];
-      });
+      }
+    })();
   }
   return institutionsPromise;
 }

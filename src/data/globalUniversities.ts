@@ -46,7 +46,7 @@ export interface GlobalUniversity extends UnivEnrichment {
   cityEn: string;
   cityFr: string;
   establishedYear: number;
-  coverPath: string;
+  coverPath?: string;
   officialWebsite: string;
   mapQuery: string;
   distinctionAr: string;
@@ -113,7 +113,6 @@ export const GLOBAL_COUNTRIES: CountryMeta[] = [
 
 export const ORAN_ENRICHMENTS: Record<string, UnivEnrichment> = {
   "univ-oran-1": {
-    "coverPath": "campus-covers/oran-mediterranean.jpg",
     "coords": [
       35.6508,
       -0.6256
@@ -154,7 +153,6 @@ export const ORAN_ENRICHMENTS: Record<string, UnivEnrichment> = {
     "mapQuery": "Université Oran 1 Ahmed Ben Bella Es Senia Oran Algeria"
   },
   "usto-mb": {
-    "coverPath": "campus-covers/oran-usto-tower.jpg",
     "coords": [
       35.7061,
       -0.5795
@@ -195,7 +193,6 @@ export const ORAN_ENRICHMENTS: Record<string, UnivEnrichment> = {
     "mapQuery": "Université des Sciences et de la Technologie d'Oran Mohamed Boudiaf USTO Oran Algeria"
   },
   "univ-oran-2": {
-    "coverPath": "campus-covers/oran-belgaid-campus.jpg",
     "coords": [
       35.7369,
       -0.5284
@@ -236,7 +233,6 @@ export const ORAN_ENRICHMENTS: Record<string, UnivEnrichment> = {
     "mapQuery": "Université Oran 2 Mohamed Ben Ahmed Belgaid Oran Algeria"
   },
   "enpo-ma-oran": {
-    "coverPath": "campus-covers/oran-polytech-campus.jpg",
     "coords": [
       35.6472,
       -0.6184
@@ -277,7 +273,6 @@ export const ORAN_ENRICHMENTS: Record<string, UnivEnrichment> = {
     "mapQuery": "École Nationale Polytechnique d'Oran Maurice Audin Oran Algeria"
   },
   "ese-oran": {
-    "coverPath": "campus-covers/oran-mediterranean.jpg",
     "coords": [
       35.7294,
       -0.5418
@@ -318,7 +313,6 @@ export const ORAN_ENRICHMENTS: Record<string, UnivEnrichment> = {
     "mapQuery": "École Supérieure d'Économie d'Oran Oran Algeria"
   },
   "esgee-oran": {
-    "coverPath": "campus-covers/polytech-lab.jpg",
     "coords": [
       35.7135,
       -0.5621
@@ -359,7 +353,6 @@ export const ORAN_ENRICHMENTS: Record<string, UnivEnrichment> = {
     "mapQuery": "ESGEE Ecole Superieure en Genie Electrique et Energetique Oran Algeria"
   },
   "essbo-oran": {
-    "coverPath": "campus-covers/biomed-research.jpg",
     "coords": [
       35.7248,
       -0.5382
@@ -400,7 +393,6 @@ export const ORAN_ENRICHMENTS: Record<string, UnivEnrichment> = {
     "mapQuery": "École Supérieure des Sciences Biologiques d'Oran ESSBO Oran Algeria"
   },
   "ens-oran": {
-    "coverPath": "campus-covers/oran-belgaid-campus.jpg",
     "coords": [
       35.7341,
       -0.5315
@@ -737,7 +729,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Cambridge, MA",
     "cityFr": "Cambridge, MA",
     "establishedYear": 1861,
-    "coverPath": "campus-covers/polytech-lab.jpg",
     "officialWebsite": "https://www.mit.edu",
     "mapQuery": "Massachusetts Institute of Technology Cambridge MA",
     "distinctionAr": "المؤسسة الأولى عالمياً في الهندسة والذكاء الاصطناعي والابتكار التطبيقي.",
@@ -793,7 +784,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Stanford, CA",
     "cityFr": "Stanford, CA",
     "establishedYear": 1885,
-    "coverPath": "campus-covers/oran-mediterranean.jpg",
     "officialWebsite": "https://www.stanford.edu",
     "mapQuery": "Stanford University California",
     "distinctionAr": "القلب البحثي لوادي السيليكون ومنصة تأسيس أبرز الشركات التكنولوجية والأبحاث البيوطبية.",
@@ -849,7 +839,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Cambridge, MA",
     "cityFr": "Cambridge, MA",
     "establishedYear": 1636,
-    "coverPath": "campus-covers/oxford-heritage.jpg",
     "officialWebsite": "https://www.harvard.edu",
     "mapQuery": "Harvard University Cambridge MA",
     "distinctionAr": "أقدم جامعة أمريكية وأكبر مكتبة أكاديمية في العالم بمرجعية عالمية في الطب والقانون والإدارة.",
@@ -905,7 +894,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Pasadena, CA",
     "cityFr": "Pasadena, CA",
     "establishedYear": 1891,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://www.caltech.edu",
     "mapQuery": "Caltech Pasadena California",
     "distinctionAr": "نخبة البحث الأساسي في الفيزياء الفلكية والهندسة الفضائية وإدارة مختبر الدفع النفاث لـ NASA.",
@@ -961,7 +949,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Berkeley, CA",
     "cityFr": "Berkeley, CA",
     "establishedYear": 1868,
-    "coverPath": "campus-covers/oran-mediterranean.jpg",
     "officialWebsite": "https://www.berkeley.edu",
     "mapQuery": "University of California Berkeley",
     "distinctionAr": "الجامعة الحكومية الأبرز عالمياً في البرمجيات مفتوحة المصدر، الكيمياء، والفيزياء النووية.",
@@ -1017,7 +1004,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Princeton, NJ",
     "cityFr": "Princeton, NJ",
     "establishedYear": 1746,
-    "coverPath": "campus-covers/oxford-heritage.jpg",
     "officialWebsite": "https://www.princeton.edu",
     "mapQuery": "Princeton University New Jersey",
     "distinctionAr": "مركز عالمي للرياضيات النظرية والفيزياء والعلوم السياسية والتركيز الفردي على البحث الأكاديمي.",
@@ -1073,7 +1059,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Oxford",
     "cityFr": "Oxford",
     "establishedYear": 1096,
-    "coverPath": "campus-covers/oxford-heritage.jpg",
     "officialWebsite": "https://www.ox.ac.uk",
     "mapQuery": "University of Oxford United Kingdom",
     "distinctionAr": "أقدم جامعة في العالم الناطق بالإنجليزية بنظام تعليمي فردي فريد (Tutorials) وإرث علمي عريق.",
@@ -1129,7 +1114,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Cambridge",
     "cityFr": "Cambridge",
     "establishedYear": 1209,
-    "coverPath": "campus-covers/oxford-heritage.jpg",
     "officialWebsite": "https://www.cam.ac.uk",
     "mapQuery": "University of Cambridge United Kingdom",
     "distinctionAr": "مركز تاريخي لاكتشاف بنية الحمض النووي والفيزياء الكلاسيكية والحوسبة والذكاء الاصطناعي.",
@@ -1185,7 +1169,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "London",
     "cityFr": "Londres",
     "establishedYear": 1907,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://www.imperial.ac.uk",
     "mapQuery": "Imperial College London South Kensington",
     "distinctionAr": "الجامعة البريطانية الوحيدة المتخصصة حصرياً في العلوم، الهندسة، الطب، وإدارة الأعمال التقنية.",
@@ -1241,7 +1224,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "London",
     "cityFr": "Londres",
     "establishedYear": 1826,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://www.ucl.ac.uk",
     "mapQuery": "University College London Bloomsbury London",
     "distinctionAr": "مؤسسة شاملة في قلب لندن تجمع العمارة والعلوم العصبية والذكاء الاصطناعي.",
@@ -1297,7 +1279,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Edinburgh, Scotland",
     "cityFr": "Édimbourg",
     "establishedYear": 1583,
-    "coverPath": "campus-covers/oxford-heritage.jpg",
     "officialWebsite": "https://www.ed.ac.uk",
     "mapQuery": "University of Edinburgh Scotland",
     "distinctionAr": "عاصمة الذكاء الاصطناعي والأنظمة الموزعة في أوروبا ومهد أبحاث الوراثة السريرية.",
@@ -1353,7 +1334,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "London",
     "cityFr": "Londres",
     "establishedYear": 1895,
-    "coverPath": "campus-covers/oxford-heritage.jpg",
     "officialWebsite": "https://www.lse.ac.uk",
     "mapQuery": "London School of Economics Houghton Street London",
     "distinctionAr": "المدرسة المرجعية عالمياً في الاقتصاد، السياسات العامة، القانون الدولي، وعلم الاجتماع.",
@@ -1409,7 +1389,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Paris",
     "cityFr": "Paris",
     "establishedYear": 1257,
-    "coverPath": "campus-covers/sorbonne-paris-campus.jpg",
     "officialWebsite": "https://www.sorbonne-universite.fr",
     "mapQuery": "Sorbonne Université Campus Pierre et Marie Curie Paris",
     "distinctionAr": "جامعة فرنسية متعددة التخصصات تجمع العلوم الدقيقة والطب والآداب في قلب الحي اللاتيني.",
@@ -1465,7 +1444,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Palaiseau, Paris",
     "cityFr": "Palaiseau",
     "establishedYear": 1794,
-    "coverPath": "campus-covers/polytech-lab.jpg",
     "officialWebsite": "https://www.polytechnique.edu",
     "mapQuery": "École Polytechnique Palaiseau France",
     "distinctionAr": "أرقى مدرسة هندسة وعلوم تطبيقية في فرنسا لتكوين النخبة العلمية والصناعية.",
@@ -1521,7 +1499,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Paris",
     "cityFr": "Paris",
     "establishedYear": 2010,
-    "coverPath": "campus-covers/sorbonne-paris-campus.jpg",
     "officialWebsite": "https://psl.eu",
     "mapQuery": "Université PSL Rue Mazarine Paris",
     "distinctionAr": "تجمّع نخبوي يضم ENS ومين باريس ومرصد باريس ومعهد كوري في أعلى التصنيفات العالمية.",
@@ -1577,7 +1554,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Gif-sur-Yvette",
     "cityFr": "Gif-sur-Yvette",
     "establishedYear": 2019,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://www.universite-paris-saclay.fr",
     "mapQuery": "Université Paris Saclay Gif sur Yvette",
     "distinctionAr": "القطب الأول أوروبياً وعالمياً في الرياضيات والفيزياء المكثفة والبحث التعاوني مع CNRS وCEA.",
@@ -1633,7 +1609,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Paris",
     "cityFr": "Paris",
     "establishedYear": 1872,
-    "coverPath": "campus-covers/sorbonne-paris-campus.jpg",
     "officialWebsite": "https://www.sciencespo.fr",
     "mapQuery": "Sciences Po 27 Rue Saint Guillaume Paris",
     "distinctionAr": "المرجع الفرنكوفوني والدولي الأول في العلوم السياسية، العلاقات الدولية، والقانون العام.",
@@ -1689,7 +1664,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Lyon / Villeurbanne",
     "cityFr": "Lyon / Villeurbanne",
     "establishedYear": 1971,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://www.univ-lyon1.fr",
     "mapQuery": "Université Claude Bernard Lyon 1 Villeurbanne",
     "distinctionAr": "قطب فرنسي بارز في الصحة والسرطانيات وعلوم الأحياء والفيزياء والكيمياء التطبيقية.",
@@ -1745,7 +1719,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Munich",
     "cityFr": "Munich",
     "establishedYear": 1868,
-    "coverPath": "campus-covers/polytech-lab.jpg",
     "officialWebsite": "https://www.tum.de",
     "mapQuery": "Technical University of Munich Germany",
     "distinctionAr": "الجامعة التقنية الأولى في ألمانيا وشريك استراتيجي لأكبر مختبرات الروبوتيك والسيارات والطب.",
@@ -1801,7 +1774,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Munich",
     "cityFr": "Munich",
     "establishedYear": 1472,
-    "coverPath": "campus-covers/oxford-heritage.jpg",
     "officialWebsite": "https://www.lmu.de",
     "mapQuery": "LMU Munich Geschwister Scholl Platz",
     "distinctionAr": "أعرق جامعات ألمانيا البحثية في العلوم الأساسية والطب والفلسفة والقانون.",
@@ -1857,7 +1829,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Heidelberg",
     "cityFr": "Heidelberg",
     "establishedYear": 1386,
-    "coverPath": "campus-covers/oxford-heritage.jpg",
     "officialWebsite": "https://www.uni-heidelberg.de",
     "mapQuery": "Heidelberg University Germany",
     "distinctionAr": "أقدم جامعة في ألمانيا ومركز عالمي في أبحاث السرطان وعلم الأحياء الجزيئي والعلوم الإنسانية.",
@@ -1913,7 +1884,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Aachen",
     "cityFr": "Aix-la-Chapelle",
     "establishedYear": 1870,
-    "coverPath": "campus-covers/polytech-lab.jpg",
     "officialWebsite": "https://www.rwth-aachen.de",
     "mapQuery": "RWTH Aachen University Germany",
     "distinctionAr": "أكبر حرم هندسي وصناعي في ألمانيا، متصدرة في الهندسة الميكانيكية والإنتاج والأتمتة.",
@@ -1969,7 +1939,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Berlin",
     "cityFr": "Berlin",
     "establishedYear": 1810,
-    "coverPath": "campus-covers/oxford-heritage.jpg",
     "officialWebsite": "https://www.hu-berlin.de",
     "mapQuery": "Humboldt University Unter den Linden Berlin",
     "distinctionAr": "نموذج الجامعة البحثية الحديثة (النموذج الهومبولتي) التي جمعت بين البحث والتدريس.",
@@ -2025,7 +1994,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Karlsruhe",
     "cityFr": "Karlsruhe",
     "establishedYear": 1825,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://www.kit.edu",
     "mapQuery": "Karlsruhe Institute of Technology Germany",
     "distinctionAr": "دمج فريد بين جامعة بحثية ومركز هلمهولتز القومي لأبحاث الطاقة والمعلوماتية.",
@@ -2081,7 +2049,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Zurich",
     "cityFr": "Zurich",
     "establishedYear": 1855,
-    "coverPath": "campus-covers/polytech-lab.jpg",
     "officialWebsite": "https://ethz.ch",
     "mapQuery": "ETH Zurich Switzerland",
     "distinctionAr": "أفضل جامعة في قارة أوروبا في العلوم الهندسية والرياضيات، تخرّج منها ألبرت أينشتاين.",
@@ -2137,7 +2104,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Lausanne",
     "cityFr": "Lausanne",
     "establishedYear": 1853,
-    "coverPath": "campus-covers/oran-mediterranean.jpg",
     "officialWebsite": "https://www.epfl.ch",
     "mapQuery": "EPFL Lausanne Switzerland",
     "distinctionAr": "قطب فرنكوفوني عالمي مطل على بحيرة ليمان، متميز في الروبوتيك والطاقات المتجددة وعلوم الدماغ.",
@@ -2193,7 +2159,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Zurich",
     "cityFr": "Zurich",
     "establishedYear": 1833,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://www.uzh.ch",
     "mapQuery": "University of Zurich Rämistrasse",
     "distinctionAr": "أكبر جامعة بحثية في سويسرا ومركز مرجعي في الطب السريري والمناعة والعلوم الاقتصادية.",
@@ -2249,7 +2214,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Geneva",
     "cityFr": "Genève",
     "establishedYear": 1559,
-    "coverPath": "campus-covers/oxford-heritage.jpg",
     "officialWebsite": "https://www.unige.ch",
     "mapQuery": "Université de Genève Rue du Général Dufour",
     "distinctionAr": "موقع استراتيجي بجوار الأمم المتحدة ومختبر CERN، متفوقة في الفيزياء والترجمة والقانون الدولي.",
@@ -2305,7 +2269,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Basel",
     "cityFr": "Bâle",
     "establishedYear": 1460,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://www.unibas.ch",
     "mapQuery": "University of Basel Switzerland",
     "distinctionAr": "أقدم جامعة في سويسرا وعاصمة علوم الصيدلة والنانو والبيولوجيا الجزيئية (Biozentrum).",
@@ -2361,7 +2324,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Toronto, ON",
     "cityFr": "Toronto",
     "establishedYear": 1827,
-    "coverPath": "campus-covers/oxford-heritage.jpg",
     "officialWebsite": "https://www.utoronto.ca",
     "mapQuery": "University of Toronto St George Campus",
     "distinctionAr": "الجامعة الأولى في كندا ومهد أبحاث التعلم العميق الحديثة (مجموعة جيفري هينتون) واكتشاف الأنسولين.",
@@ -2417,7 +2379,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Montreal, QC",
     "cityFr": "Montréal",
     "establishedYear": 1821,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://www.mcgill.ca",
     "mapQuery": "McGill University Montreal Canada",
     "distinctionAr": "مؤسسة دولية مرموقة في مونتريال تشتهر بأبحاث الأعصاب (The Neuro) والذكاء الاصطناعي والقانون.",
@@ -2473,7 +2434,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Vancouver, BC",
     "cityFr": "Vancouver",
     "establishedYear": 1908,
-    "coverPath": "campus-covers/oran-mediterranean.jpg",
     "officialWebsite": "https://www.ubc.ca",
     "mapQuery": "University of British Columbia Vancouver",
     "distinctionAr": "حرم جامعي محيطي مميز يجمع الاستدامة البيئية، علوم الغابات والبحار، والهندسة النظيفة.",
@@ -2529,7 +2489,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Waterloo, ON",
     "cityFr": "Waterloo",
     "establishedYear": 1957,
-    "coverPath": "campus-covers/polytech-lab.jpg",
     "officialWebsite": "https://uwaterloo.ca",
     "mapQuery": "University of Waterloo Ontario Canada",
     "distinctionAr": "رائدة التعليم التعاوني (Co-op) والهندسة الرقمية والحوسبة الكمية في أمريكا الشمالية.",
@@ -2585,7 +2544,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Montreal, QC",
     "cityFr": "Montréal",
     "establishedYear": 1878,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://www.umontreal.ca",
     "mapQuery": "Université de Montréal Canada",
     "distinctionAr": "كبرى الجامعات البحثية الناطقة بالفرنسية في أمريكا الشمالية وموطن معهد MILA للذكاء الاصطناعي.",
@@ -2641,7 +2599,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Tokyo",
     "cityFr": "Tokyo",
     "establishedYear": 1877,
-    "coverPath": "campus-covers/tokyo-modern.jpg",
     "officialWebsite": "https://www.u-tokyo.ac.jp",
     "mapQuery": "University of Tokyo Hongo Campus Japan",
     "distinctionAr": "الجامعة البحثية الأولى في اليابان، تتصدر أبحاث الروبوتات، علوم المواد، والفيزياء النووية.",
@@ -2697,7 +2654,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Kyoto",
     "cityFr": "Kyoto",
     "establishedYear": 1897,
-    "coverPath": "campus-covers/tokyo-modern.jpg",
     "officialWebsite": "https://www.kyoto-u.ac.jp",
     "mapQuery": "Kyoto University Yoshida Campus Japan",
     "distinctionAr": "قلعة الحرية الأكاديمية في اليابان ومنتجة العدد الأكبر من جوائز نوبل في الكيمياء والطب بآسيا.",
@@ -2753,7 +2709,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Tokyo",
     "cityFr": "Tokyo",
     "establishedYear": 1881,
-    "coverPath": "campus-covers/polytech-lab.jpg",
     "officialWebsite": "https://www.isct.ac.jp",
     "mapQuery": "Institute of Science Tokyo Ookayama Campus Japan",
     "distinctionAr": "اندماج رائد بين طوكيو تيك وجامعة طوكيو الطبية لتحويل الهندسة والطب نحو تطبيقات متكاملة.",
@@ -2809,7 +2764,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Osaka",
     "cityFr": "Osaka",
     "establishedYear": 1931,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://www.osaka-u.ac.jp",
     "mapQuery": "Osaka University Suita Campus Japan",
     "distinctionAr": "شريك تاريخي للجامعات الجزائرية (كـ USTO وهران) ومتصدرة في المناعة، الليزر، والروبوتات البشرية.",
@@ -2865,7 +2819,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Sendai",
     "cityFr": "Sendai",
     "establishedYear": 1907,
-    "coverPath": "campus-covers/tokyo-modern.jpg",
     "officialWebsite": "https://www.tohoku.ac.jp",
     "mapQuery": "Tohoku University Sendai Japan",
     "distinctionAr": "رائدة اليابان في علم المعادن والمواد المغناطيسية والأبحاث المتاحة بالكامل باللغة الإنجليزية.",
@@ -2921,7 +2874,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Dhahran",
     "cityFr": "Dhahran",
     "establishedYear": 1963,
-    "coverPath": "campus-covers/polytech-lab.jpg",
     "officialWebsite": "https://www.kfupm.edu.sa",
     "mapQuery": "King Fahd University of Petroleum and Minerals Dhahran",
     "distinctionAr": "الجامعة الهندسية الأولى في العالم العربي في الطاقة، البترول، الذكاء الاصطناعي، وبراءات الاختراع.",
@@ -2977,7 +2929,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Thuwal",
     "cityFr": "Thuwal",
     "establishedYear": 2009,
-    "coverPath": "campus-covers/oran-mediterranean.jpg",
     "officialWebsite": "https://www.kaust.edu.sa",
     "mapQuery": "King Abdullah University of Science and Technology Thuwal",
     "distinctionAr": "جامعة دراسات عليا وبحث علمي عالمية المستوى بمنح كاملة ومختبرات متقدمة على البحر الأحمر.",
@@ -3033,7 +2984,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Riyadh",
     "cityFr": "Riyad",
     "establishedYear": 1957,
-    "coverPath": "campus-covers/biomed-research.jpg",
     "officialWebsite": "https://ksu.edu.sa",
     "mapQuery": "King Saud University Riyadh Saudi Arabia",
     "distinctionAr": "أقدم وأشمل جامعة بحثية في الجزيرة العربية بمدينة طبية متكاملة ومراكز للنانو والصيدلة.",
@@ -3089,7 +3039,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Abu Dhabi",
     "cityFr": "Abou Dabi",
     "establishedYear": 2007,
-    "coverPath": "campus-covers/polytech-lab.jpg",
     "officialWebsite": "https://www.ku.ac.ae",
     "mapQuery": "Khalifa University Abu Dhabi UAE",
     "distinctionAr": "المركز الإماراتي الأول في أبحاث الفضاء، الذكاء الاصطناعي، والهندسة النووية والطاقوية.",
@@ -3145,7 +3094,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Doha",
     "cityFr": "Doha",
     "establishedYear": 1973,
-    "coverPath": "campus-covers/oran-mediterranean.jpg",
     "officialWebsite": "https://www.qu.edu.qa",
     "mapQuery": "Qatar University Doha Qatar",
     "distinctionAr": "مؤسسة وطنية شاملة ببرامج متميزة في الهندسة الكيميائية، القانون، والدراسات الخليجية والعربية.",
@@ -3201,7 +3149,6 @@ export const GLOBAL_UNIVERSITIES: GlobalUniversity[] = [
     "cityEn": "Abu Dhabi",
     "cityFr": "Abou Dabi",
     "establishedYear": 2010,
-    "coverPath": "campus-covers/tokyo-modern.jpg",
     "officialWebsite": "https://nyuad.nyu.edu",
     "mapQuery": "New York University Abu Dhabi Saadiyat Island",
     "distinctionAr": "حرم دولي نخبة يجمع أكثر من 120 جنسية بمنهج أمريكي في العلوم، الآداب، والحوسبة.",
