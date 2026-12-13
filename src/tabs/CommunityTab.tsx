@@ -1585,6 +1585,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               {bundle.groups.map((grp) => {
                 const isMember =
                   Boolean(joinedGroups[grp.id]) ||
+                  Boolean(grp.isVerifiedMember) ||
                   grp.members.some((m) => m.id === actor.id);
                 return (
                   <article
