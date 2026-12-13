@@ -140,7 +140,8 @@ interface GroupTask {
   completedBy: string[];
   createdAt: number;
   updatedAt: number;
-  verifiedProgress?: Record<string, number>;
+  verifiedCompletedByMe?: boolean;
+  verifiedCompletedCount?: number;
   challenge?: { question: string; options: string[] };
 }
 
@@ -731,9 +732,10 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   const loadGroupTasks = async (groupId: string) => {
     setTaskLoading((prev) => ({ ...prev, [groupId]: true }));
     try {
+      const token = await getFreshIdToken();
       const result = await fetchJsonWithTimeout<{ tasks: GroupTask[] }>(
         `/api/groups/${encodeURIComponent(groupId)}/tasks?peerId=${encodeURIComponent(actor.id)}`,
-        {},
+        token ? { headers: { Authorization: `Bearer ${token}` } } : {},
         8000
       );
       setGroupTasks((prev) => ({ ...prev, [groupId]: result.tasks || [] }));
@@ -1651,11 +1653,11 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                                       {task.challenge ? (
                                         <button
                                           type="button"
-                                          disabled={!user?.uid || Boolean(task.verifiedProgress?.[actor.id])}
+                                          disabled={!user?.uid || Boolean(task.verifiedCompletedByMe)}
                                           onClick={() => void answerTaskChallenge(grp.id, task)}
                                           className="w-full min-h-[32px] rounded-lg border border-[var(--gold)] px-2 text-[10px] font-extrabold text-[var(--gold-text)] disabled:opacity-40 disabled:cursor-not-allowed"
                                         >
-                                          {task.verifiedProgress?.[actor.id]
+                                          {task.verifiedCompletedByMe
                                             ? (lang === "ar" ? "✓ حصلت على نقاط هذه المهمة" : "✓ Points earned for this task")
                                             : (lang === "ar" ? "حل سؤال التحدي · 10 نقاط" : "Answer challenge · 10 points")}
                                         </button>
