@@ -1893,6 +1893,29 @@ async function startServer() {
     res.json({ group, room });
   });
 
+  // Verified membership join: preserve legacy member records and add the authenticated Firebase UID as a separate identity.
+  app.post("/api/groups/:id/join-verified", requireAuth, (req: AuthRequest, res) => {
+    const uid = req.user!.uid;
+    const group = store.groups.find((item) => item.id === req.params.id);
+    if (!group) return res.status(404).json({ error: "Group not found" });
+    const inviteCode = cleanStr(req.body?.inviteCode, 20).toUpperCase();
+    if (group.visibility === "private" && inviteCode !== group.inviteCode.toUpperCase()) {
+      return res.status(403).json({ code: "INVITE_REQUIRED", error: "A valid invite code is required for this private group." });
+    }
+    const existing = group.members.find((member) => member.id === uid);
+    if (!existing) {
+      group.members.push({
+        id: uid,
+        name: cleanStr(req.user!.name || req.user!.email || "Scholar", 80),
+        handle: cleanHandle(req.user!.email?.split("@")[0] || "scholar"),
+        joinedAt: Date.now()
+      });
+      group.lastAt = Date.now();
+      scheduleSave();
+    }
+    return res.json({ ok: true, group, alreadyMember: Boolean(existing) });
+  });
+
   app.post("/api/groups/join", (req, res) => {
     const groupId = cleanStr(req.body?.groupId, 100);
     const inviteCode = cleanStr(req.body?.inviteCode, 20).toUpperCase();
