@@ -1922,7 +1922,7 @@ async function startServer() {
     res.json({ group });
   });
 
-  app.get("/api/groups/:id/tasks", (req, res) => {
+  app.get("/api/groups/:id/tasks", async (req, res) => {
     const group = store.groups.find((g) => g.id === req.params.id);
     const peerId = cleanStr(req.query.peerId, 100);
     if (!group) {
@@ -1933,10 +1933,19 @@ async function startServer() {
       res.status(403).json({ error: "Group membership required" });
       return;
     }
+    const auth = await resolveOptionalAuth(req);
+    const verifiedUid = auth.user?.uid || "";
     const tasks = (store.groupTasks[group.id] || []).map((task) => {
-      if (!task.challenge) return task;
-      const { correctOptionIndex: _answer, createdBy: _author, attemptsBy: _attempts, ...publicChallenge } = task.challenge;
-      return { ...task, challenge: publicChallenge };
+      const { verifiedProgress: _progress, challenge: _challenge, ...publicTask } = task;
+      const publicChallenge = task.challenge
+        ? (({ correctOptionIndex: _answer, createdBy: _author, attemptsBy: _attempts, ...safe }) => safe)(task.challenge)
+        : undefined;
+      return {
+        ...publicTask,
+        ...(publicChallenge ? { challenge: publicChallenge } : {}),
+        verifiedCompletedByMe: Boolean(verifiedUid && task.verifiedProgress?.[verifiedUid]),
+        verifiedCompletedCount: Object.keys(task.verifiedProgress || {}).length
+      };
     });
     res.json({ tasks });
   });
@@ -2018,7 +2027,7 @@ async function startServer() {
     const options = Array.isArray(req.body?.options)
       ? req.body.options.map((item: unknown) => cleanStr(item, 120)).filter(Boolean).slice(0, 4)
       : [];
-    const correctOptionIndex = Number(req.body?.correctOptionIndex);
+    const correctOptionIndex = req.body?.correctOptionIndex;
     if (!question || options.length < 2 || options.length > 4 ||
         !Number.isInteger(correctOptionIndex) || correctOptionIndex < 0 || correctOptionIndex >= options.length) {
       return res.status(400).json({ error: "Provide a question, 2–4 options, and a valid correct answer." });
@@ -2049,7 +2058,7 @@ async function startServer() {
     const attemptCount = Number(attempts[uid]) || 0;
     if (attemptCount >= 5) return res.status(429).json({ code: "ATTEMPTS_EXHAUSTED", error: "You have used all attempts for this challenge." });
     attempts[uid] = attemptCount + 1;
-    const answerIndex = Number(req.body?.answerIndex);
+    const answerIndex = req.body?.answerIndex;
     const correct = Number.isInteger(answerIndex) && answerIndex === challenge.correctOptionIndex;
     if (correct) progress[uid] = Date.now();
     task.updatedAt = Date.now();
