@@ -790,8 +790,8 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
 
   const answerTaskChallenge = async (groupId: string, task: GroupTask) => {
     if (!task.challenge) return;
-    const choices = task.challenge.options.map((option, index) => `${index + 1}. ${option}`).join("\\n");
-    const rawAnswer = window.prompt(`${task.challenge.question}\\n\\n${choices}\\n\\n${lang === "ar" ? "اكتب رقم إجابتك:" : "Enter your choice number:"}`);
+    const choices = task.challenge.options.map((option, index) => `${index + 1}. ${option}`).join("\n");
+    const rawAnswer = window.prompt(`${task.challenge.question}\n\n${choices}\n\n${lang === "ar" ? "اكتب رقم إجابتك:" : "Enter your choice number:"}`);
     if (!rawAnswer?.trim()) return;
     try {
       const token = await getFreshIdToken(true);
