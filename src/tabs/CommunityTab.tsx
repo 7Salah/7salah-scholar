@@ -141,6 +141,7 @@ interface GroupTask {
   createdAt: number;
   updatedAt: number;
   verifiedProgress?: Record<string, number>;
+  challenge?: { question: string; options: string[] };
 }
 
 interface GroupLeaderboardEntry {
@@ -759,27 +760,53 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     }
   };
 
-  const recordVerifiedTaskProgress = async (groupId: string, task: GroupTask) => {
+  const createTaskChallenge = async (groupId: string, task: GroupTask) => {
+    const question = window.prompt(lang === "ar" ? "اكتب سؤالًا قصيرًا يثبت فهم المهمة:" : "Write a short question that checks understanding:");
+    if (!question?.trim()) return;
+    const rawOptions = window.prompt(lang === "ar" ? "اكتب خيارين إلى أربعة خيارات وافصل بينها بالرمز |" : "Enter 2–4 choices separated by |");
+    if (!rawOptions) return;
+    const options = rawOptions.split("|").map((item) => item.trim()).filter(Boolean).slice(0, 4);
+    if (options.length < 2) {
+      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: lang === "ar" ? "أدخل خيارين على الأقل." : "Enter at least two choices." }));
+      return;
+    }
+    const rawCorrect = window.prompt(lang === "ar" ? `ما رقم الإجابة الصحيحة؟ (1 إلى ${options.length})` : `Correct choice number? (1 to ${options.length})`);
+    const correctOptionIndex = Number(rawCorrect) - 1;
+    if (!Number.isInteger(correctOptionIndex) || correctOptionIndex < 0 || correctOptionIndex >= options.length) return;
     try {
       const token = await getFreshIdToken(true);
-      if (!token) throw new Error(lang === "ar" ? "سجّل الدخول أولًا لاحتساب النقاط." : "Sign in first to earn competition points.");
-      const completed = !Boolean(task.verifiedProgress?.[actor.id]);
-      const result = await fetchJsonWithTimeout<{ task: GroupTask }>(
-        `/api/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(task.id)}/verified-progress`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ completed })
-        },
+      if (!token) throw new Error(lang === "ar" ? "سجّل الدخول بحساب موثّق أولًا." : "Sign in with a verified account first.");
+      await fetchJsonWithTimeout(
+        `/api/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(task.id)}/challenge`,
+        { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ question, options, correctOptionIndex }) },
         8000
       );
-      setGroupTasks((prev) => ({
-        ...prev,
-        [groupId]: (prev[groupId] || []).map((item) => item.id === task.id ? result.task : item)
-      }));
-      await loadGroupLeaderboard(groupId);
+      await loadGroupTasks(groupId);
+      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: "" }));
     } catch (error) {
-      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر تسجيل الإنجاز." : "Could not record progress.") }));
+      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر إنشاء التحدي." : "Could not create the challenge.") }));
+    }
+  };
+
+  const answerTaskChallenge = async (groupId: string, task: GroupTask) => {
+    if (!task.challenge) return;
+    const choices = task.challenge.options.map((option, index) => `${index + 1}. ${option}`).join("\\n");
+    const rawAnswer = window.prompt(`${task.challenge.question}\\n\\n${choices}\\n\\n${lang === "ar" ? "اكتب رقم إجابتك:" : "Enter your choice number:"}`);
+    if (!rawAnswer?.trim()) return;
+    try {
+      const token = await getFreshIdToken(true);
+      if (!token) throw new Error(lang === "ar" ? "سجّل الدخول بحساب موثّق أولًا." : "Sign in with a verified account first.");
+      const result = await fetchJsonWithTimeout<{ correct: boolean; attemptsRemaining: number; pointsAwarded: number }>(
+        `/api/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(task.id)}/challenge-answer`,
+        { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ answerIndex: Number(rawAnswer) - 1 }) },
+        8000
+      );
+      window.alert(result.correct
+        ? (lang === "ar" ? `إجابة صحيحة! حصلت على ${result.pointsAwarded} نقاط.` : `Correct! You earned ${result.pointsAwarded} points.`)
+        : (lang === "ar" ? `ليست صحيحة. المحاولات المتبقية: ${result.attemptsRemaining}` : `Not quite. Attempts remaining: ${result.attemptsRemaining}`));
+      await Promise.all([loadGroupTasks(groupId), loadGroupLeaderboard(groupId)]);
+    } catch (error) {
+      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر إرسال الإجابة." : "Could not submit answer.") }));
     }
   };
 
@@ -1621,16 +1648,27 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                                       <p className="text-[10px] text-[var(--text-secondary)]">
                                         {task.completedBy.length} / {grp.members.length} {lang === "ar" ? "أعضاء أتموا المهمة" : "members completed"}
                                       </p>
-                                      <button
-                                        type="button"
-                                        disabled={!user?.uid}
-                                        onClick={() => void recordVerifiedTaskProgress(grp.id, task)}
-                                        className="w-full min-h-[32px] rounded-lg border border-[var(--gold)] px-2 text-[10px] font-extrabold text-[var(--gold-text)] disabled:opacity-40 disabled:cursor-not-allowed"
-                                      >
-                                        {task.verifiedProgress?.[actor.id]
-                                          ? (lang === "ar" ? "✓ إنجازك محتسب في المنافسة · إلغاء" : "✓ Counted in competition · Undo")
-                                          : (lang === "ar" ? "احتساب إنجازي في المنافسة · 10 نقاط" : "Count my achievement · 10 points")}
-                                      </button>
+                                      {task.challenge ? (
+                                        <button
+                                          type="button"
+                                          disabled={!user?.uid || Boolean(task.verifiedProgress?.[actor.id])}
+                                          onClick={() => void answerTaskChallenge(grp.id, task)}
+                                          className="w-full min-h-[32px] rounded-lg border border-[var(--gold)] px-2 text-[10px] font-extrabold text-[var(--gold-text)] disabled:opacity-40 disabled:cursor-not-allowed"
+                                        >
+                                          {task.verifiedProgress?.[actor.id]
+                                            ? (lang === "ar" ? "✓ حصلت على نقاط هذه المهمة" : "✓ Points earned for this task")
+                                            : (lang === "ar" ? "حل سؤال التحدي · 10 نقاط" : "Answer challenge · 10 points")}
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          disabled={!user?.uid}
+                                          onClick={() => void createTaskChallenge(grp.id, task)}
+                                          className="w-full min-h-[32px] rounded-lg border border-[var(--border-card)] px-2 text-[10px] font-bold text-[var(--text-secondary)] disabled:opacity-40 disabled:cursor-not-allowed"
+                                        >
+                                          {lang === "ar" ? "＋ أضف سؤال تحدٍ لهذه المهمة" : "＋ Add an understanding question"}
+                                        </button>
+                                      )}
                                     </div>
                                   );
                                 })}
