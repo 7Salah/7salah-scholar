@@ -1844,13 +1844,9 @@ async function startServer() {
     const field = cleanStr(req.query.field, 80).toLowerCase();
     const q = cleanStr(req.query.q, 80).toLowerCase();
     // Authenticated requests must never use a client-supplied legacy peerId to reveal private groups.
-    const peerId = uid ? "" : cleanStr(req.query.peerId, 100);
+    // Private groups are only discoverable through a verified membership; legacy peer IDs are client-controlled.
     let groups = store.groups.filter(
-      (g) =>
-        g.visibility === "public" ||
-        (uid
-          ? g.creatorId === uid || isVerifiedGroupMember(g, uid)
-          : Boolean(peerId && (g.creatorId === peerId || g.members.some((m) => m.id === peerId))))
+      (g) => g.visibility === "public" || Boolean(uid && (g.creatorId === uid || isVerifiedGroupMember(g, uid)))
     );
     if (field) groups = groups.filter((g) => (g.field || "").toLowerCase().includes(field));
     if (q) {
@@ -2030,12 +2026,8 @@ async function startServer() {
       res.status(404).json({ error: "Group not found" });
       return;
     }
-    if (
-      group.visibility === "private" &&
-      inviteCode !== group.inviteCode.toUpperCase() &&
-      !group.members.some((m) => m.id === userId)
-    ) {
-      res.status(403).json({ error: "Valid invite code required for private group" });
+    if (group.visibility === "private" && inviteCode !== group.inviteCode.toUpperCase()) {
+      res.status(403).json({ code: "INVITE_REQUIRED", error: "A valid invite code is required for this private group." });
       return;
     }
     if (!group.members.some((m) => m.id === userId)) {
@@ -2043,7 +2035,8 @@ async function startServer() {
       group.lastAt = Date.now();
       scheduleSave();
     }
-    res.json({ group });
+    const { inviteCode: _inviteCode, creatorId: _creatorId, verifiedMemberLinks: _links, membershipLinkRequests: _requests, ...safeGroup } = group;
+    res.json({ group: safeGroup });
   });
 
   app.get("/api/groups/:id/tasks", async (req, res) => {
@@ -2056,6 +2049,9 @@ async function startServer() {
     if (auth.invalidToken) {
       res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
       return;
+    }
+    if (group.visibility === "private" && !auth.user) {
+      return res.status(403).json({ code: "VERIFIED_MEMBERSHIP_REQUIRED", error: "A verified account is required to access private group tasks." });
     }
     const peerId = cleanStr(req.query.peerId, 100);
     const isMember = auth.user
@@ -2093,6 +2089,9 @@ async function startServer() {
       res.status(404).json({ error: "Group not found" });
       return;
     }
+    if (group.visibility === "private" && !auth.user) {
+      return res.status(403).json({ code: "VERIFIED_MEMBERSHIP_REQUIRED", error: "A verified account is required to create tasks in private groups." });
+    }
     if (!(auth.user ? isVerifiedGroupMember(group, auth.user.uid) : group.members.some((member) => member.id === userId))) {
       res.status(403).json({ error: "Group membership required" });
       return;
@@ -2129,6 +2128,9 @@ async function startServer() {
     if (!group) {
       res.status(404).json({ error: "Group not found" });
       return;
+    }
+    if (group.visibility === "private" && !auth.user) {
+      return res.status(403).json({ code: "VERIFIED_MEMBERSHIP_REQUIRED", error: "A verified account is required to update private group task progress." });
     }
     const isMember = auth.user
       ? isVerifiedGroupMember(group, auth.user.uid)
