@@ -2077,7 +2077,7 @@ async function startServer() {
         ...(publicChallenge ? { challenge: publicChallenge } : {}),
         verifiedCompletedByMe: Boolean(verifiedUid && task.verifiedProgress?.[verifiedUid]),
         verifiedCompletedCount: Object.keys(task.verifiedProgress || {}).length,
-        isTaskCreator: Boolean(verifiedUid && task.createdBy === verifiedUid),
+        isTaskCreator: Boolean(verifiedUid && (task.createdBy === verifiedUid || task.createdBy === getVerifiedLegacyMemberId(group, verifiedUid))),
         challengeCreatedByMe: Boolean(verifiedUid && task.challenge?.createdBy === verifiedUid)
       };
     });
@@ -2158,7 +2158,7 @@ async function startServer() {
     }
     const task = (store.groupTasks[group.id] || []).find((item) => item.id === req.params.taskId);
     if (!task) return res.status(404).json({ error: "Task not found" });
-    if (task.createdBy !== uid) return res.status(403).json({ error: "Only the verified task creator can publish its understanding challenge." });
+    if (task.createdBy !== uid && task.createdBy !== getVerifiedLegacyMemberId(group, uid)) return res.status(403).json({ error: "Only the verified task creator can publish its understanding challenge." });
     if (task.challenge) return res.status(409).json({ error: "A challenge already exists for this task." });
     const question = cleanStr(req.body?.question, 240);
     const options = Array.isArray(req.body?.options)
