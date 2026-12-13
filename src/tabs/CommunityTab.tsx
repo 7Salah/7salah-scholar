@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { User } from "firebase/auth";
+import { getFreshIdToken } from "../lib/firebase";
 import {
   AlertCircle,
   Award,
@@ -139,6 +140,15 @@ interface GroupTask {
   completedBy: string[];
   createdAt: number;
   updatedAt: number;
+  verifiedProgress?: Record<string, number>;
+}
+
+interface GroupLeaderboardEntry {
+  rank: number;
+  name: string;
+  handle: string;
+  points: number;
+  completedTasks: number;
 }
 
 interface CommunityBundle {
@@ -366,6 +376,8 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   const [joinedGroups, setJoinedGroups] = useState<Record<string, boolean>>({});
   const [openTaskGroupId, setOpenTaskGroupId] = useState<string | null>(null);
   const [groupTasks, setGroupTasks] = useState<Record<string, GroupTask[]>>({});
+  const [groupLeaderboards, setGroupLeaderboards] = useState<Record<string, GroupLeaderboardEntry[]>>({});
+  const [leaderboardErrors, setLeaderboardErrors] = useState<Record<string, string>>({});
   const [taskDrafts, setTaskDrafts] = useState<Record<string, { title: string; subject: string; dueAt: string }>>({});
   const [taskLoading, setTaskLoading] = useState<Record<string, boolean>>({});
   const [taskSubmitting, setTaskSubmitting] = useState<Record<string, boolean>>({});
@@ -731,13 +743,53 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     }
   };
 
+  const loadGroupLeaderboard = async (groupId: string) => {
+    try {
+      const token = await getFreshIdToken(true);
+      if (!token) throw new Error(lang === "ar" ? "سجّل الدخول بحساب موثّق لعرض الترتيب." : "Sign in with a verified account to view the leaderboard.");
+      const result = await fetchJsonWithTimeout<{ leaderboard: GroupLeaderboardEntry[] }>(
+        `/api/groups/${encodeURIComponent(groupId)}/leaderboard`,
+        { headers: { Authorization: `Bearer ${token}` } },
+        8000
+      );
+      setGroupLeaderboards((prev) => ({ ...prev, [groupId]: result.leaderboard || [] }));
+      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: "" }));
+    } catch (error) {
+      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر تحميل الترتيب." : "Could not load leaderboard.") }));
+    }
+  };
+
+  const recordVerifiedTaskProgress = async (groupId: string, task: GroupTask) => {
+    try {
+      const token = await getFreshIdToken(true);
+      if (!token) throw new Error(lang === "ar" ? "سجّل الدخول أولًا لاحتساب النقاط." : "Sign in first to earn competition points.");
+      const completed = !Boolean(task.verifiedProgress?.[actor.id]);
+      const result = await fetchJsonWithTimeout<{ task: GroupTask }>(
+        `/api/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(task.id)}/verified-progress`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ completed })
+        },
+        8000
+      );
+      setGroupTasks((prev) => ({
+        ...prev,
+        [groupId]: (prev[groupId] || []).map((item) => item.id === task.id ? result.task : item)
+      }));
+      await loadGroupLeaderboard(groupId);
+    } catch (error) {
+      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر تسجيل الإنجاز." : "Could not record progress.") }));
+    }
+  };
+
   const toggleGroupTasks = async (groupId: string) => {
     if (openTaskGroupId === groupId) {
       setOpenTaskGroupId(null);
       return;
     }
     setOpenTaskGroupId(groupId);
-    await loadGroupTasks(groupId);
+    await Promise.all([loadGroupTasks(groupId), loadGroupLeaderboard(groupId)]);
   };
 
   const createGroupTask = async (groupId: string) => {
@@ -1459,6 +1511,19 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                         </button>
                         {openTaskGroupId === grp.id && (
                           <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 space-y-3">
+                            <div className="rounded-lg border border-[var(--border-card)] p-3 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <h4 className="text-xs font-extrabold text-[var(--text-primary)]">{lang === "ar" ? "🏆 الترتيب الفردي لهذا الأسبوع" : "🏆 Individual weekly leaderboard"}</h4>
+                                <button type="button" onClick={() => void loadGroupLeaderboard(grp.id)} className="text-[10px] font-bold text-[var(--gold-text)]">{lang === "ar" ? "تحديث" : "Refresh"}</button>
+                              </div>
+                              {leaderboardErrors[grp.id] ? <p className="text-[10px] text-[var(--text-secondary)]">{leaderboardErrors[grp.id]}</p> : null}
+                              {(groupLeaderboards[grp.id] || []).length ? (groupLeaderboards[grp.id] || []).map((entry) => (
+                                <div key={entry.rank + entry.handle} className="flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="text-[var(--text-primary)]">{entry.rank}. {entry.name}</span>
+                                  <span className="font-extrabold text-[var(--gold-text)] tabular-nums">{entry.points} {lang === "ar" ? "نقطة" : "pts"}</span>
+                                </div>
+                              )) : (!leaderboardErrors[grp.id] ? <p className="text-[10px] text-[var(--text-secondary)]">{lang === "ar" ? "لا توجد إنجازات موثّقة هذا الأسبوع بعد." : "No verified achievements this week yet."}</p> : null)}
+                            </div>
                             <div className="space-y-1">
                               <h4 className="text-xs font-extrabold text-[var(--text-primary)]">
                                 {lang === "ar" ? "مهام المجموعة" : "Group tasks"}
@@ -1556,6 +1621,16 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                                       <p className="text-[10px] text-[var(--text-secondary)]">
                                         {task.completedBy.length} / {grp.members.length} {lang === "ar" ? "أعضاء أتموا المهمة" : "members completed"}
                                       </p>
+                                      <button
+                                        type="button"
+                                        disabled={!user?.uid}
+                                        onClick={() => void recordVerifiedTaskProgress(grp.id, task)}
+                                        className="w-full min-h-[32px] rounded-lg border border-[var(--gold)] px-2 text-[10px] font-extrabold text-[var(--gold-text)] disabled:opacity-40 disabled:cursor-not-allowed"
+                                      >
+                                        {task.verifiedProgress?.[actor.id]
+                                          ? (lang === "ar" ? "✓ إنجازك محتسب في المنافسة · إلغاء" : "✓ Counted in competition · Undo")
+                                          : (lang === "ar" ? "احتساب إنجازي في المنافسة · 10 نقاط" : "Count my achievement · 10 points")}
+                                      </button>
                                     </div>
                                   );
                                 })}
