@@ -210,6 +210,9 @@ interface AcademicGroupRecord {
   creatorId: string;
   creatorName: string;
   members: Array<{ id: string; name: string; handle: string; joinedAt: number }>;
+  /** Verified Firebase UID -> pre-existing legacy member ID; never overwrite legacy member records. */
+  verifiedMemberLinks?: Record<string, string>;
+  membershipLinkRequests?: Array<{ id: string; uid: string; legacyMemberId: string; displayName: string; requestedAt: number }>;
   roomId: string;
   createdAt: number;
   lastAt: number;
@@ -311,6 +314,15 @@ const cleanHandle = (v: unknown) =>
     .toLowerCase()
     .replace(/^@+/, "")
     .replace(/[^a-z0-9_.-]/g, "") || "scholar";
+
+const isVerifiedGroupMember = (group: AcademicGroupRecord, uid: string) =>
+  Boolean(uid) && (
+    group.members.some((member) => member.id === uid) ||
+    Boolean(group.verifiedMemberLinks?.[uid] && group.members.some((member) => member.id === group.verifiedMemberLinks?.[uid]))
+  );
+
+const getVerifiedLegacyMemberId = (group: AcademicGroupRecord, uid: string) =>
+  group.verifiedMemberLinks?.[uid] || uid;
 
 function genRoomCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -1847,9 +1859,11 @@ async function startServer() {
     res.json({ groups });
   });
 
-  app.post("/api/groups", (req, res) => {
+  app.post("/api/groups", async (req, res) => {
+    const auth = await resolveOptionalAuth(req);
+    if (auth.invalidToken) return res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
     const title = cleanStr(req.body?.title, 100);
-    const creatorId = cleanStr(req.body?.creatorId || "anon", 100);
+    const creatorId = auth.user?.uid || cleanStr(req.body?.creatorId || "anon", 100);
     const creatorName = cleanStr(req.body?.creatorName || "Researcher", 80);
     const creatorHandle = cleanHandle(req.body?.creatorHandle || "scholar");
     if (!title) {
@@ -1914,6 +1928,88 @@ async function startServer() {
       scheduleSave();
     }
     return res.json({ ok: true, group, alreadyMember: Boolean(existing) });
+  });
+
+  // Legacy membership linking is a two-step request/approval process. Only a verified group creator may approve.
+  app.post("/api/groups/:id/membership-link/request", requireAuth, (req: AuthRequest, res) => {
+    const uid = req.user!.uid;
+    const group = store.groups.find((item) => item.id === req.params.id);
+    if (!group) return res.status(404).json({ error: "Group not found" });
+    const legacyMemberId = cleanStr(req.body?.legacyMemberId, 100);
+    const legacyMember = group.members.find((member) => member.id === legacyMemberId);
+    if (!legacyMember) return res.status(404).json({ code: "LEGACY_MEMBER_NOT_FOUND", error: "The selected legacy membership was not found." });
+    if (legacyMemberId === uid || group.verifiedMemberLinks?.[uid] === legacyMemberId) {
+      return res.status(409).json({ error: "This account is already linked to that membership." });
+    }
+    if (Object.entries(group.verifiedMemberLinks || {}).some(([linkedUid, linkedLegacyId]) => linkedLegacyId === legacyMemberId && linkedUid !== uid)) {
+      return res.status(409).json({ code: "MEMBERSHIP_ALREADY_LINKED", error: "This legacy membership is already linked to another verified account." });
+    }
+    const requests = (group.membershipLinkRequests = group.membershipLinkRequests || []);
+    if (requests.some((request) => request.uid === uid)) {
+      return res.status(409).json({ code: "LINK_REQUEST_PENDING", error: "A membership link request is already pending for this account." });
+    }
+    const request = {
+      id: "mlink_" + crypto.randomUUID(),
+      uid,
+      legacyMemberId,
+      displayName: cleanStr(req.user!.name || req.user!.email || "Verified scholar", 80),
+      requestedAt: Date.now()
+    };
+    requests.push(request);
+    scheduleSave();
+    return res.status(201).json({ ok: true, requestId: request.id, status: "pending" });
+  });
+
+  app.get("/api/groups/:id/membership-link/requests", requireAuth, (req: AuthRequest, res) => {
+    const uid = req.user!.uid;
+    const group = store.groups.find((item) => item.id === req.params.id);
+    if (!group) return res.status(404).json({ error: "Group not found" });
+    if (group.creatorId !== uid) return res.status(403).json({ error: "Only the verified group creator can review membership requests." });
+    return res.json({
+      requests: (group.membershipLinkRequests || []).map((request) => ({
+        id: request.id,
+        displayName: request.displayName,
+        legacyMemberName: group.members.find((member) => member.id === request.legacyMemberId)?.name || "Legacy member",
+        requestedAt: request.requestedAt
+      }))
+    });
+  });
+
+  app.post("/api/groups/:id/membership-link/approve", requireAuth, (req: AuthRequest, res) => {
+    const uid = req.user!.uid;
+    const group = store.groups.find((item) => item.id === req.params.id);
+    if (!group) return res.status(404).json({ error: "Group not found" });
+    if (group.creatorId !== uid) return res.status(403).json({ error: "Only the verified group creator can approve membership requests." });
+    const requestId = cleanStr(req.body?.requestId, 100);
+    const requests = group.membershipLinkRequests || [];
+    const index = requests.findIndex((request) => request.id === requestId);
+    if (index < 0) return res.status(404).json({ error: "Membership link request not found." });
+    const request = requests[index];
+    if (!group.members.some((member) => member.id === request.legacyMemberId)) {
+      return res.status(409).json({ error: "The legacy membership no longer exists." });
+    }
+    if (Object.entries(group.verifiedMemberLinks || {}).some(([linkedUid, legacyId]) => legacyId === request.legacyMemberId && linkedUid !== request.uid)) {
+      return res.status(409).json({ code: "MEMBERSHIP_ALREADY_LINKED", error: "This legacy membership is already linked to another verified account." });
+    }
+    group.verifiedMemberLinks = group.verifiedMemberLinks || {};
+    group.verifiedMemberLinks[request.uid] = request.legacyMemberId;
+    group.membershipLinkRequests = requests.filter((item) => item.id !== requestId);
+    group.lastAt = Date.now();
+    scheduleSave();
+    return res.json({ ok: true, linked: true });
+  });
+
+  app.post("/api/groups/:id/membership-link/deny", requireAuth, (req: AuthRequest, res) => {
+    const uid = req.user!.uid;
+    const group = store.groups.find((item) => item.id === req.params.id);
+    if (!group) return res.status(404).json({ error: "Group not found" });
+    if (group.creatorId !== uid) return res.status(403).json({ error: "Only the verified group creator can review membership requests." });
+    const requestId = cleanStr(req.body?.requestId, 100);
+    const requests = group.membershipLinkRequests || [];
+    if (!requests.some((request) => request.id === requestId)) return res.status(404).json({ error: "Membership link request not found." });
+    group.membershipLinkRequests = requests.filter((item) => item.id !== requestId);
+    scheduleSave();
+    return res.json({ ok: true, denied: true });
   });
 
   app.post("/api/groups/join", (req, res) => {
@@ -2044,7 +2140,7 @@ async function startServer() {
     const uid = req.user!.uid;
     const group = store.groups.find((item) => item.id === req.params.id);
     if (!group) return res.status(404).json({ error: "Group not found" });
-    if (!group.members.some((member) => member.id === uid)) {
+    if (!isVerifiedGroupMember(group, uid)) {
       return res.status(403).json({ code: "ACCOUNT_LINK_REQUIRED", error: "Verified account membership is required." });
     }
     const task = (store.groupTasks[group.id] || []).find((item) => item.id === req.params.taskId);
@@ -2105,7 +2201,7 @@ async function startServer() {
       res.status(404).json({ error: "Group not found" });
       return;
     }
-    if (!group.members.some((member) => member.id === uid)) {
+    if (!isVerifiedGroupMember(group, uid)) {
       res.status(403).json({
         code: "ACCOUNT_LINK_REQUIRED",
         error: "This account is not linked to a verified membership in this group."
@@ -2118,7 +2214,7 @@ async function startServer() {
     for (const task of store.groupTasks[group.id] || []) {
       for (const [memberUid, completedAt] of Object.entries(task.verifiedProgress || {})) {
         if (!Number.isFinite(completedAt) || completedAt < weekStart) continue;
-        const member = group.members.find((item) => item.id === memberUid);
+        const member = group.members.find((item) => item.id === getVerifiedLegacyMemberId(group, memberUid));
         if (!member) continue;
         const score = scores.get(memberUid) || { points: 0, completedTasks: 0 };
         score.points += 10;
@@ -2128,7 +2224,7 @@ async function startServer() {
     }
     const leaderboard = Array.from(scores.entries())
       .map(([memberUid, score]) => {
-        const member = group.members.find((item) => item.id === memberUid)!;
+        const member = group.members.find((item) => item.id === getVerifiedLegacyMemberId(group, memberUid))!;
         return {
           name: member.name,
           handle: member.handle,
