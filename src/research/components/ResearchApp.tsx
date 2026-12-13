@@ -376,9 +376,18 @@ export const ResearchApp: React.FC = () => {
       if (currentFull !== targetPath) {
         window.history.pushState({}, "", targetPath);
       }
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
     }
   }, []);
+
+  // Ensure every tab change (including Back/Forward history navigation) resets scroll cleanly to top
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raf = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeTab]);
 
   // Redirect any direct Reels link (/reels, ?tab=reels, #tab=reels) to Community when Reels are disabled
   useEffect(() => {
@@ -1026,8 +1035,8 @@ export const ResearchApp: React.FC = () => {
       <main
         className={
           activeTab === "profile"
-            ? "flex-1 w-full max-w-5xl mx-auto px-1.5 sm:px-6 py-3 sm:py-6 space-y-5"
-            : "flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 py-5 sm:py-7 space-y-5"
+            ? "flex-1 w-full min-w-0 max-w-5xl mx-auto px-1.5 sm:px-6 py-3 sm:py-6 space-y-4 sm:space-y-5"
+            : "flex-1 w-full min-w-0 max-w-5xl mx-auto px-3 sm:px-6 py-3.5 sm:py-6 space-y-4 sm:space-y-5"
         }
       >
         {welcomeBanner && (

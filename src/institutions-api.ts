@@ -94,11 +94,42 @@ for (const c of GEO_DATA.communes) {
 }
 
 const COMPILED_COMMUNE_BY_SLUG = new Map<string, { communeCode: string; communeAr: string; communeFr: string }>();
+const COMPILED_INSTITUTIONS: Array<{
+  id: number;
+  slug: string;
+  supabaseId: string | null;
+  nameAr: string;
+  nameFr: string;
+  shortName: string;
+  institutionType: string;
+  historicalType: string;
+  wilayaCode: string;
+  wilayaAr: string;
+  wilayaFr: string;
+  region: string;
+  isSouth: boolean;
+  cityAr: string;
+  cityFr: string;
+  officialWebsite: string | null;
+  logoPath: string | null;
+  coverPath: string | null;
+  galleryPaths: string[];
+  descriptionAr: string;
+  descriptionFr: string;
+  faculties: InstitutionFacultyJson[];
+  academicLevels: string[];
+  establishedYear: number | null;
+  isFeatured: boolean;
+  isVerified: boolean;
+  officialSource: string;
+  memberCount: number;
+}> = [];
+
 if (fs.existsSync(COMPILED_DATA_FILE)) {
   try {
     const compiledList = JSON.parse(fs.readFileSync(COMPILED_DATA_FILE, "utf8"));
     if (Array.isArray(compiledList)) {
-      for (const item of compiledList) {
+      compiledList.forEach((item, idx) => {
         if (item?.slug && item?.communeCode) {
           COMPILED_COMMUNE_BY_SLUG.set(item.slug, {
             communeCode: String(item.communeCode),
@@ -106,9 +137,59 @@ if (fs.existsSync(COMPILED_DATA_FILE)) {
             communeFr: String(item.communeFr || "")
           });
         }
-      }
+        if (item?.slug) {
+          COMPILED_INSTITUTIONS.push({
+            id: Number(item.id) || idx + 1,
+            slug: String(item.slug),
+            supabaseId: item.supabaseId ? String(item.supabaseId) : null,
+            nameAr: String(item.nameAr || ""),
+            nameFr: String(item.nameFr || ""),
+            shortName: String(item.shortName || ""),
+            institutionType: String(item.institutionType || "university"),
+            historicalType: String(item.historicalType || ""),
+            wilayaCode: String(item.wilayaCode || "").padStart(2, "0"),
+            wilayaAr: String(item.wilayaAr || ""),
+            wilayaFr: String(item.wilayaFr || ""),
+            region: String(item.region || "center"),
+            isSouth: Boolean(item.isSouth),
+            cityAr: String(item.cityAr || ""),
+            cityFr: String(item.cityFr || ""),
+            officialWebsite: item.officialWebsite ? String(item.officialWebsite) : null,
+            logoPath: item.logoPath ? String(item.logoPath) : null,
+            coverPath: item.coverPath ? String(item.coverPath) : null,
+            galleryPaths: Array.isArray(item.galleryPaths) ? item.galleryPaths.map(String) : [],
+            descriptionAr: String(item.descriptionAr || ""),
+            descriptionFr: String(item.descriptionFr || ""),
+            faculties: Array.isArray(item.faculties) ? item.faculties : [],
+            academicLevels: Array.isArray(item.academicLevels)
+              ? item.academicLevels.map(String)
+              : ["l1", "l2", "l3", "m1", "m2", "phd"],
+            establishedYear:
+              typeof item.establishedYear === "number" ? item.establishedYear : null,
+            isFeatured: Boolean(item.isFeatured),
+            isVerified: item.isVerified !== false,
+            officialSource: String(item.officialSource || "MESRS Official National Network"),
+            memberCount: Number(item.memberCount) || 0
+          });
+        }
+      });
     }
   } catch {}
+}
+
+function findCompiledInstitution(idOrSlug: string) {
+  const raw = cleanText(idOrSlug, 120).toLowerCase();
+  if (!raw) return null;
+  if (/^\d+$/.test(raw)) {
+    const num = Number(raw);
+    const byId = COMPILED_INSTITUTIONS.find((r) => r.id === num);
+    if (byId) return byId;
+  }
+  return (
+    COMPILED_INSTITUTIONS.find(
+      (r) => r.slug.toLowerCase() === raw || (r.supabaseId || "").toLowerCase() === raw
+    ) || null
+  );
 }
 
 const VALID_TYPES = new Set([
@@ -392,20 +473,43 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const featuredParam = cleanText(req.query.featured, 10);
       const memberKey = cleanText(req.query.memberKey, 120);
 
-      const allRowsRaw = await db
-        .select()
-        .from(institutions)
-        .orderBy(desc(institutions.isFeatured), asc(institutions.wilayaCode), asc(institutions.nameAr));
+      let usedFallback = false;
+      let allRowsRaw: Array<typeof institutions.$inferSelect | (typeof COMPILED_INSTITUTIONS)[number]> = [];
+
+      if (isDatabaseConfigured()) {
+        try {
+          allRowsRaw = await db
+            .select()
+            .from(institutions)
+            .orderBy(desc(institutions.isFeatured), asc(institutions.wilayaCode), asc(institutions.nameAr));
+        } catch (dbErr) {
+          console.warn("[institutions:list] DB unavailable, serving local compiled fallback:", (dbErr as Error)?.message);
+        }
+      }
+
+      if (!allRowsRaw.length && COMPILED_INSTITUTIONS.length) {
+        usedFallback = true;
+        allRowsRaw = [...COMPILED_INSTITUTIONS].sort((a, b) => {
+          if (a.isFeatured !== b.isFeatured) return b.isFeatured ? 1 : -1;
+          const wCmp = a.wilayaCode.localeCompare(b.wilayaCode, "en");
+          if (wCmp !== 0) return wCmp;
+          return a.nameAr.localeCompare(b.nameAr, "ar");
+        });
+      }
 
       const allRows = allRowsRaw.map((row) => enrichInstitutionGeo(row));
 
       let joinedIds = new Set<number>();
-      if (memberKey) {
-        const mRows = await db
-          .select({ institutionId: institutionMembers.institutionId })
-          .from(institutionMembers)
-          .where(eq(institutionMembers.memberKey, memberKey));
-        joinedIds = new Set(mRows.map((x) => x.institutionId));
+      if (memberKey && !usedFallback && isDatabaseConfigured()) {
+        try {
+          const mRows = await db
+            .select({ institutionId: institutionMembers.institutionId })
+            .from(institutionMembers)
+            .where(eq(institutionMembers.memberKey, memberKey));
+          joinedIds = new Set(mRows.map((x) => x.institutionId));
+        } catch {
+          joinedIds = new Set<number>();
+        }
       }
 
       const countsByType: Record<string, number> = {
@@ -489,6 +593,9 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         joined: joinedIds.has(row.id)
       }));
 
+      if (usedFallback) {
+        res.setHeader("X-Directory-Source", "local-fallback");
+      }
       res.json({
         institutions: items,
         total: items.length,
@@ -525,17 +632,45 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
   // GET /api/institutions/facets — All 69 official wilayas, regions, and institution types with live counts
   app.get("/api/institutions/facets", async (_req, res) => {
     try {
-      const allRows = await db
-        .select({
-          wilayaCode: institutions.wilayaCode,
-          wilayaAr: institutions.wilayaAr,
-          wilayaFr: institutions.wilayaFr,
-          region: institutions.region,
-          isSouth: institutions.isSouth,
-          institutionType: institutions.institutionType
-        })
-        .from(institutions)
-        .orderBy(asc(institutions.wilayaCode));
+      let usedFallback = false;
+      let allRows: Array<{
+        wilayaCode: string;
+        wilayaAr: string;
+        wilayaFr: string;
+        region: string;
+        isSouth: boolean;
+        institutionType: string;
+      }> = [];
+
+      if (isDatabaseConfigured()) {
+        try {
+          allRows = await db
+            .select({
+              wilayaCode: institutions.wilayaCode,
+              wilayaAr: institutions.wilayaAr,
+              wilayaFr: institutions.wilayaFr,
+              region: institutions.region,
+              isSouth: institutions.isSouth,
+              institutionType: institutions.institutionType
+            })
+            .from(institutions)
+            .orderBy(asc(institutions.wilayaCode));
+        } catch (dbErr) {
+          console.warn("[institutions:facets] DB unavailable, serving local compiled fallback:", (dbErr as Error)?.message);
+        }
+      }
+
+      if (!allRows.length && COMPILED_INSTITUTIONS.length) {
+        usedFallback = true;
+        allRows = COMPILED_INSTITUTIONS.map((r) => ({
+          wilayaCode: r.wilayaCode,
+          wilayaAr: r.wilayaAr,
+          wilayaFr: r.wilayaFr,
+          region: r.region,
+          isSouth: r.isSouth,
+          institutionType: r.institutionType
+        }));
+      }
 
       const wilayaCounts = new Map<string, number>();
       const typeMap: Record<string, number> = {};
@@ -562,6 +697,9 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         count: wilayaCounts.get(w.code) || 0
       }));
 
+      if (usedFallback) {
+        res.setHeader("X-Directory-Source", "local-fallback");
+      }
       res.json({
         total: allRows.length,
         totalWilayas: GEO_DATA.wilayas.length,
@@ -579,7 +717,23 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
   // GET /api/institutions/:idOrSlug — Full Institution Profile + connected 7SALAH activity
   app.get("/api/institutions/:idOrSlug", async (req, res) => {
     try {
-      const inst = await findInstitution(req.params.idOrSlug);
+      let inst: Awaited<ReturnType<typeof findInstitution>> | ReturnType<typeof findCompiledInstitution> = null;
+      let usedFallback = false;
+
+      if (isDatabaseConfigured()) {
+        try {
+          inst = await findInstitution(req.params.idOrSlug);
+        } catch (dbErr) {
+          console.warn("[institutions:detail] DB unavailable, trying local compiled fallback:", (dbErr as Error)?.message);
+        }
+      }
+      if (!inst) {
+        const compiledMatch = findCompiledInstitution(String(req.params.idOrSlug || ""));
+        if (compiledMatch) {
+          usedFallback = true;
+          inst = compiledMatch;
+        }
+      }
       if (!inst) {
         res.status(404).json({ error: "Institution not found" });
         return;
@@ -587,38 +741,56 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
 
       const memberKey = cleanText(req.query.memberKey, 120);
 
-      const [sqlMembers, sqlProfiles, sqlRooms] = await Promise.all([
-        db
-          .select()
-          .from(institutionMembers)
-          .where(eq(institutionMembers.institutionId, inst.id))
-          .orderBy(desc(institutionMembers.createdAt))
-          .limit(100),
-        db
-          .select({
-            id: profiles.id,
-            name: profiles.name,
-            field: profiles.field,
-            faculty: profiles.faculty,
-            academicLevel: profiles.academicLevel,
-            academicTitle: profiles.academicTitle,
-            university: profiles.university
-          })
-          .from(profiles)
-          .where(eq(profiles.institutionId, inst.id))
-          .limit(60),
-        db
-          .select()
-          .from(studyRooms)
-          .where(and(eq(studyRooms.institutionId, inst.id), eq(studyRooms.visibility, "public")))
-          .orderBy(desc(studyRooms.createdAt))
-          .limit(30)
-      ]);
+      let sqlMembers: Array<typeof institutionMembers.$inferSelect> = [];
+      let sqlProfiles: Array<{
+        id: number;
+        name: string;
+        field: string | null;
+        faculty: string | null;
+        academicLevel: string | null;
+        academicTitle: string | null;
+        university: string | null;
+      }> = [];
+      let sqlRooms: Array<typeof studyRooms.$inferSelect> = [];
+
+      if (!usedFallback && isDatabaseConfigured()) {
+        try {
+          [sqlMembers, sqlProfiles, sqlRooms] = await Promise.all([
+            db
+              .select()
+              .from(institutionMembers)
+              .where(eq(institutionMembers.institutionId, inst.id))
+              .orderBy(desc(institutionMembers.createdAt))
+              .limit(100),
+            db
+              .select({
+                id: profiles.id,
+                name: profiles.name,
+                field: profiles.field,
+                faculty: profiles.faculty,
+                academicLevel: profiles.academicLevel,
+                academicTitle: profiles.academicTitle,
+                university: profiles.university
+              })
+              .from(profiles)
+              .where(eq(profiles.institutionId, inst.id))
+              .limit(60),
+            db
+              .select()
+              .from(studyRooms)
+              .where(and(eq(studyRooms.institutionId, inst.id), eq(studyRooms.visibility, "public")))
+              .orderBy(desc(studyRooms.createdAt))
+              .limit(30)
+          ]);
+        } catch {
+          // Serve profile with local/network data cleanly if auxiliary SQL tables fail
+        }
+      }
 
       const matchInstName = (candidate: unknown) => {
         const c = normalizeSearchText(candidate);
         if (!c) return false;
-        const targets = [inst.nameAr, inst.nameFr, inst.shortName, inst.slug]
+        const targets = [inst!.nameAr, inst!.nameFr, inst!.shortName, inst!.slug]
           .map(normalizeSearchText)
           .filter((x) => x.length >= 3);
         return targets.some((t) => c.includes(t) || t.includes(c));
@@ -631,6 +803,9 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
 
       const joined = Boolean(memberKey && sqlMembers.some((m) => m.memberKey === memberKey));
 
+      if (usedFallback) {
+        res.setHeader("X-Directory-Source", "local-fallback");
+      }
       res.json({
         institution: { ...enrichInstitutionGeo(inst), joined },
         members: sqlMembers,

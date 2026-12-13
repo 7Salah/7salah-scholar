@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { User } from "firebase/auth";
 import {
   AlertCircle,
@@ -518,6 +519,23 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
 
     return () => obs.disconnect();
   }, [activeSubView, posts, actor.id, communitySwr]);
+
+  useEffect(() => {
+    if ((!composeOpen && !roomModalOpen) || typeof document === "undefined") return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setComposeOpen(false);
+        setRoomModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [composeOpen, roomModalOpen]);
 
   const handleToggleLike = async (postId: string) => {
     try {
@@ -1301,17 +1319,22 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
       )}
 
       {/* Compose Post Modal */}
-      {composeOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#050A2E]/70 backdrop-blur-sm flex items-center justify-center p-3"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setComposeOpen(false);
-          }}
-        >
-          <form
-            onSubmit={handlePublishPost}
-            className="w-full max-w-lg rounded-[22px] bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl p-5 space-y-3.5"
+      {composeOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            dir={lang === "ar" ? "rtl" : "ltr"}
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 bg-[#050A2E]/78 flex items-center justify-center p-3"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setComposeOpen(false);
+            }}
           >
+            <form
+              onSubmit={handlePublishPost}
+              className="w-full max-w-lg max-h-[90dvh] overflow-y-auto overscroll-contain rounded-[22px] bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl p-5 space-y-3.5"
+            >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-[var(--text-primary)]">
                 {copy.composeTitle}
@@ -1372,21 +1395,27 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               {copy.publishBtn}
             </button>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Create Room Modal */}
-      {roomModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#050A2E]/70 backdrop-blur-sm flex items-center justify-center p-3"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setRoomModalOpen(false);
-          }}
-        >
-          <form
-            onSubmit={handleCreateRoom}
-            className="w-full max-w-md rounded-[22px] bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl p-5 space-y-3.5"
+      {roomModalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            dir={lang === "ar" ? "rtl" : "ltr"}
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 bg-[#050A2E]/78 flex items-center justify-center p-3"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setRoomModalOpen(false);
+            }}
           >
+            <form
+              onSubmit={handleCreateRoom}
+              className="w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-[22px] bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl p-5 space-y-3.5"
+            >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-[var(--text-primary)]">
                 {copy.roomModalTitle}
@@ -1423,7 +1452,8 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               {copy.createRoomBtn}
             </button>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
