@@ -1967,7 +1967,9 @@ async function startServer() {
         ...publicTask,
         ...(publicChallenge ? { challenge: publicChallenge } : {}),
         verifiedCompletedByMe: Boolean(verifiedUid && task.verifiedProgress?.[verifiedUid]),
-        verifiedCompletedCount: Object.keys(task.verifiedProgress || {}).length
+        verifiedCompletedCount: Object.keys(task.verifiedProgress || {}).length,
+        isTaskCreator: Boolean(verifiedUid && task.createdBy === verifiedUid),
+        challengeCreatedByMe: Boolean(verifiedUid && task.challenge?.createdBy === verifiedUid)
       };
     });
     res.json({ tasks });
