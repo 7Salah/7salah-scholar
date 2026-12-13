@@ -234,6 +234,8 @@ interface GroupTaskRecord {
   createdBy: string;
   creatorName: string;
   completedBy: string[];
+  /** Firebase-authenticated completions only; legacy peer IDs are never trusted for competition. */
+  verifiedProgress?: Record<string, number>;
   createdAt: number;
   updatedAt: number;
 }
@@ -1987,6 +1989,83 @@ async function startServer() {
     group.lastAt = Date.now();
     scheduleSave();
     res.json({ task });
+  });
+
+  // ---- Verified individual group competition (Firebase UID only) ----
+  // Legacy task progress remains available above, but never contributes to this leaderboard.
+  app.post("/api/groups/:id/tasks/:taskId/verified-progress", requireAuth, (req: AuthRequest, res) => {
+    const uid = req.user!.uid;
+    const group = store.groups.find((item) => item.id === req.params.id);
+    if (!group) {
+      res.status(404).json({ error: "Group not found" });
+      return;
+    }
+    if (!group.members.some((member) => member.id === uid)) {
+      res.status(403).json({
+        code: "ACCOUNT_LINK_REQUIRED",
+        error: "This account is not linked to a verified membership in this group."
+      });
+      return;
+    }
+    const task = (store.groupTasks[group.id] || []).find((item) => item.id === req.params.taskId);
+    if (!task) {
+      res.status(404).json({ error: "Task not found" });
+      return;
+    }
+    const completed = req.body?.completed === true;
+    const progress = (task.verifiedProgress = task.verifiedProgress || {});
+    if (completed) {
+      progress[uid] = Date.now();
+    } else {
+      delete progress[uid];
+    }
+    task.updatedAt = Date.now();
+    group.lastAt = Date.now();
+    scheduleSave();
+    res.json({ task });
+  });
+
+  app.get("/api/groups/:id/leaderboard", requireAuth, (req: AuthRequest, res) => {
+    const uid = req.user!.uid;
+    const group = store.groups.find((item) => item.id === req.params.id);
+    if (!group) {
+      res.status(404).json({ error: "Group not found" });
+      return;
+    }
+    if (!group.members.some((member) => member.id === uid)) {
+      res.status(403).json({
+        code: "ACCOUNT_LINK_REQUIRED",
+        error: "This account is not linked to a verified membership in this group."
+      });
+      return;
+    }
+
+    const weekStart = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const scores = new Map<string, { points: number; completedTasks: number }>();
+    for (const task of store.groupTasks[group.id] || []) {
+      for (const [memberUid, completedAt] of Object.entries(task.verifiedProgress || {})) {
+        if (!Number.isFinite(completedAt) || completedAt < weekStart) continue;
+        const member = group.members.find((item) => item.id === memberUid);
+        if (!member) continue;
+        const score = scores.get(memberUid) || { points: 0, completedTasks: 0 };
+        score.points += 10;
+        score.completedTasks += 1;
+        scores.set(memberUid, score);
+      }
+    }
+    const leaderboard = Array.from(scores.entries())
+      .map(([memberUid, score]) => {
+        const member = group.members.find((item) => item.id === memberUid)!;
+        return {
+          name: member.name,
+          handle: member.handle,
+          points: score.points,
+          completedTasks: score.completedTasks
+        };
+      })
+      .sort((a, b) => b.points - a.points || b.completedTasks - a.completedTasks || a.name.localeCompare(b.name))
+      .map((item, index) => ({ rank: index + 1, ...item }));
+    res.json({ leaderboard, period: "7d", pointsPerVerifiedTask: 10 });
   });
 
   app.get("/api/groups/:id/messages", (req, res) => {
