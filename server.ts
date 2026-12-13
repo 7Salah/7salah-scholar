@@ -1973,9 +1973,11 @@ async function startServer() {
     res.json({ tasks });
   });
 
-  app.post("/api/groups/:id/tasks", (req, res) => {
+  app.post("/api/groups/:id/tasks", async (req, res) => {
     const group = store.groups.find((g) => g.id === req.params.id);
-    const userId = cleanStr(req.body?.userId, 100);
+    const auth = await resolveOptionalAuth(req);
+    if (auth.invalidToken) return res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+    const userId = auth.user?.uid || cleanStr(req.body?.userId, 100);
     const title = cleanStr(req.body?.title, 140);
     if (!group) {
       res.status(404).json({ error: "Group not found" });
@@ -2045,6 +2047,7 @@ async function startServer() {
     }
     const task = (store.groupTasks[group.id] || []).find((item) => item.id === req.params.taskId);
     if (!task) return res.status(404).json({ error: "Task not found" });
+    if (task.createdBy !== uid) return res.status(403).json({ error: "Only the verified task creator can publish its understanding challenge." });
     if (task.challenge) return res.status(409).json({ error: "A challenge already exists for this task." });
     const question = cleanStr(req.body?.question, 240);
     const options = Array.isArray(req.body?.options)
