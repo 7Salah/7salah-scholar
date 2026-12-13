@@ -434,9 +434,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   };
 
   return (
-    <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-5">
+    <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-3.5 sm:space-y-5">
       {/* Hero Banner with Wordless Student Collaboration Emblem */}
-      <section className="rounded-[22px] bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] text-white p-5 sm:p-7 border border-[#D4AE74]/40 shadow-[var(--card-shadow)] space-y-4">
+      <section className="rounded-[22px] bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] text-white p-4 sm:p-7 border border-[#D4AE74]/40 shadow-[var(--card-shadow)] space-y-3 sm:space-y-4">
         <div className="flex items-center gap-3.5 sm:gap-4">
           <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border border-[#D4AE74]/70 bg-[#050A2E] shrink-0 shadow-md flex items-center justify-center">
             {!emblemFailed ? (
@@ -464,7 +464,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           {copy.subtitle}
         </p>
 
-        <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5">
+        <form onSubmit={handleSubmit} className="flex flex-row gap-2">
           <div className="relative flex-1">
             <Search
               className="w-4 h-4 text-[#D4AE74] absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none"
@@ -475,12 +475,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={copy.searchPlaceholder}
-              className="w-full min-h-[46px] ps-10 pe-3.5 rounded-xl bg-white text-[#050A2E] placeholder:text-[#4D5B7C] text-sm font-semibold border border-[#D4AE74]/60 focus:outline-none focus:ring-2 focus:ring-[#D4AE74]"
+              className="w-full min-w-0 min-h-[44px] ps-10 pe-2.5 rounded-xl bg-white text-[#050A2E] placeholder:text-[#4D5B7C] text-xs sm:text-sm font-semibold border border-[#D4AE74]/60 focus:outline-none focus:ring-2 focus:ring-[#D4AE74]"
             />
           </div>
           <button
             type="submit"
-            className="btn-gold-gradient min-h-[46px] px-5 rounded-xl text-sm font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+            className="btn-gold-gradient min-h-[44px] px-3 sm:px-5 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
           >
             <span>{copy.searchBtn}</span>
             <ArrowUpRight className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />
@@ -516,13 +516,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       </section>
 
       {/* Quick Actions */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <section className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <button
           type="button"
           onClick={onOpenSearch}
-          className="research-card interactive-card p-3.5 flex flex-col items-center justify-center gap-2 text-center cursor-pointer"
+          className="research-card interactive-card p-2.5 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2 text-center cursor-pointer min-h-[64px] sm:min-h-0"
         >
-          <span className="w-9 h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center">
+          <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center shrink-0">
             <FlaskConical className="w-4 h-4" />
           </span>
           <span className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
@@ -533,9 +533,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         <button
           type="button"
           onClick={onOpenCompare}
-          className="research-card interactive-card p-3.5 flex flex-col items-center justify-center gap-2 text-center cursor-pointer"
+          className="research-card interactive-card p-2.5 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2 text-center cursor-pointer min-h-[64px] sm:min-h-0"
         >
-          <span className="w-9 h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center">
+          <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center shrink-0">
             <Columns2 className="w-4 h-4" />
           </span>
           <span className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
@@ -546,9 +546,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         <button
           type="button"
           onClick={onOpenUniversities}
-          className="research-card interactive-card p-3.5 flex flex-col items-center justify-center gap-2 text-center cursor-pointer"
+          className="research-card interactive-card p-2.5 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2 text-center cursor-pointer min-h-[64px] sm:min-h-0"
         >
-          <span className="w-9 h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center">
+          <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center shrink-0">
             <GraduationCap className="w-4 h-4" />
           </span>
           <span className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
@@ -559,9 +559,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         <button
           type="button"
           onClick={onOpenCommunity}
-          className="research-card interactive-card p-3.5 flex flex-col items-center justify-center gap-2 text-center cursor-pointer"
+          className="research-card interactive-card p-2.5 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2 text-center cursor-pointer min-h-[64px] sm:min-h-0"
         >
-          <span className="w-9 h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center">
+          <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center shrink-0">
             <Users className="w-4 h-4" />
           </span>
           <span className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
