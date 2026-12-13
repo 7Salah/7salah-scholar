@@ -1837,7 +1837,10 @@ async function startServer() {
   });
 
   // ---- Public & Private Academic Groups ----
-  app.get("/api/groups", (req, res) => {
+  app.get("/api/groups", async (req, res) => {
+    const auth = await resolveOptionalAuth(req);
+    if (auth.invalidToken) return res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+    const uid = auth.user?.uid || "";
     const field = cleanStr(req.query.field, 80).toLowerCase();
     const q = cleanStr(req.query.q, 80).toLowerCase();
     const peerId = cleanStr(req.query.peerId, 100);
@@ -1845,7 +1848,8 @@ async function startServer() {
       (g) =>
         g.visibility === "public" ||
         g.creatorId === peerId ||
-        g.members.some((m) => m.id === peerId)
+        g.members.some((m) => m.id === peerId) ||
+        (uid && (g.creatorId === uid || isVerifiedGroupMember(g, uid)))
     );
     if (field) groups = groups.filter((g) => (g.field || "").toLowerCase().includes(field));
     if (q) {
@@ -1856,7 +1860,16 @@ async function startServer() {
       );
     }
     groups.sort((a, b) => b.lastAt - a.lastAt);
-    res.json({ groups });
+    const safeGroups = groups.map((group) => {
+      const { creatorId: _creatorId, verifiedMemberLinks: _links, membershipLinkRequests: _requests, ...publicGroup } = group;
+      return {
+        ...publicGroup,
+        isVerifiedCreator: Boolean(uid && group.creatorId === uid),
+        isVerifiedMember: Boolean(uid && isVerifiedGroupMember(group, uid)),
+        hasPendingMembershipLinkRequest: Boolean(uid && group.membershipLinkRequests?.some((request) => request.uid === uid))
+      };
+    });
+    res.json({ groups: safeGroups });
   });
 
   app.post("/api/groups", async (req, res) => {
