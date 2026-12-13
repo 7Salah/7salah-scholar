@@ -1310,27 +1310,38 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                   Boolean(joinedGroups[grp.id]) ||
                   grp.members.some((m) => m.id === actor.id);
                 return (
-                  <article key={grp.id} className="research-card p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--gold-text)]">
-                        <Users className="w-3.5 h-3.5" />
-                        <span>{grp.field || "Academic Group"}</span>
+                  <article
+                    key={grp.id}
+                    className="research-card p-4 sm:p-5 space-y-3 border border-[var(--border-card)] hover:border-[var(--gold)]/60 transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="inline-flex min-w-0 items-center gap-2 text-xs font-extrabold text-[var(--gold-text)]">
+                        <span className="w-9 h-9 rounded-xl bg-[var(--tag-bg)] border border-[var(--tag-border)] flex items-center justify-center shrink-0">
+                          <GraduationCap className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                        <span className="break-words">{grp.field || "Academic Group"}</span>
                       </span>
-                      <span className="text-xs font-bold text-[var(--text-secondary)] tabular-nums">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-surface)] border border-[var(--border-card)] text-[11px] font-bold text-[var(--text-secondary)] tabular-nums shrink-0">
+                        <Users className="w-3.5 h-3.5" aria-hidden="true" />
                         {grp.members.length} {copy.membersWord}
                       </span>
                     </div>
-                    <h3 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
-                      {grp.title}
-                    </h3>
-                    {grp.description && (
-                      <p className="text-xs text-[var(--text-secondary)]">{grp.description}</p>
-                    )}
+                    <div className="space-y-1">
+                      <h3 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)] leading-snug break-words">
+                        {grp.title}
+                      </h3>
+                      {grp.description && (
+                        <p className="text-xs leading-relaxed text-[var(--text-secondary)] break-words">
+                          {grp.description}
+                        </p>
+                      )}
+                    </div>
                     <button
                       type="button"
                       disabled={isMember}
+                      aria-label={isMember ? copy.joinedGroupBtn : copy.joinGroupBtn}
                       onClick={() => void handleJoinGroup(grp.id)}
-                      className={`min-h-[36px] px-4 rounded-xl text-xs font-extrabold cursor-pointer ${
+                      className={`w-full min-h-[40px] px-4 rounded-xl text-xs font-extrabold cursor-pointer transition-colors disabled:cursor-default ${
                         isMember
                           ? "bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)]"
                           : "btn-gold-gradient"
