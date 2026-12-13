@@ -225,6 +225,19 @@ interface GroupMessageRecord {
   createdAt: number;
 }
 
+interface GroupTaskRecord {
+  id: string;
+  groupId: string;
+  title: string;
+  subject: string;
+  dueAt: string | null;
+  createdBy: string;
+  creatorName: string;
+  completedBy: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
 interface NetworkStore {
   profiles: Record<string, ScholarProfile>;
   connections: ConnectionRecord[];
@@ -234,6 +247,7 @@ interface NetworkStore {
   posts: CommunityPostRecord[];
   groups: AcademicGroupRecord[];
   groupMessages: Record<string, GroupMessageRecord[]>;
+  groupTasks: Record<string, GroupTaskRecord[]>;
 }
 
 function emptyStore(): NetworkStore {
@@ -245,7 +259,8 @@ function emptyStore(): NetworkStore {
     roomShared: {},
     posts: [],
     groups: [],
-    groupMessages: {}
+    groupMessages: {},
+    groupTasks: {}
   };
 }
 
@@ -1896,6 +1911,82 @@ async function startServer() {
       scheduleSave();
     }
     res.json({ group });
+  });
+
+  app.get("/api/groups/:id/tasks", (req, res) => {
+    const group = store.groups.find((g) => g.id === req.params.id);
+    const peerId = cleanStr(req.query.peerId, 100);
+    if (!group) {
+      res.status(404).json({ error: "Group not found" });
+      return;
+    }
+    if (!group.members.some((member) => member.id === peerId)) {
+      res.status(403).json({ error: "Group membership required" });
+      return;
+    }
+    res.json({ tasks: store.groupTasks[group.id] || [] });
+  });
+
+  app.post("/api/groups/:id/tasks", (req, res) => {
+    const group = store.groups.find((g) => g.id === req.params.id);
+    const userId = cleanStr(req.body?.userId, 100);
+    const title = cleanStr(req.body?.title, 140);
+    if (!group) {
+      res.status(404).json({ error: "Group not found" });
+      return;
+    }
+    if (!group.members.some((member) => member.id === userId)) {
+      res.status(403).json({ error: "Group membership required" });
+      return;
+    }
+    if (!title) {
+      res.status(400).json({ error: "Task title is required" });
+      return;
+    }
+    const task: GroupTaskRecord = {
+      id: "gtask_" + crypto.randomUUID(),
+      groupId: group.id,
+      title,
+      subject: cleanStr(req.body?.subject, 80),
+      dueAt: cleanStr(req.body?.dueAt, 40) || null,
+      createdBy: userId,
+      creatorName: cleanStr(req.body?.creatorName || "Scholar", 80),
+      completedBy: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    const tasks = (store.groupTasks[group.id] = store.groupTasks[group.id] || []);
+    tasks.unshift(task);
+    if (tasks.length > 100) tasks.splice(100);
+    group.lastAt = Date.now();
+    scheduleSave();
+    res.status(201).json({ task });
+  });
+
+  app.post("/api/groups/:id/tasks/:taskId/progress", (req, res) => {
+    const group = store.groups.find((g) => g.id === req.params.id);
+    const userId = cleanStr(req.body?.userId, 100);
+    if (!group) {
+      res.status(404).json({ error: "Group not found" });
+      return;
+    }
+    if (!group.members.some((member) => member.id === userId)) {
+      res.status(403).json({ error: "Group membership required" });
+      return;
+    }
+    const task = (store.groupTasks[group.id] || []).find((item) => item.id === req.params.taskId);
+    if (!task) {
+      res.status(404).json({ error: "Task not found" });
+      return;
+    }
+    const completed = req.body?.completed === true;
+    task.completedBy = completed
+      ? Array.from(new Set([...task.completedBy, userId]))
+      : task.completedBy.filter((id) => id !== userId);
+    task.updatedAt = Date.now();
+    group.lastAt = Date.now();
+    scheduleSave();
+    res.json({ task });
   });
 
   app.get("/api/groups/:id/messages", (req, res) => {
