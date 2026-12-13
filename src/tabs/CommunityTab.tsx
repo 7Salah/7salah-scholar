@@ -1267,24 +1267,39 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
           ) : (
             <>
               {bundle.rooms.map((room) => (
-                <article key={room.id} className="research-card p-4 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="px-2.5 py-0.5 rounded-lg bg-[var(--status-ok-bg)] text-[var(--status-ok)] text-[11px] font-extrabold">
+                <article
+                  key={room.id}
+                  className="research-card p-4 sm:p-5 space-y-3 border border-[var(--border-card)] hover:border-[var(--gold)]/60 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--status-ok-bg)] text-[var(--status-ok)] text-[11px] font-extrabold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
                       {copy.liveRoomActive}
                     </span>
-                    <span className="text-xs font-bold text-[var(--text-secondary)] tabular-nums">
+                    <span className="px-2.5 py-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs font-bold text-[var(--text-secondary)] tabular-nums">
                       # {room.code}
                     </span>
                   </div>
-                  <h3 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
-                    {room.title}
-                  </h3>
-                  <div className="text-xs text-[var(--text-secondary)] flex items-center justify-between">
-                    <span>
-                      {room.field} · {room.hostName}
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--gold-text)] flex items-center justify-center shrink-0">
+                      <Video className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)] leading-snug break-words">
+                        {room.title}
+                      </h3>
+                      <p className="mt-1 text-xs text-[var(--text-secondary)] break-words">
+                        {room.field} · {room.hostName}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-[var(--border-card)] flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                      {copy.participantsWord}
                     </span>
-                    <span className="font-bold tabular-nums">
-                      {(room.activeParticipants || []).length} {copy.participantsWord}
+                    <span className="font-extrabold text-[var(--text-primary)] tabular-nums">
+                      {(room.activeParticipants || []).length}
                     </span>
                   </div>
                 </article>
