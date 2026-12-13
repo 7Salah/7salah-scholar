@@ -392,6 +392,12 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   const [groupTasks, setGroupTasks] = useState<Record<string, GroupTask[]>>({});
   const [groupLeaderboards, setGroupLeaderboards] = useState<Record<string, GroupLeaderboardEntry[]>>({});
   const [leaderboardErrors, setLeaderboardErrors] = useState<Record<string, string>>({});
+  const [challengeComposerTaskId, setChallengeComposerTaskId] = useState<string | null>(null);
+  const [challengeAnswerTaskId, setChallengeAnswerTaskId] = useState<string | null>(null);
+  const [challengeDrafts, setChallengeDrafts] = useState<Record<string, { question: string; options: string[]; correctOptionIndex: number }>>({});
+  const [challengeAnswers, setChallengeAnswers] = useState<Record<string, number>>({});
+  const [challengeFeedback, setChallengeFeedback] = useState<Record<string, string>>({});
+  const [challengeSubmitting, setChallengeSubmitting] = useState<Record<string, boolean>>({});
   const [membershipLinkRequests, setMembershipLinkRequests] = useState<Record<string, MembershipLinkRequest[]>>({});
   const [membershipLinkErrors, setMembershipLinkErrors] = useState<Record<string, string>>({});
   const [taskDrafts, setTaskDrafts] = useState<Record<string, { title: string; subject: string; dueAt: string }>>({});
@@ -778,53 +784,77 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     }
   };
 
-  const createTaskChallenge = async (groupId: string, task: GroupTask) => {
-    const question = window.prompt(lang === "ar" ? "اكتب سؤالًا قصيرًا يثبت فهم المهمة:" : "Write a short question that checks understanding:");
-    if (!question?.trim()) return;
-    const rawOptions = window.prompt(lang === "ar" ? "اكتب خيارين إلى أربعة خيارات وافصل بينها بالرمز |" : "Enter 2–4 choices separated by |");
-    if (!rawOptions) return;
-    const options = rawOptions.split("|").map((item) => item.trim()).filter(Boolean).slice(0, 4);
-    if (options.length < 2) {
-      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: lang === "ar" ? "أدخل خيارين على الأقل." : "Enter at least two choices." }));
+  const createTaskChallenge = (groupId: string, task: GroupTask) => {
+    setChallengeDrafts((prev) => ({
+      ...prev,
+      [task.id]: prev[task.id] || { question: "", options: ["", ""], correctOptionIndex: 0 }
+    }));
+    setChallengeComposerTaskId(task.id);
+    setChallengeAnswerTaskId(null);
+    setChallengeFeedback((prev) => ({ ...prev, [task.id]: "" }));
+  };
+
+  const submitTaskChallenge = async (groupId: string, task: GroupTask) => {
+    const draft = challengeDrafts[task.id] || { question: "", options: ["", ""], correctOptionIndex: 0 };
+    const question = draft.question.trim();
+    const options = draft.options.map((item) => item.trim());
+    const normalized = options.map((item) => item.normalize("NFKC").toLocaleLowerCase());
+    if (!question || options.length < 2 || options.length > 4 || options.some((item) => !item) ||
+        new Set(normalized).size !== options.length ||
+        !Number.isInteger(draft.correctOptionIndex) || draft.correctOptionIndex < 0 || draft.correctOptionIndex >= options.length) {
+      setChallengeFeedback((prev) => ({ ...prev, [task.id]: lang === "ar" ? "أكمل السؤال واختر من خيارين إلى أربعة خيارات مختلفة، وحدد الإجابة الصحيحة." : "Complete the question, enter 2–4 distinct choices, and select the correct answer." }));
       return;
     }
-    const rawCorrect = window.prompt(lang === "ar" ? `ما رقم الإجابة الصحيحة؟ (1 إلى ${options.length})` : `Correct choice number? (1 to ${options.length})`);
-    const correctOptionIndex = Number(rawCorrect) - 1;
-    if (!Number.isInteger(correctOptionIndex) || correctOptionIndex < 0 || correctOptionIndex >= options.length) return;
+    setChallengeSubmitting((prev) => ({ ...prev, [task.id]: true }));
     try {
       const token = await getFreshIdToken(true);
       if (!token) throw new Error(lang === "ar" ? "سجّل الدخول بحساب موثّق أولًا." : "Sign in with a verified account first.");
       await fetchJsonWithTimeout(
         `/api/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(task.id)}/challenge`,
-        { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ question, options, correctOptionIndex }) },
+        { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ question, options, correctOptionIndex: draft.correctOptionIndex }) },
         8000
       );
+      setChallengeComposerTaskId(null);
+      setChallengeFeedback((prev) => ({ ...prev, [task.id]: "" }));
       await loadGroupTasks(groupId);
-      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: "" }));
     } catch (error) {
-      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر إنشاء التحدي." : "Could not create the challenge.") }));
+      setChallengeFeedback((prev) => ({ ...prev, [task.id]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر إنشاء التحدي." : "Could not create the challenge.") }));
+    } finally {
+      setChallengeSubmitting((prev) => ({ ...prev, [task.id]: false }));
     }
   };
 
-  const answerTaskChallenge = async (groupId: string, task: GroupTask) => {
-    if (!task.challenge) return;
-    const choices = task.challenge.options.map((option, index) => `${index + 1}. ${option}`).join("\n");
-    const rawAnswer = window.prompt(`${task.challenge.question}\n\n${choices}\n\n${lang === "ar" ? "اكتب رقم إجابتك:" : "Enter your choice number:"}`);
-    if (!rawAnswer?.trim()) return;
+  const answerTaskChallenge = (task: GroupTask) => {
+    setChallengeAnswerTaskId(task.id);
+    setChallengeComposerTaskId(null);
+    setChallengeAnswers((prev) => ({ ...prev, [task.id]: -1 }));
+    setChallengeFeedback((prev) => ({ ...prev, [task.id]: "" }));
+  };
+
+  const submitTaskChallengeAnswer = async (groupId: string, task: GroupTask) => {
+    const answerIndex = challengeAnswers[task.id];
+    if (!task.challenge || !Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex >= task.challenge.options.length) {
+      setChallengeFeedback((prev) => ({ ...prev, [task.id]: lang === "ar" ? "اختر إجابة أولًا." : "Choose an answer first." }));
+      return;
+    }
+    setChallengeSubmitting((prev) => ({ ...prev, [task.id]: true }));
     try {
       const token = await getFreshIdToken(true);
       if (!token) throw new Error(lang === "ar" ? "سجّل الدخول بحساب موثّق أولًا." : "Sign in with a verified account first.");
       const result = await fetchJsonWithTimeout<{ correct: boolean; attemptsRemaining: number; pointsAwarded: number }>(
         `/api/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(task.id)}/challenge-answer`,
-        { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ answerIndex: Number(rawAnswer) - 1 }) },
+        { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ answerIndex }) },
         8000
       );
-      window.alert(result.correct
+      setChallengeFeedback((prev) => ({ ...prev, [task.id]: result.correct
         ? (lang === "ar" ? `إجابة صحيحة! حصلت على ${result.pointsAwarded} نقاط.` : `Correct! You earned ${result.pointsAwarded} points.`)
-        : (lang === "ar" ? `ليست صحيحة. المحاولات المتبقية: ${result.attemptsRemaining}` : `Not quite. Attempts remaining: ${result.attemptsRemaining}`));
+        : (lang === "ar" ? `ليست صحيحة. المحاولات المتبقية: ${result.attemptsRemaining}` : `Not quite. Attempts remaining: ${result.attemptsRemaining}`) }));
       await Promise.all([loadGroupTasks(groupId), loadGroupLeaderboard(groupId)]);
+      if (result.correct || result.attemptsRemaining <= 0) setChallengeAnswerTaskId(null);
     } catch (error) {
-      setLeaderboardErrors((prev) => ({ ...prev, [groupId]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر إرسال الإجابة." : "Could not submit answer.") }));
+      setChallengeFeedback((prev) => ({ ...prev, [task.id]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر إرسال الإجابة." : "Could not submit answer.") }));
+    } finally {
+      setChallengeSubmitting((prev) => ({ ...prev, [task.id]: false }));
     }
   };
 
@@ -1773,7 +1803,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                                         <button
                                           type="button"
                                           disabled={!user?.uid || Boolean(task.verifiedCompletedByMe) || Boolean(task.challengeCreatedByMe)}
-                                          onClick={() => void answerTaskChallenge(grp.id, task)}
+                                          onClick={() => answerTaskChallenge(task)}
                                           className="w-full min-h-[32px] rounded-lg border border-[var(--gold)] px-2 text-[10px] font-extrabold text-[var(--gold-text)] disabled:opacity-40 disabled:cursor-not-allowed"
                                         >
                                           {task.verifiedCompletedByMe
@@ -1795,6 +1825,42 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                                         <p className="text-[10px] text-[var(--text-secondary)]">
                                           {lang === "ar" ? "ينتظر سؤال الفهم من صاحب المهمة." : "Waiting for the task creator to add a question."}
                                         </p>
+                                      )}
+                                      {challengeComposerTaskId === task.id && (
+                                        <div className="mt-3 rounded-xl border border-[var(--gold)]/40 bg-[var(--bg-surface)] p-3 space-y-2" dir={lang === "ar" ? "rtl" : "ltr"}>
+                                          <p className="text-xs font-extrabold text-[var(--text-primary)]">{lang === "ar" ? "إنشاء سؤال فهم" : "Create an understanding question"}</p>
+                                          <input value={challengeDrafts[task.id]?.question || ""} onChange={(event) => setChallengeDrafts((prev) => ({ ...prev, [task.id]: { ...(prev[task.id] || { question: "", options: ["", ""], correctOptionIndex: 0 }), question: event.target.value } }))} placeholder={lang === "ar" ? "اكتب السؤال هنا" : "Write the question"} className="w-full min-h-[40px] rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] px-3 text-xs text-[var(--text-primary)]" />
+                                          {(challengeDrafts[task.id]?.options || ["", ""]).map((option, index) => (
+                                            <div key={index} className="flex items-center gap-2">
+                                              <input type="radio" name={`correct-${task.id}`} checked={(challengeDrafts[task.id]?.correctOptionIndex ?? 0) === index} onChange={() => setChallengeDrafts((prev) => ({ ...prev, [task.id]: { ...(prev[task.id] || { question: "", options: ["", ""], correctOptionIndex: 0 }), correctOptionIndex: index } }))} aria-label={lang === "ar" ? "تحديد الإجابة الصحيحة" : "Mark correct answer"} />
+                                              <input value={option} onChange={(event) => setChallengeDrafts((prev) => { const current = prev[task.id] || { question: "", options: ["", ""], correctOptionIndex: 0 }; const options = [...current.options]; options[index] = event.target.value; return { ...prev, [task.id]: { ...current, options } }; })} placeholder={lang === "ar" ? `الخيار ${index + 1}` : `Choice ${index + 1}`} className="min-w-0 flex-1 min-h-[38px] rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] px-3 text-xs text-[var(--text-primary)]" />
+                                              {index >= 2 && <button type="button" onClick={() => setChallengeDrafts((prev) => { const current = prev[task.id]; if (!current) return prev; const options = current.options.filter((_, itemIndex) => itemIndex !== index); return { ...prev, [task.id]: { ...current, options, correctOptionIndex: current.correctOptionIndex >= options.length ? 0 : current.correctOptionIndex > index ? current.correctOptionIndex - 1 : current.correctOptionIndex } }; })} className="text-xs text-[var(--text-secondary)]" aria-label={lang === "ar" ? "حذف الخيار" : "Remove choice"}>×</button>}
+                                            </div>
+                                          ))}
+                                          {(challengeDrafts[task.id]?.options.length || 2) < 4 && <button type="button" onClick={() => setChallengeDrafts((prev) => { const current = prev[task.id] || { question: "", options: ["", ""], correctOptionIndex: 0 }; return { ...prev, [task.id]: { ...current, options: [...current.options, ""] } }; })} className="text-[11px] font-bold text-[var(--gold-text)]">＋ {lang === "ar" ? "إضافة خيار" : "Add choice"}</button>}
+                                          <p className="text-[10px] text-[var(--text-secondary)]">{lang === "ar" ? "اختر الدائرة بجانب الإجابة الصحيحة؛ لن تظهر للطلاب." : "Select the radio beside the correct answer; it stays hidden from students."}</p>
+                                          {challengeFeedback[task.id] && <p role="alert" className="text-[11px] text-red-500">{challengeFeedback[task.id]}</p>}
+                                          <div className="flex gap-2">
+                                            <button type="button" disabled={Boolean(challengeSubmitting[task.id])} onClick={() => void submitTaskChallenge(grp.id, task)} className="flex-1 min-h-[38px] rounded-lg btn-gold-gradient text-xs font-extrabold disabled:opacity-50">{challengeSubmitting[task.id] ? (lang === "ar" ? "جارٍ الحفظ..." : "Saving...") : (lang === "ar" ? "حفظ السؤال" : "Save question")}</button>
+                                            <button type="button" onClick={() => setChallengeComposerTaskId(null)} className="px-3 min-h-[38px] rounded-lg border border-[var(--border-card)] text-xs">{lang === "ar" ? "إلغاء" : "Cancel"}</button>
+                                          </div>
+                                        </div>
+                                      )}
+                                      {challengeAnswerTaskId === task.id && task.challenge && (
+                                        <div className="mt-3 rounded-xl border border-[var(--gold)]/40 bg-[var(--bg-surface)] p-3 space-y-2" dir={lang === "ar" ? "rtl" : "ltr"}>
+                                          <p className="text-xs font-extrabold text-[var(--text-primary)]">{task.challenge.question}</p>
+                                          {task.challenge.options.map((option, index) => (
+                                            <label key={index} className="flex items-center gap-2 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] p-2 text-xs text-[var(--text-primary)]">
+                                              <input type="radio" name={`answer-${task.id}`} checked={challengeAnswers[task.id] === index} onChange={() => setChallengeAnswers((prev) => ({ ...prev, [task.id]: index }))} />
+                                              <span>{option}</span>
+                                            </label>
+                                          ))}
+                                          {challengeFeedback[task.id] && <p role="status" className="text-[11px] text-[var(--text-secondary)]">{challengeFeedback[task.id]}</p>}
+                                          <div className="flex gap-2">
+                                            <button type="button" disabled={Boolean(challengeSubmitting[task.id])} onClick={() => void submitTaskChallengeAnswer(grp.id, task)} className="flex-1 min-h-[38px] rounded-lg btn-gold-gradient text-xs font-extrabold disabled:opacity-50">{challengeSubmitting[task.id] ? (lang === "ar" ? "جارٍ الإرسال..." : "Submitting...") : (lang === "ar" ? "تأكيد الإجابة" : "Submit answer")}</button>
+                                            <button type="button" onClick={() => setChallengeAnswerTaskId(null)} className="px-3 min-h-[38px] rounded-lg border border-[var(--border-card)] text-xs">{lang === "ar" ? "إغلاق" : "Close"}</button>
+                                          </div>
+                                        </div>
                                       )}
                                     </div>
                                   );
