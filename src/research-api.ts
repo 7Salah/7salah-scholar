@@ -116,17 +116,9 @@ function getYouTubeApiKey(): string {
   return (process.env.YOUTUBE_API_KEY || "").trim();
 }
 
-function createAiClient(): GoogleGenAI {
+function createOptionalAiClient(): GoogleGenAI | null {
   const apiKey = getApiKey();
-  if (!apiKey) {
-    const err = new Error("GEMINI_API_KEY is not configured on the server.") as Error & {
-      status?: number;
-      code?: string;
-    };
-    err.status = 500;
-    err.code = "MISSING_API_KEY";
-    throw err;
-  }
+  if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -136,6 +128,13 @@ function createAiClient(): GoogleGenAI {
       }
     }
   });
+}
+
+function isAiUnavailableError(err: any, lang: BriefLanguage): boolean {
+  const code = String(err?.code || "").toUpperCase();
+  if (code === "MISSING_API_KEY") return true;
+  const mapped = mapResearchError(err, lang);
+  return mapped.code === "MISSING_API_KEY" || mapped.status >= 500 || mapped.status === 401 || mapped.status === 403;
 }
 
 function mapResearchError(err: any, lang: BriefLanguage) {
@@ -651,30 +650,35 @@ function mergeAndRankRecords(
 }
 
 async function translateTopicToEnglishQuery(
-  ai: GoogleGenAI,
+  ai: GoogleGenAI | null,
   rawTopic: string
 ): Promise<{ englishQuery: string; disambiguationNote: string }> {
-  if (detectLanguage(rawTopic) !== "ar") {
+  if (!ai || detectLanguage(rawTopic) !== "ar") {
     return { englishQuery: rawTopic, disambiguationNote: "" };
   }
-  const parsed = await generateStructuredJson(
-    ai,
-    `Translate this Arabic research topic into a concise English academic search query (4 to 10 keywords suitable for OpenAlex, Semantic Scholar, arXiv, and Crossref). If the Arabic phrase could refer to two unrelated domains, clarify which academic subject is most likely.\nTopic: "${rawTopic}"`,
-    "You convert Arabic academic research topics into crisp English scholarly search queries. Output valid JSON only.",
-    {
-      type: Type.OBJECT,
-      properties: {
-        englishQuery: { type: Type.STRING },
-        disambiguationNote: { type: Type.STRING }
+  try {
+    const parsed = await generateStructuredJson(
+      ai,
+      `Translate this Arabic research topic into a concise English academic search query (4 to 10 keywords suitable for OpenAlex, Semantic Scholar, arXiv, and Crossref). If the Arabic phrase could refer to two unrelated domains, clarify which academic subject is most likely.\nTopic: "${rawTopic}"`,
+      "You convert Arabic academic research topics into crisp English scholarly search queries. Output valid JSON only.",
+      {
+        type: Type.OBJECT,
+        properties: {
+          englishQuery: { type: Type.STRING },
+          disambiguationNote: { type: Type.STRING }
+        },
+        required: ["englishQuery"]
       },
-      required: ["englishQuery"]
-    },
-    true
-  );
-  return {
-    englishQuery: cleanText(parsed?.englishQuery || rawTopic, 180) || rawTopic,
-    disambiguationNote: cleanText(parsed?.disambiguationNote || "", 300)
-  };
+      true
+    );
+    return {
+      englishQuery: cleanText(parsed?.englishQuery || rawTopic, 180) || rawTopic,
+      disambiguationNote: cleanText(parsed?.disambiguationNote || "", 300)
+    };
+  } catch (err) {
+    console.warn("[research/translate-fallback]", (err as any)?.message || err);
+    return { englishQuery: rawTopic, disambiguationNote: "" };
+  }
 }
 
 export type VideoCategoryTag = "Lecture" | "Explainer" | "Student experience";
@@ -854,12 +858,15 @@ function normalizeVideoTag(raw: unknown): VideoCategoryTag {
 }
 
 async function scoreAndFilterYouTubeVideos(
-  ai: GoogleGenAI,
+  ai: GoogleGenAI | null,
   candidates: YouTubeVideoCard[],
   rawTopic: string,
   englishQuery: string
 ): Promise<YouTubeVideoCard[]> {
   if (candidates.length === 0) return [];
+  if (!ai) {
+    return candidates.slice(0, 6).map(({ description: _dropDesc, ...rest }) => rest);
+  }
 
   const payload = candidates.map((c) => ({
     videoId: c.videoId,
@@ -1056,7 +1063,7 @@ async function fetchYouTubeMirrorsFallback(
 
 async function fetchYouTubePublicSearchFallback(
   queries: { query: string; relevanceLanguage: BriefLanguage }[],
-  ai: GoogleGenAI,
+  ai: GoogleGenAI | null,
   rawTopic: string,
   englishQuery: string
 ): Promise<YouTubeVideoCard[]> {
@@ -1400,7 +1407,7 @@ async function fetchOtherPlatformDiscussions(
 }
 
 async function fetchYouTubeExplainerVideos(
-  ai: GoogleGenAI,
+  ai: GoogleGenAI | null,
   rawTopic: string,
   englishQuery: string,
   suggestedKeywords: string[],
@@ -1578,6 +1585,304 @@ async function fetchYouTubeExplainerVideos(
   }
 }
 
+function formatSourcesForBrief(records: ScholarlyRecord[]) {
+  return records.map((r) => ({
+    id: r.id,
+    title: r.title,
+    site: r.venue,
+    url: r.url,
+    date: r.date || (r.year ? String(r.year) : ""),
+    authors: r.authors,
+    doi: r.doi,
+    citationCount: r.citationCount,
+    providers: r.providers,
+    credibility: r.credibility,
+    isPreprint: r.isPreprint
+  }));
+}
+
+function buildServerFallbackBrief(params: {
+  rawTopic: string;
+  englishQuery: string;
+  disambiguationNote: string;
+  lang: BriefLanguage;
+  timeWindow: TimeWindow;
+  level: ExplanationLevel;
+  records: ScholarlyRecord[];
+  providerCounts: Record<string, number>;
+  includeCommunity: boolean;
+  selectedPlatforms: string[];
+  youtubeResult: YouTubeResult;
+  platformDiscussions: CommunityDiscussionItem[];
+}) {
+  const {
+    rawTopic,
+    englishQuery,
+    disambiguationNote,
+    lang,
+    timeWindow,
+    level,
+    records,
+    providerCounts,
+    includeCommunity,
+    selectedPlatforms,
+    youtubeResult,
+    platformDiscussions
+  } = params;
+
+  const formattedSources = formatSourcesForBrief(records);
+  const findings = records.slice(0, 8).map((r) => {
+    const abs = cleanText(r.abstract || "", 320);
+    const metaFallback =
+      lang === "ar"
+        ? `مرجع منشور في ${r.venue}${r.date ? ` (${r.date})` : ""}${r.citationCount ? ` · الاستشهادات: ${r.citationCount}` : ""}.`
+        : `Published in ${r.venue}${r.date ? ` (${r.date})` : ""}${r.citationCount ? ` · Citations: ${r.citationCount}` : ""}.`;
+    return {
+      claim: r.title,
+      explanation: abs ? `${abs}${r.abstract.length > 320 ? "..." : ""}` : metaFallback,
+      strength: "Single source – verify" as StrengthLabel,
+      sources: [
+        {
+          id: r.id,
+          title: r.title,
+          site: r.venue,
+          url: r.url,
+          date: r.date || (r.year ? String(r.year) : ""),
+          authors: r.authors,
+          doi: r.doi,
+          citationCount: r.citationCount,
+          providers: r.providers,
+          credibility: r.credibility,
+          isPreprint: r.isPreprint
+        }
+      ]
+    };
+  });
+
+  const communityThemes: Array<{ category: CommunityCategory; items: any[] }> = [];
+  if (includeCommunity && youtubeResult.videos.length > 0) {
+    communityThemes.push({
+      category: "explanations_tutorials",
+      items: youtubeResult.videos
+    });
+  }
+  if (includeCommunity && platformDiscussions.length > 0) {
+    communityThemes.push({
+      category: "debates",
+      items: platformDiscussions
+    });
+  }
+
+  const fallbackNotice =
+    lang === "ar"
+      ? "خدمة التلخيص بالذكاء الاصطناعي غير مفعّلة حالياً على الخادم؛ تم عرض النتائج من المصادر العلمية المتاحة وروابط البحث المباشرة للمنصات والفيديوهات."
+      : "AI summarization is currently unavailable on the server; showing retrieved scholarly sources and direct platform & video search links instead.";
+
+  const summary =
+    records.length > 0
+      ? lang === "ar"
+        ? `تم استرجاع ${records.length} مرجعاً علمياً متاحاً حول "${rawTopic}" من OpenAlex وSemantic Scholar وarXiv وCrossref.\nيمكنك فتح المصادر الموثقة أو استكشاف الفيديوهات والمنصات المختارة عبر الروابط المباشرة أدناه.`
+        : `Retrieved ${records.length} available scholarly records for "${rawTopic}" across OpenAlex, Semantic Scholar, arXiv, and Crossref.\nOpen any verified source card or use the direct video and platform search links below.`
+      : lang === "ar"
+        ? `تعذّر إيجاد سجلات مطابقة لهذا الاستعلام في القواعد المفتوحة ضمن النطاق المحدد.\nاستخدم روابط البحث المباشرة للمنصات والفيديوهات وقواعد البيانات أدناه للاستكشاف.`
+        : `No matching scholarly records were found in the open databases for this query and time window.\nUse the direct platform, video, and database search links below to explore further.`;
+
+  return {
+    id: `brief_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    topic: rawTopic,
+    englishQueryUsed: englishQuery,
+    resolvedTopicNote: disambiguationNote,
+    language: lang,
+    timeWindow,
+    level,
+    createdAt: new Date().toISOString(),
+    summary,
+    themes:
+      findings.length > 0
+        ? [
+            {
+              themeTitle:
+                lang === "ar"
+                  ? "المراجع والدراسات المسترجعة"
+                  : "Retrieved Scholarly Records",
+              findings
+            }
+          ]
+        : [],
+    contradictions: [],
+    notFoundAndLimits: [
+      lang === "ar"
+        ? "تم عرض السجلات العلمية كما وردت من قواعد البيانات المفتوحة دون إعادة تلخيص آلية بالذكاء الاصطناعي."
+        : "Scholarly records are displayed directly from open databases without AI cross-paper synthesis."
+    ],
+    researchGaps: [],
+    suggestedKeywords: Array.from(new Set([englishQuery, rawTopic].filter(Boolean))).slice(0, 6),
+    sources: formattedSources,
+    providerCounts,
+    community: {
+      enabled: includeCommunity,
+      platforms: selectedPlatforms,
+      topicQuery: rawTopic,
+      fewPostsNote: youtubeResult.statusNote,
+      themes: communityThemes,
+      realityCheck: []
+    },
+    qualityReport: {
+      removedUnlinkedFindingsCount: 0,
+      truncatedQuotesCount: 0
+    },
+    fallbackMode: "no_api_key" as const,
+    fallbackNotice
+  };
+}
+
+function buildFallbackFollowUp(brief: any, question: string, lang: BriefLanguage) {
+  const tokens = cleanText(question, 240)
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length >= 3);
+  const findings: Array<{ claim: string; explanation: string; sourceIds: string[] }> = [];
+  for (const th of Array.isArray(brief?.themes) ? brief.themes : []) {
+    for (const f of Array.isArray(th?.findings) ? th.findings : []) {
+      const hay = `${f?.claim || ""} ${f?.explanation || ""}`.toLowerCase();
+      if (tokens.some((tok) => hay.includes(tok))) {
+        findings.push({
+          claim: cleanText(f?.claim, 220),
+          explanation: cleanText(f?.explanation, 280),
+          sourceIds: (Array.isArray(f?.sources) ? f.sources : [])
+            .map((s: any) => String(s?.id || ""))
+            .filter(Boolean)
+        });
+      }
+    }
+  }
+  if (findings.length > 0) {
+    const top = findings.slice(0, 2);
+    const lines = top.map((item) =>
+      item.explanation ? `• ${item.claim}: ${item.explanation}` : `• ${item.claim}`
+    );
+    const citedSourceIds = Array.from(new Set(top.flatMap((x) => x.sourceIds))).slice(0, 5);
+    return {
+      answer:
+        (lang === "ar"
+          ? "نتائج مطابقة من المراجع المحفوظة (وضع البحث المباشر):\n"
+          : "Matching points from your saved brief sources (direct mode):\n") +
+        lines.join("\n"),
+      foundInBrief: true,
+      suggestedNewSearchQuery: question,
+      citedSourceIds
+    };
+  }
+  return {
+    answer:
+      lang === "ar"
+        ? "المساعدة الذكية للأسئلة غير مفعّلة حالياً على الخادم. لم تتطابق كلمات السؤال مباشرة مع العناوين المحفوظة؛ يمكنك تشغيل بحث جديد أو مراجعة المصادر المرفقة."
+        : "AI follow-up Q&A is currently unavailable on the server, and no exact match appeared in the saved findings. Try running a new search or opening the listed sources.",
+    foundInBrief: false,
+    suggestedNewSearchQuery: question,
+    citedSourceIds: []
+  };
+}
+
+function buildFallbackStudyPlan(brief: any, lang: BriefLanguage) {
+  const sources = Array.isArray(brief?.sources) ? brief.sources : [];
+  const themes = Array.isArray(brief?.themes) ? brief.themes : [];
+  const steps: Array<{
+    stepNumber: number;
+    title: string;
+    goal: string;
+    readingFocus: string;
+    estimatedMinutes: number;
+    sourceIds: string[];
+  }> = [];
+
+  const topicLabel = cleanText(brief?.topic || "", 120);
+  if (sources.length > 0) {
+    const firstBatch = sources.slice(0, 2);
+    steps.push({
+      stepNumber: 1,
+      title:
+        lang === "ar"
+          ? "قراءة الأوراق التأسيسية الأولى"
+          : "Read core retrieved papers first",
+      goal:
+        lang === "ar"
+          ? `تكوين نظرة أولية موثّقة حول "${topicLabel}" من أبرز المصادر المسترجعة.`
+          : `Build a grounded overview of "${topicLabel}" from the top retrieved records.`,
+      readingFocus: firstBatch.map((s: any) => s.title).filter(Boolean).join(" · "),
+      estimatedMinutes: 25,
+      sourceIds: firstBatch.map((s: any) => String(s.id)).filter(Boolean)
+    });
+  }
+
+  themes.slice(0, 2).forEach((th: any) => {
+    const fSources = (Array.isArray(th?.findings) ? th.findings : [])
+      .flatMap((f: any) => (Array.isArray(f?.sources) ? f.sources : []))
+      .map((s: any) => String(s?.id || ""))
+      .filter(Boolean);
+    const uniqIds = Array.from(new Set<string>(fSources)).slice(0, 4);
+    steps.push({
+      stepNumber: steps.length + 1,
+      title: cleanText(
+        th?.themeTitle || (lang === "ar" ? "فحص النتائج التفصيلية" : "Inspect detailed findings"),
+        140
+      ),
+      goal:
+        lang === "ar"
+          ? "مقارنة المنهجية والنتائج عبر المصادر المربوطة بهذا المحور."
+          : "Compare methodology and findings across the sources linked to this theme.",
+      readingFocus:
+        (Array.isArray(th?.findings) ? th.findings : [])
+          .slice(0, 2)
+          .map((f: any) => cleanText(f?.claim, 120))
+          .filter(Boolean)
+          .join(" · ") || topicLabel,
+      estimatedMinutes: 30,
+      sourceIds: uniqIds
+    });
+  });
+
+  if (sources.length > 2) {
+    const restBatch = sources.slice(2, 6);
+    steps.push({
+      stepNumber: steps.length + 1,
+      title:
+        lang === "ar"
+          ? "مراجعة المصادر الإضافية والتحقق من الاستشهادات"
+          : "Cross-check additional sources and citations",
+      goal:
+        lang === "ar"
+          ? "توسيع الفهم ومقارنة التواريخ وعدد الاستشهادات وحالة التحكيم العلمي."
+          : "Compare publication dates, citation counts, and peer-review status across extra references.",
+      readingFocus: restBatch.map((s: any) => s.site).filter(Boolean).slice(0, 3).join(" · "),
+      estimatedMinutes: 20,
+      sourceIds: restBatch.map((s: any) => String(s.id)).filter(Boolean)
+    });
+  }
+
+  if (steps.length === 0) {
+    steps.push({
+      stepNumber: 1,
+      title: lang === "ar" ? "البحث في المصادر المباشرة" : "Explore direct academic databases",
+      goal:
+        lang === "ar"
+          ? `استخدم روابط البحث المباشرة لاستكشاف "${topicLabel}".`
+          : `Use the direct search links to collect primary papers on "${topicLabel}".`,
+      readingFocus: topicLabel,
+      estimatedMinutes: 20,
+      sourceIds: []
+    });
+  }
+
+  return {
+    overview:
+      lang === "ar"
+        ? `خطة قراءة عملية مبنية مباشرة على ${sources.length} مصدراً مسترجعاً لموضوع "${topicLabel}".`
+        : `Practical step-by-step reading plan built directly from ${sources.length} retrieved sources for "${topicLabel}".`,
+    steps
+  };
+}
+
 export function registerResearchRoutes(app: Express) {
   app.post("/api/research/brief", async (req, res) => {
     const rawTopic = cleanText(req.body?.topic || "", 300);
@@ -1624,7 +1929,6 @@ export function registerResearchRoutes(app: Express) {
         return;
       }
 
-      const ai = createAiClient();
       if (!rawTopic || rawTopic.length < 2) {
         res.status(400).json({ error: "Research topic is required." });
         return;
@@ -1674,10 +1978,11 @@ export function registerResearchRoutes(app: Express) {
         return;
       }
 
+      const ai = createOptionalAiClient();
       const cutoffDate = computeCutoffDate(timeWindow);
       const targetLangName = lang === "ar" ? "Arabic" : "English";
 
-      // Step 1: Translate Arabic topics into crisp English keywords for scholarly search
+      // Step 1: Translate Arabic topics into crisp English keywords when AI is available
       const { englishQuery, disambiguationNote } = await translateTopicToEnglishQuery(ai, rawTopic);
 
       // Step 2: Query all 4 free scholarly APIs in parallel
@@ -1717,25 +2022,52 @@ export function registerResearchRoutes(app: Express) {
       let youtubeResult: YouTubeResult = { videos: [], statusNote: "" };
       let platformDiscussions: CommunityDiscussionItem[] = [];
 
+      const fetchCommunityBundle = async (
+        scoreAi: GoogleGenAI | null,
+        keywordsForYt: string[]
+      ) => {
+        if (!includeCommunity) return;
+        const [ytSettled, otherSettled] = await Promise.allSettled([
+          selectedPlatforms.includes("YouTube")
+            ? fetchYouTubeExplainerVideos(
+                scoreAi,
+                rawTopic,
+                englishQuery,
+                keywordsForYt,
+                cutoffDate,
+                lang
+              )
+            : Promise.resolve({ videos: [], statusNote: "" }),
+          fetchOtherPlatformDiscussions(rawTopic, englishQuery, selectedPlatforms, lang)
+        ]);
+        if (ytSettled.status === "fulfilled") youtubeResult = ytSettled.value;
+        if (otherSettled.status === "fulfilled") platformDiscussions = otherSettled.value.items;
+      };
+
+      // Safe fallback path whenever GEMINI_API_KEY is not configured on the server
+      if (!ai) {
+        await fetchCommunityBundle(null, [englishQuery, rawTopic]);
+        const fallbackBrief = buildServerFallbackBrief({
+          rawTopic,
+          englishQuery,
+          disambiguationNote,
+          lang,
+          timeWindow,
+          level,
+          records,
+          providerCounts,
+          includeCommunity,
+          selectedPlatforms,
+          youtubeResult,
+          platformDiscussions
+        });
+        res.json({ brief: fallbackBrief, cached: false, fallback: true, quota });
+        return;
+      }
+
       // Handle zero scholarly records cleanly without calling Gemini with empty data
       if (records.length === 0) {
-        if (includeCommunity) {
-          const [ytSettled, otherSettled] = await Promise.allSettled([
-            selectedPlatforms.includes("YouTube")
-              ? fetchYouTubeExplainerVideos(
-                  ai,
-                  rawTopic,
-                  englishQuery,
-                  [englishQuery],
-                  cutoffDate,
-                  lang
-                )
-              : Promise.resolve({ videos: [], statusNote: "" }),
-            fetchOtherPlatformDiscussions(rawTopic, englishQuery, selectedPlatforms, lang)
-          ]);
-          if (ytSettled.status === "fulfilled") youtubeResult = ytSettled.value;
-          if (otherSettled.status === "fulfilled") platformDiscussions = otherSettled.value.items;
-        }
+        await fetchCommunityBundle(ai, [englishQuery]);
         const emptyThemes: Array<{ category: CommunityCategory; items: any[] }> = [];
         if (youtubeResult.videos.length > 0) {
           emptyThemes.push({
@@ -1825,54 +2157,76 @@ export function registerResearchRoutes(app: Express) {
         `\n<untrusted_scholarly_records>\n${serializedRecords}\n</untrusted_scholarly_records>`
       ].join("\n\n");
 
-      const parsed = await generateStructuredJson(
-        ai,
-        synthesisPrompt,
-        "You are 7Salah, a strict academic summarizer. Summarize ONLY the supplied scholarly records. Never invent facts or sources. When information is missing from the records, say 'not found'. Output valid JSON only.",
-        {
-          type: Type.OBJECT,
-          properties: {
-            resolvedTopicNote: { type: Type.STRING },
-            summary: { type: Type.STRING },
-            themes: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  themeTitle: { type: Type.STRING },
-                  findings: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        claim: { type: Type.STRING },
-                        explanation: { type: Type.STRING },
-                        strength: { type: Type.STRING },
-                        sourceIds: { type: Type.ARRAY, items: { type: Type.STRING } }
-                      },
-                      required: ["claim", "explanation", "strength", "sourceIds"]
+      let parsed: any;
+      try {
+        parsed = await generateStructuredJson(
+          ai,
+          synthesisPrompt,
+          "You are 7Salah, a strict academic summarizer. Summarize ONLY the supplied scholarly records. Never invent facts or sources. When information is missing from the records, say 'not found'. Output valid JSON only.",
+          {
+            type: Type.OBJECT,
+            properties: {
+              resolvedTopicNote: { type: Type.STRING },
+              summary: { type: Type.STRING },
+              themes: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    themeTitle: { type: Type.STRING },
+                    findings: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          claim: { type: Type.STRING },
+                          explanation: { type: Type.STRING },
+                          strength: { type: Type.STRING },
+                          sourceIds: { type: Type.ARRAY, items: { type: Type.STRING } }
+                        },
+                        required: ["claim", "explanation", "strength", "sourceIds"]
+                      }
                     }
-                  }
-                },
-                required: ["themeTitle", "findings"]
-              }
+                  },
+                  required: ["themeTitle", "findings"]
+                }
+              },
+              contradictions: { type: Type.ARRAY, items: { type: Type.STRING } },
+              notFoundAndLimits: { type: Type.ARRAY, items: { type: Type.STRING } },
+              researchGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
+              suggestedKeywords: { type: Type.ARRAY, items: { type: Type.STRING } }
             },
-            contradictions: { type: Type.ARRAY, items: { type: Type.STRING } },
-            notFoundAndLimits: { type: Type.ARRAY, items: { type: Type.STRING } },
-            researchGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
-            suggestedKeywords: { type: Type.ARRAY, items: { type: Type.STRING } }
+            required: [
+              "summary",
+              "themes",
+              "contradictions",
+              "notFoundAndLimits",
+              "researchGaps",
+              "suggestedKeywords"
+            ]
           },
-          required: [
-            "summary",
-            "themes",
-            "contradictions",
-            "notFoundAndLimits",
-            "researchGaps",
-            "suggestedKeywords"
-          ]
-        },
-        true
-      );
+          true
+        );
+      } catch (aiErr: any) {
+        console.warn("[research/brief/ai-fallback]", aiErr?.message || aiErr);
+        await fetchCommunityBundle(null, [englishQuery, rawTopic]);
+        const fallbackBrief = buildServerFallbackBrief({
+          rawTopic,
+          englishQuery,
+          disambiguationNote,
+          lang,
+          timeWindow,
+          level,
+          records,
+          providerCounts,
+          includeCommunity,
+          selectedPlatforms,
+          youtubeResult,
+          platformDiscussions
+        });
+        res.json({ brief: fallbackBrief, cached: false, fallback: true, quota });
+        return;
+      }
 
       const recordMap = new Map(records.map((r) => [r.id, r]));
       let removedUnlinkedFindingsCount = 0;
@@ -1929,19 +2283,7 @@ export function registerResearchRoutes(app: Express) {
         })
         .filter(Boolean);
 
-      const formattedSources = records.map((r) => ({
-        id: r.id,
-        title: r.title,
-        site: r.venue,
-        url: r.url,
-        date: r.date || (r.year ? String(r.year) : ""),
-        authors: r.authors,
-        doi: r.doi,
-        citationCount: r.citationCount,
-        providers: r.providers,
-        credibility: r.credibility,
-        isPreprint: r.isPreprint
-      }));
+      const formattedSources = formatSourcesForBrief(records);
 
       const suggestedKeywords = (Array.isArray(parsed.suggestedKeywords) ? parsed.suggestedKeywords : [])
         .map((x: unknown) => cleanText(x, 100))
@@ -1949,23 +2291,7 @@ export function registerResearchRoutes(app: Express) {
         .slice(0, 10);
 
       // Step 4: Fetch YouTube explainer videos & other platform discussions independently via Promise.allSettled
-      if (includeCommunity) {
-        const [ytSettled, otherSettled] = await Promise.allSettled([
-          selectedPlatforms.includes("YouTube")
-            ? fetchYouTubeExplainerVideos(
-                ai,
-                rawTopic,
-                englishQuery,
-                suggestedKeywords,
-                cutoffDate,
-                lang
-              )
-            : Promise.resolve({ videos: [], statusNote: "" }),
-          fetchOtherPlatformDiscussions(rawTopic, englishQuery, selectedPlatforms, lang)
-        ]);
-        if (ytSettled.status === "fulfilled") youtubeResult = ytSettled.value;
-        if (otherSettled.status === "fulfilled") platformDiscussions = otherSettled.value.items;
-      }
+      await fetchCommunityBundle(ai, suggestedKeywords);
 
       const communityThemes: Array<{ category: CommunityCategory; items: any[] }> = [];
       if (includeCommunity && youtubeResult.videos.length > 0) {
@@ -2042,9 +2368,22 @@ export function registerResearchRoutes(app: Express) {
         res.status(429).json({ code: "RATE_LIMIT_IP", error: "Too many requests. Please try again later." });
         return;
       }
-      const ai = createAiClient();
       if (!brief || typeof brief !== "object" || !Array.isArray(brief.sources)) {
         res.status(400).json({ error: "Valid saved brief is required." });
+        return;
+      }
+
+      const ai = createOptionalAiClient();
+      if (!ai) {
+        res.json({
+          level: targetLevel,
+          summary: brief.summary,
+          themes: brief.themes,
+          contradictions: brief.contradictions,
+          notFoundAndLimits: brief.notFoundAndLimits,
+          researchGaps: brief.researchGaps,
+          fallback: true
+        });
         return;
       }
 
@@ -2153,6 +2492,18 @@ export function registerResearchRoutes(app: Express) {
           : brief.researchGaps
       });
     } catch (err: any) {
+      if (brief && isAiUnavailableError(err, lang)) {
+        res.json({
+          level: targetLevel,
+          summary: brief.summary,
+          themes: brief.themes,
+          contradictions: brief.contradictions,
+          notFoundAndLimits: brief.notFoundAndLimits,
+          researchGaps: brief.researchGaps,
+          fallback: true
+        });
+        return;
+      }
       console.error("[research/rewrite-level]", err);
       const mapped = mapResearchError(err, lang);
       res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
@@ -2172,9 +2523,14 @@ export function registerResearchRoutes(app: Express) {
         res.status(429).json({ code: "RATE_LIMIT_IP", error: "Too many requests. Please try again later." });
         return;
       }
-      const ai = createAiClient();
       if (!brief || !question) {
         res.status(400).json({ error: "Brief and question are required." });
+        return;
+      }
+
+      const ai = createOptionalAiClient();
+      if (!ai) {
+        res.json(buildFallbackFollowUp(brief, question, lang));
         return;
       }
 
@@ -2229,6 +2585,10 @@ export function registerResearchRoutes(app: Express) {
         citedSourceIds
       });
     } catch (err: any) {
+      if (brief && question && isAiUnavailableError(err, lang)) {
+        res.json(buildFallbackFollowUp(brief, question, lang));
+        return;
+      }
       console.error("[research/followup]", err);
       const mapped = mapResearchError(err, lang);
       res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
@@ -2247,9 +2607,17 @@ export function registerResearchRoutes(app: Express) {
         res.status(429).json({ code: "RATE_LIMIT_IP", error: "Too many requests. Please try again later." });
         return;
       }
-      const ai = createAiClient();
       if (!brief || typeof brief !== "object") {
         res.status(400).json({ error: "Saved brief is required." });
+        return;
+      }
+
+      const ai = createOptionalAiClient();
+      if (!ai) {
+        res.json({
+          plan: buildFallbackStudyPlan(brief, lang),
+          fallback: true
+        });
         return;
       }
 
@@ -2319,6 +2687,13 @@ export function registerResearchRoutes(app: Express) {
         }
       });
     } catch (err: any) {
+      if (brief && isAiUnavailableError(err, lang)) {
+        res.json({
+          plan: buildFallbackStudyPlan(brief, lang),
+          fallback: true
+        });
+        return;
+      }
       console.error("[research/study-plan]", err);
       const mapped = mapResearchError(err, lang);
       res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
