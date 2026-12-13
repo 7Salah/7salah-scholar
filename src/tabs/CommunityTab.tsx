@@ -885,23 +885,42 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   };
 
   const handleJoinGroup = async (groupId: string) => {
-    setJoinedGroups((prev) => ({ ...prev, [groupId]: true }));
     try {
-      await fetchJsonWithTimeout(
-        "/api/groups/join",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            groupId,
-            userId: actor.id,
-            name: actor.name,
-            handle: actor.handle
-          })
-        },
-        8000
-      );
-    } catch {}
+      const token = await getFreshIdToken(true);
+      if (token) {
+        await fetchJsonWithTimeout(
+          `/api/groups/${encodeURIComponent(groupId)}/join-verified`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({})
+          },
+          8000
+        );
+      } else {
+        await fetchJsonWithTimeout(
+          "/api/groups/join",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              groupId,
+              userId: actor.id,
+              name: actor.name,
+              handle: actor.handle
+            })
+          },
+          8000
+        );
+      }
+      setJoinedGroups((prev) => ({ ...prev, [groupId]: true }));
+      await Promise.all([loadGroupTasks(groupId), loadGroupLeaderboard(groupId)]);
+    } catch (error) {
+      setLeaderboardErrors((prev) => ({
+        ...prev,
+        [groupId]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر الانضمام إلى المجموعة." : "Could not join the group.")
+      }));
+    }
   };
 
   return (
