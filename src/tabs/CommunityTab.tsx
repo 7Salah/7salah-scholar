@@ -5,9 +5,12 @@ import {
   AlertCircle,
   Award,
   BadgeCheck,
+  CalendarDays,
+  CheckCircle2,
   Clapperboard,
   Eye,
   GraduationCap,
+  ListTodo,
   Heart,
   MessageCircle,
   Plus,
@@ -123,6 +126,19 @@ interface AcademicGroup {
   university?: string;
   description?: string;
   members: Array<{ id: string; name: string }>;
+}
+
+interface GroupTask {
+  id: string;
+  groupId: string;
+  title: string;
+  subject: string;
+  dueAt: string | null;
+  createdBy: string;
+  creatorName: string;
+  completedBy: string[];
+  createdAt: number;
+  updatedAt: number;
 }
 
 interface CommunityBundle {
@@ -348,6 +364,11 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [sentConnections, setSentConnections] = useState<Record<string, boolean>>({});
   const [joinedGroups, setJoinedGroups] = useState<Record<string, boolean>>({});
+  const [openTaskGroupId, setOpenTaskGroupId] = useState<string | null>(null);
+  const [groupTasks, setGroupTasks] = useState<Record<string, GroupTask[]>>({});
+  const [taskDrafts, setTaskDrafts] = useState<Record<string, { title: string; subject: string; dueAt: string }>>({});
+  const [taskLoading, setTaskLoading] = useState<Record<string, boolean>>({});
+  const [taskSubmitting, setTaskSubmitting] = useState<Record<string, boolean>>({});
   const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
   const [brokenMedia, setBrokenMedia] = useState<Record<string, boolean>>({});
   const recordedViewsRef = useRef<Set<string>>(new Set());
@@ -692,6 +713,94 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         8000
       );
     } catch {}
+  };
+
+  const loadGroupTasks = async (groupId: string) => {
+    setTaskLoading((prev) => ({ ...prev, [groupId]: true }));
+    try {
+      const result = await fetchJsonWithTimeout<{ tasks: GroupTask[] }>(
+        `/api/groups/${encodeURIComponent(groupId)}/tasks?peerId=${encodeURIComponent(actor.id)}`,
+        {},
+        8000
+      );
+      setGroupTasks((prev) => ({ ...prev, [groupId]: result.tasks || [] }));
+    } catch {
+      setGroupTasks((prev) => ({ ...prev, [groupId]: prev[groupId] || [] }));
+    } finally {
+      setTaskLoading((prev) => ({ ...prev, [groupId]: false }));
+    }
+  };
+
+  const toggleGroupTasks = async (groupId: string) => {
+    if (openTaskGroupId === groupId) {
+      setOpenTaskGroupId(null);
+      return;
+    }
+    setOpenTaskGroupId(groupId);
+    await loadGroupTasks(groupId);
+  };
+
+  const createGroupTask = async (groupId: string) => {
+    const draft = taskDrafts[groupId] || { title: "", subject: "", dueAt: "" };
+    if (!draft.title.trim()) return;
+    setTaskSubmitting((prev) => ({ ...prev, [groupId]: true }));
+    try {
+      const result = await fetchJsonWithTimeout<{ task: GroupTask }>(
+        `/api/groups/${encodeURIComponent(groupId)}/tasks`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: actor.id,
+            creatorName: actor.name,
+            title: draft.title,
+            subject: draft.subject,
+            dueAt: draft.dueAt
+          })
+        },
+        8000
+      );
+      setGroupTasks((prev) => ({
+        ...prev,
+        [groupId]: [result.task, ...(prev[groupId] || [])]
+      }));
+      setTaskDrafts((prev) => ({ ...prev, [groupId]: { title: "", subject: "", dueAt: "" } }));
+    } catch {
+      await loadGroupTasks(groupId);
+    } finally {
+      setTaskSubmitting((prev) => ({ ...prev, [groupId]: false }));
+    }
+  };
+
+  const toggleTaskProgress = async (groupId: string, task: GroupTask) => {
+    const completed = !task.completedBy.includes(actor.id);
+    setGroupTasks((prev) => ({
+      ...prev,
+      [groupId]: (prev[groupId] || []).map((item) =>
+        item.id === task.id
+          ? { ...item, completedBy: completed
+              ? [...item.completedBy, actor.id]
+              : item.completedBy.filter((id) => id !== actor.id) }
+          : item
+      )
+    }));
+    try {
+      const result = await fetchJsonWithTimeout<{ task: GroupTask }>(
+        `/api/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(task.id)}/progress`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: actor.id, completed })
+        },
+        8000
+      );
+      setGroupTasks((prev) => ({
+        ...prev,
+        [groupId]: (prev[groupId] || []).map((item) => item.id === task.id ? result.task : item)
+      }));
+    } catch {
+      await loadGroupTasks(groupId);
+    }
   };
 
   const handleJoinGroup = async (groupId: string) => {
@@ -1336,6 +1445,126 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                         </p>
                       )}
                     </div>
+                    {isMember && (
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => void toggleGroupTasks(grp.id)}
+                          className="w-full min-h-[38px] px-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center justify-center gap-2 hover:border-[var(--gold)] transition-colors"
+                        >
+                          <ListTodo className="w-4 h-4 text-[var(--gold-text)]" aria-hidden="true" />
+                          {openTaskGroupId === grp.id
+                            ? (lang === "ar" ? "إخفاء المهام" : "Hide study tasks")
+                            : (lang === "ar" ? "المهام الدراسية الجماعية" : "Group study tasks")}
+                        </button>
+                        {openTaskGroupId === grp.id && (
+                          <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 space-y-3">
+                            <div className="space-y-1">
+                              <h4 className="text-xs font-extrabold text-[var(--text-primary)]">
+                                {lang === "ar" ? "مهام المجموعة" : "Group tasks"}
+                              </h4>
+                              <p className="text-[11px] text-[var(--text-secondary)]">
+                                {lang === "ar"
+                                  ? "أضف هدفًا دراسيًا وتابع إنجاز أعضاء المجموعة."
+                                  : "Set a study goal and track members' progress."}
+                              </p>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <input
+                                value={taskDrafts[grp.id]?.title || ""}
+                                onChange={(e) => setTaskDrafts((prev) => ({
+                                  ...prev,
+                                  [grp.id]: { title: e.target.value, subject: prev[grp.id]?.subject || "", dueAt: prev[grp.id]?.dueAt || "" }
+                                }))}
+                                maxLength={140}
+                                placeholder={lang === "ar" ? "عنوان المهمة الدراسية" : "Study task title"}
+                                className="sm:col-span-2 w-full min-h-[38px] px-3 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] text-xs text-[var(--text-primary)]"
+                              />
+                              <input
+                                value={taskDrafts[grp.id]?.subject || ""}
+                                onChange={(e) => setTaskDrafts((prev) => ({
+                                  ...prev,
+                                  [grp.id]: { title: prev[grp.id]?.title || "", subject: e.target.value, dueAt: prev[grp.id]?.dueAt || "" }
+                                }))}
+                                maxLength={80}
+                                placeholder={lang === "ar" ? "المادة (اختياري)" : "Subject (optional)"}
+                                className="w-full min-h-[38px] px-3 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] text-xs text-[var(--text-primary)]"
+                              />
+                              <input
+                                type="date"
+                                value={taskDrafts[grp.id]?.dueAt || ""}
+                                onChange={(e) => setTaskDrafts((prev) => ({
+                                  ...prev,
+                                  [grp.id]: { title: prev[grp.id]?.title || "", subject: prev[grp.id]?.subject || "", dueAt: e.target.value }
+                                }))}
+                                aria-label={lang === "ar" ? "موعد الإنجاز" : "Due date"}
+                                className="w-full min-h-[38px] px-3 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] text-xs text-[var(--text-primary)]"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!taskDrafts[grp.id]?.title?.trim() || Boolean(taskSubmitting[grp.id])}
+                              onClick={() => void createGroupTask(grp.id)}
+                              className="w-full min-h-[38px] rounded-lg btn-gold-gradient text-xs font-extrabold disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              {taskSubmitting[grp.id]
+                                ? (lang === "ar" ? "جارٍ الإضافة..." : "Adding...")
+                                : (lang === "ar" ? "إضافة مهمة" : "Add task")}
+                            </button>
+                            {taskLoading[grp.id] ? (
+                              <p className="text-xs text-[var(--text-secondary)] text-center py-2">
+                                {lang === "ar" ? "جارٍ تحميل المهام..." : "Loading tasks..."}
+                              </p>
+                            ) : (groupTasks[grp.id] || []).length === 0 ? (
+                              <p className="text-xs text-[var(--text-secondary)] text-center py-2">
+                                {lang === "ar" ? "لا توجد مهام بعد. ابدأوا بأول هدف دراسي." : "No tasks yet. Create your first shared study goal."}
+                              </p>
+                            ) : (
+                              <div className="space-y-2">
+                                {(groupTasks[grp.id] || []).map((task) => {
+                                  const done = task.completedBy.includes(actor.id);
+                                  const progress = grp.members.length
+                                    ? Math.round((task.completedBy.length / grp.members.length) * 100)
+                                    : 0;
+                                  return (
+                                    <div key={task.id} className="rounded-lg border border-[var(--border-card)] p-3 space-y-2">
+                                      <div className="flex items-start gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => void toggleTaskProgress(grp.id, task)}
+                                          aria-label={done ? (lang === "ar" ? "إلغاء إتمام المهمة" : "Mark task incomplete") : (lang === "ar" ? "إتمام المهمة" : "Mark task complete")}
+                                          className="mt-0.5 shrink-0 text-[var(--gold-text)]"
+                                        >
+                                          <CheckCircle2 className={`w-5 h-5 ${done ? "fill-current" : ""}`} aria-hidden="true" />
+                                        </button>
+                                        <div className="min-w-0 flex-1">
+                                          <p className={`text-xs font-bold break-words ${done ? "line-through text-[var(--text-secondary)]" : "text-[var(--text-primary)]"}`}>
+                                            {task.title}
+                                          </p>
+                                          {(task.subject || task.dueAt) && (
+                                            <p className="mt-1 text-[11px] text-[var(--text-secondary)] inline-flex flex-wrap items-center gap-2">
+                                              {task.subject && <span>{task.subject}</span>}
+                                              {task.dueAt && <span className="inline-flex items-center gap-1"><CalendarDays className="w-3 h-3" aria-hidden="true" />{task.dueAt}</span>}
+                                            </p>
+                                          )}
+                                        </div>
+                                        <span className="text-[10px] font-extrabold text-[var(--gold-text)] tabular-nums shrink-0">{progress}%</span>
+                                      </div>
+                                      <div className="h-1.5 rounded-full bg-[var(--border-card)] overflow-hidden">
+                                        <div className="h-full rounded-full bg-[var(--gold)] transition-all" style={{ width: `${progress}%` }} />
+                                      </div>
+                                      <p className="text-[10px] text-[var(--text-secondary)]">
+                                        {task.completedBy.length} / {grp.members.length} {lang === "ar" ? "أعضاء أتموا المهمة" : "members completed"}
+                                      </p>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <button
                       type="button"
                       disabled={isMember}
