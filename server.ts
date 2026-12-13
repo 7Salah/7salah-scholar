@@ -1991,31 +1991,13 @@ async function startServer() {
     });
   });
 
-  app.post("/api/groups/:id/membership-link/approve", requireAuth, (req: AuthRequest, res) => {
-    const uid = req.user!.uid;
-    const group = store.groups.find((item) => item.id === req.params.id);
-    if (!group) return res.status(404).json({ error: "Group not found" });
-    if (group.creatorId !== uid) return res.status(403).json({ error: "Only the verified group creator can approve membership requests." });
-    const requestId = cleanStr(req.body?.requestId, 100);
-    const requests = group.membershipLinkRequests || [];
-    const index = requests.findIndex((request) => request.id === requestId);
-    if (index < 0) return res.status(404).json({ error: "Membership link request not found." });
-    const request = requests[index];
-    if (!group.members.some((member) => member.id === request.legacyMemberId)) {
-      return res.status(409).json({ error: "The legacy membership no longer exists." });
-    }
-    if (group.verifiedMemberLinks?.[request.uid] && group.verifiedMemberLinks[request.uid] !== request.legacyMemberId) {
-      return res.status(409).json({ code: "ACCOUNT_ALREADY_LINKED", error: "This verified account is already linked to a different legacy membership." });
-    }
-    if (Object.entries(group.verifiedMemberLinks || {}).some(([linkedUid, legacyId]) => legacyId === request.legacyMemberId && linkedUid !== request.uid)) {
-      return res.status(409).json({ code: "MEMBERSHIP_ALREADY_LINKED", error: "This legacy membership is already linked to another verified account." });
-    }
-    group.verifiedMemberLinks = group.verifiedMemberLinks || {};
-    group.verifiedMemberLinks[request.uid] = request.legacyMemberId;
-    group.membershipLinkRequests = requests.filter((item) => item.id !== requestId);
-    group.lastAt = Date.now();
-    scheduleSave();
-    return res.json({ ok: true, linked: true });
+  app.post("/api/groups/:id/membership-link/approve", requireAuth, (_req: AuthRequest, res) => {
+    // A group creator's approval alone cannot prove that the requester owns a legacy browser-generated ID.
+    // Keep legacy records intact and block account transfers until an independent ownership proof exists.
+    return res.status(409).json({
+      code: "LEGACY_OWNERSHIP_PROOF_REQUIRED",
+      error: "Legacy membership transfer is paused until independent ownership verification is available."
+    });
   });
 
   app.post("/api/groups/:id/membership-link/deny", requireAuth, (req: AuthRequest, res) => {
@@ -2062,16 +2044,23 @@ async function startServer() {
 
   app.get("/api/groups/:id/tasks", async (req, res) => {
     const group = store.groups.find((g) => g.id === req.params.id);
-    const peerId = cleanStr(req.query.peerId, 100);
     if (!group) {
       res.status(404).json({ error: "Group not found" });
       return;
     }
-    if (!group.members.some((member) => member.id === peerId)) {
+    const auth = await resolveOptionalAuth(req);
+    if (auth.invalidToken) {
+      res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+      return;
+    }
+    const peerId = cleanStr(req.query.peerId, 100);
+    const isMember = auth.user
+      ? isVerifiedGroupMember(group, auth.user.uid)
+      : group.members.some((member) => member.id === peerId);
+    if (!isMember) {
       res.status(403).json({ error: "Group membership required" });
       return;
     }
-    const auth = await resolveOptionalAuth(req);
     const verifiedUid = auth.user?.uid || "";
     const tasks = (store.groupTasks[group.id] || []).map((task) => {
       const { verifiedProgress: _progress, challenge: _challenge, ...publicTask } = task;
@@ -2170,10 +2159,12 @@ async function startServer() {
     const options = Array.isArray(req.body?.options)
       ? req.body.options.map((item: unknown) => cleanStr(item, 120)).filter(Boolean).slice(0, 4)
       : [];
+    const normalizedOptions = options.map((option) => option.normalize("NFKC").toLocaleLowerCase());
     const correctOptionIndex = req.body?.correctOptionIndex;
     if (!question || options.length < 2 || options.length > 4 ||
+        new Set(normalizedOptions).size !== options.length ||
         !Number.isInteger(correctOptionIndex) || correctOptionIndex < 0 || correctOptionIndex >= options.length) {
-      return res.status(400).json({ error: "Provide a question, 2–4 options, and a valid correct answer." });
+      return res.status(400).json({ error: "Provide a question, 2–4 distinct non-empty options, and a valid correct answer." });
     }
     task.challenge = { question, options, correctOptionIndex, createdBy: uid, attemptsBy: {} };
     task.updatedAt = Date.now();
