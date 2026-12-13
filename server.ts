@@ -1861,7 +1861,7 @@ async function startServer() {
     }
     groups.sort((a, b) => b.lastAt - a.lastAt);
     const safeGroups = groups.map((group) => {
-      const { creatorId: _creatorId, verifiedMemberLinks: _links, membershipLinkRequests: _requests, ...publicGroup } = group;
+      const { creatorId: _creatorId, inviteCode: _inviteCode, verifiedMemberLinks: _links, membershipLinkRequests: _requests, ...publicGroup } = group;
       return {
         ...publicGroup,
         isVerifiedCreator: Boolean(uid && group.creatorId === uid),
@@ -1940,7 +1940,7 @@ async function startServer() {
       group.lastAt = Date.now();
       scheduleSave();
     }
-    return res.json({ ok: true, group, alreadyMember: Boolean(existing) });
+    return res.json({ ok: true, groupId: group.id, alreadyMember: Boolean(existing) });
   });
 
   // Legacy membership linking is a two-step request/approval process. Only a verified group creator may approve.
@@ -1953,6 +1953,9 @@ async function startServer() {
     if (!legacyMember) return res.status(404).json({ code: "LEGACY_MEMBER_NOT_FOUND", error: "The selected legacy membership was not found." });
     if (legacyMemberId === uid || group.verifiedMemberLinks?.[uid] === legacyMemberId) {
       return res.status(409).json({ error: "This account is already linked to that membership." });
+    }
+    if (group.verifiedMemberLinks?.[uid]) {
+      return res.status(409).json({ code: "ACCOUNT_ALREADY_LINKED", error: "This verified account is already linked to a different legacy membership in this group." });
     }
     if (Object.entries(group.verifiedMemberLinks || {}).some(([linkedUid, linkedLegacyId]) => linkedLegacyId === legacyMemberId && linkedUid !== uid)) {
       return res.status(409).json({ code: "MEMBERSHIP_ALREADY_LINKED", error: "This legacy membership is already linked to another verified account." });
@@ -2000,6 +2003,9 @@ async function startServer() {
     const request = requests[index];
     if (!group.members.some((member) => member.id === request.legacyMemberId)) {
       return res.status(409).json({ error: "The legacy membership no longer exists." });
+    }
+    if (group.verifiedMemberLinks?.[request.uid] && group.verifiedMemberLinks[request.uid] !== request.legacyMemberId) {
+      return res.status(409).json({ code: "ACCOUNT_ALREADY_LINKED", error: "This verified account is already linked to a different legacy membership." });
     }
     if (Object.entries(group.verifiedMemberLinks || {}).some(([linkedUid, legacyId]) => legacyId === request.legacyMemberId && linkedUid !== request.uid)) {
       return res.status(409).json({ code: "MEMBERSHIP_ALREADY_LINKED", error: "This legacy membership is already linked to another verified account." });
