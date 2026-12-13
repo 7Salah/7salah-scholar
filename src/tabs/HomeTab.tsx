@@ -3,6 +3,7 @@ import type { User } from "firebase/auth";
 import {
   ArrowUpRight,
   BookOpen,
+  ChevronDown,
   Clapperboard,
   Columns2,
   FlaskConical,
@@ -103,6 +104,8 @@ const HOME_COPY: Record<
     reelsCtaTitle: string;
     reelsCtaSub: string;
     reelsCtaBtn: string;
+    loadingPosts: string;
+    loadingRooms: string;
   }
 > = {
   ar: {
@@ -146,7 +149,9 @@ const HOME_COPY: Record<
     loadError: "تعذّر تحديث المعاينة السريعة.",
     reelsCtaTitle: "مقاطع الريلز العلمية القصيرة",
     reelsCtaSub: "شاهد ملخصات الطلبة ولحظات الحرم الجامعي واكسب نقاط XP.",
-    reelsCtaBtn: "مشاهدة الريلز"
+    reelsCtaBtn: "مشاهدة الريلز",
+    loadingPosts: "جارٍ تحديث المنشورات...",
+    loadingRooms: "جارٍ تحديث الغرف..."
   },
   en: {
     eyebrow: "STUDY WITH PROOF · 7Salah Scholar",
@@ -189,7 +194,9 @@ const HOME_COPY: Record<
     loadError: "Could not refresh live preview.",
     reelsCtaTitle: "Short Academic Reels",
     reelsCtaSub: "Watch quick student explainers and campus clips to earn XP.",
-    reelsCtaBtn: "Watch Reels"
+    reelsCtaBtn: "Watch Reels",
+    loadingPosts: "Loading latest posts...",
+    loadingRooms: "Loading active rooms..."
   },
   fr: {
     eyebrow: "ÉTUDIER AVEC PREUVES · 7Salah Scholar",
@@ -232,9 +239,87 @@ const HOME_COPY: Record<
     loadError: "Impossible d'actualiser l'aperçu.",
     reelsCtaTitle: "Reels Académiques Courts",
     reelsCtaSub: "Découvrez les résumés vidéo des étudiants et gagnez des XP.",
-    reelsCtaBtn: "Voir les Reels"
+    reelsCtaBtn: "Voir les Reels",
+    loadingPosts: "Chargement des publications...",
+    loadingRooms: "Chargement des salles..."
   }
 };
+
+type HomeSectionKey = "overview" | "community" | "rooms";
+
+const HOME_SECTIONS_STORAGE_KEY = "7s_home_sections_open_v1";
+
+// Set any key to `true` to keep that section expanded by default on first visit.
+const DEFAULT_HOME_SECTIONS_OPEN: Record<HomeSectionKey, boolean> = {
+  overview: false,
+  community: false,
+  rooms: false
+};
+
+function readStoredSectionsState(): Record<HomeSectionKey, boolean> {
+  const fallback = { ...DEFAULT_HOME_SECTIONS_OPEN };
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return fallback;
+    const raw = window.localStorage.getItem(HOME_SECTIONS_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<Record<HomeSectionKey, unknown>>;
+    if (!parsed || typeof parsed !== "object") return fallback;
+    return {
+      overview:
+        typeof parsed.overview === "boolean" ? parsed.overview : DEFAULT_HOME_SECTIONS_OPEN.overview,
+      community:
+        typeof parsed.community === "boolean" ? parsed.community : DEFAULT_HOME_SECTIONS_OPEN.community,
+      rooms:
+        typeof parsed.rooms === "boolean" ? parsed.rooms : DEFAULT_HOME_SECTIONS_OPEN.rooms
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function persistSectionsState(next: Record<HomeSectionKey, boolean>): void {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.setItem(HOME_SECTIONS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore unavailable or restricted localStorage safely
+  }
+}
+
+function formatOverviewSummary(
+  briefs: number,
+  decks: number,
+  mastered: number,
+  lang: AppLanguage
+): string {
+  if (lang === "ar") return `${briefs} ملخص · ${decks} حزم · ${mastered} متقنة`;
+  if (lang === "fr") return `${briefs} synthèses · ${decks} paquets · ${mastered} maîtrisées`;
+  return `${briefs} briefs · ${decks} decks · ${mastered} mastered`;
+}
+
+function formatCommunitySummaryCount(count: number, lang: AppLanguage): string {
+  if (lang === "ar") {
+    if (count === 1) return "منشور واحد متاح";
+    if (count === 2) return "منشوران متاحان";
+    return `${count} منشورات متاحة`;
+  }
+  if (lang === "fr") {
+    return count === 1 ? "1 publication récente" : `${count} publications récentes`;
+  }
+  return count === 1 ? "1 recent post" : `${count} recent posts`;
+}
+
+function formatRoomsSummaryCount(count: number, lang: AppLanguage): string {
+  if (lang === "ar") {
+    if (count === 1) return "غرفة دراسة واحدة نشطة";
+    if (count === 2) return "غرفتا دراسة نشطتان";
+    return `${count} غرف دراسة نشطة`;
+  }
+  if (lang === "fr") {
+    return count === 1 ? "1 salle active" : `${count} salles actives`;
+  }
+  return count === 1 ? "1 active study room" : `${count} active study rooms`;
+}
 
 function getPeerId(): string {
   try {
@@ -260,7 +345,18 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const copy = HOME_COPY[lang] || HOME_COPY.ar;
   const [query, setQuery] = useState("");
   const [emblemFailed, setEmblemFailed] = useState(false);
+  const [openSections, setOpenSections] = useState<Record<HomeSectionKey, boolean>>(
+    readStoredSectionsState
+  );
   const emblemSrc = `${import.meta.env.BASE_URL}assets/aistudio/1796885451652_6dea4665.jpg`;
+
+  const toggleSection = (key: HomeSectionKey) => {
+    setOpenSections((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      persistSectionsState(next);
+      return next;
+    });
+  };
 
   const displayName = useMemo(() => {
     if (user?.displayName) return user.displayName.split(/\s+/)[0];
@@ -499,215 +595,302 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       )}
 
       {/* Academic Overview Metrics */}
-      <section className="research-card p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[11px] font-extrabold text-[var(--gold-text)] uppercase">
-              {copy.overviewKicker}
-            </p>
-            <h2 className="text-base sm:text-lg font-extrabold text-[var(--text-primary)]">
-              {copy.overviewTitle}
-            </h2>
-          </div>
+      <section className="research-card p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-expanded={openSections.overview}
+            aria-controls="home-section-overview"
+            onClick={() => toggleSection("overview")}
+            className="flex-1 min-w-0 min-h-[44px] flex items-center justify-between gap-2 text-start rounded-xl px-1 -mx-1 hover:bg-[var(--bg-surface)]/60 transition-colors cursor-pointer"
+          >
+            <div className="min-w-0">
+              <p className="text-[11px] font-extrabold text-[var(--gold-text)] uppercase truncate">
+                {copy.overviewKicker}
+              </p>
+              <h2 className="text-sm sm:text-lg font-extrabold text-[var(--text-primary)] truncate">
+                {copy.overviewTitle}
+              </h2>
+            </div>
+            <ChevronDown
+              className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 transition-transform duration-200 ${
+                openSections.overview ? "rotate-180" : ""
+              }`}
+              aria-hidden="true"
+            />
+          </button>
           <button
             type="button"
             onClick={onOpenHistory}
-            className="min-h-[34px] px-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
           >
-            <History className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+            <History className="w-3.5 h-3.5 text-[var(--gold-dark)] shrink-0" />
             <span>{copy.allHistory}</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 text-center">
-            <div className="text-lg sm:text-xl font-extrabold text-[var(--text-primary)] tabular-nums">
-              {history.length}
-            </div>
-            <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
-              {copy.savedBriefsLabel}
-            </div>
-          </div>
-          <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 text-center">
-            <div className="text-lg sm:text-xl font-extrabold text-[var(--text-primary)] tabular-nums">
-              {deckSummary.decks}
-            </div>
-            <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
-              {copy.studyDecksLabel}
-            </div>
-          </div>
-          <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 text-center">
-            <div className="text-lg sm:text-xl font-extrabold text-[var(--text-primary)] tabular-nums">
-              {deckSummary.mastered}
-            </div>
-            <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
-              {copy.masteredCardsLabel}
-            </div>
-          </div>
-        </div>
-
-        {/* Continue Recent Research */}
-        <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <BookOpen className="w-5 h-5 text-[var(--gold-dark)] shrink-0 mt-0.5" />
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-[var(--text-secondary)]">
-                {copy.recentBriefTitle}
+        {!openSections.overview ? (
+          <p className="text-xs font-semibold text-[var(--text-secondary)] truncate">
+            {formatOverviewSummary(
+              history.length,
+              deckSummary.decks,
+              deckSummary.mastered,
+              lang
+            )}
+          </p>
+        ) : (
+          <div id="home-section-overview" className="space-y-4 pt-1">
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 text-center">
+                <div className="text-lg sm:text-xl font-extrabold text-[var(--text-primary)] tabular-nums">
+                  {history.length}
+                </div>
+                <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  {copy.savedBriefsLabel}
+                </div>
               </div>
-              {recentBrief ? (
-                <div className="text-sm font-extrabold text-[var(--text-primary)] truncate mt-0.5">
-                  {recentBrief.topic}
+              <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 text-center">
+                <div className="text-lg sm:text-xl font-extrabold text-[var(--text-primary)] tabular-nums">
+                  {deckSummary.decks}
                 </div>
-              ) : (
-                <div className="text-xs text-[var(--text-secondary)] mt-0.5">
-                  {copy.noRecentBrief}
+                <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  {copy.studyDecksLabel}
                 </div>
+              </div>
+              <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 text-center">
+                <div className="text-lg sm:text-xl font-extrabold text-[var(--text-primary)] tabular-nums">
+                  {deckSummary.mastered}
+                </div>
+                <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  {copy.masteredCardsLabel}
+                </div>
+              </div>
+            </div>
+
+            {/* Continue Recent Research */}
+            <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <BookOpen className="w-5 h-5 text-[var(--gold-dark)] shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-[var(--text-secondary)]">
+                    {copy.recentBriefTitle}
+                  </div>
+                  {recentBrief ? (
+                    <div className="text-sm font-extrabold text-[var(--text-primary)] truncate mt-0.5">
+                      {recentBrief.topic}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                      {copy.noRecentBrief}
+                    </div>
+                  )}
+                </div>
+              </div>
+              {recentBrief && (
+                <button
+                  type="button"
+                  onClick={onOpenSearch}
+                  className="btn-gold-gradient min-h-[36px] px-4 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer"
+                >
+                  {copy.openBrief}
+                </button>
               )}
             </div>
           </div>
-          {recentBrief && (
-            <button
-              type="button"
-              onClick={onOpenSearch}
-              className="btn-gold-gradient min-h-[36px] px-4 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer"
-            >
-              {copy.openBrief}
-            </button>
-          )}
-        </div>
+        )}
       </section>
 
       {/* Live Previews Grid: Community & Study Rooms (with SWR + 8s Timeout + Retry) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <section className="research-card p-4 sm:p-5 space-y-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-4">
+        <section className="research-card p-4 sm:p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)] flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-[var(--gold-dark)]" />
-              <span>{copy.communityTitle}</span>
-            </h2>
+            <button
+              type="button"
+              aria-expanded={openSections.community}
+              aria-controls="home-section-community"
+              onClick={() => toggleSection("community")}
+              className="flex-1 min-w-0 min-h-[44px] flex items-center justify-between gap-2 text-start rounded-xl px-1 -mx-1 hover:bg-[var(--bg-surface)]/60 transition-colors cursor-pointer"
+            >
+              <h2 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)] flex items-center gap-2 min-w-0">
+                <MessageSquare className="w-4 h-4 text-[var(--gold-dark)] shrink-0" aria-hidden="true" />
+                <span className="truncate">{copy.communityTitle}</span>
+              </h2>
+              <ChevronDown
+                className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 transition-transform duration-200 ${
+                  openSections.community ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
             <button
               type="button"
               onClick={onOpenCommunity}
-              className="text-xs font-bold text-[var(--gold-text)] hover:underline cursor-pointer"
+              className="min-h-[44px] px-2 shrink-0 inline-flex items-center text-xs font-bold text-[var(--gold-text)] hover:underline cursor-pointer"
             >
               {copy.openCommunity}
             </button>
           </div>
 
-          {feedSwr.loading && (
-            <div className="space-y-2">
-              <div className="skeleton-box h-12 w-full" />
-              <div className="skeleton-box h-12 w-full" />
-            </div>
-          )}
-
-          {!feedSwr.loading && feedSwr.error && !feedSwr.data && (
-            <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 flex items-center justify-between gap-2">
-              <span className="text-xs text-[var(--text-secondary)]">
-                {formatApiDiagnostic(new Error(feedSwr.error), lang, copy.loadError)}
-              </span>
-              <button
-                type="button"
-                onClick={feedSwr.retry}
-                className="min-h-[32px] px-3 rounded-lg btn-gold-gradient text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{copy.retry}</span>
-              </button>
-            </div>
-          )}
-
-          {!feedSwr.loading && (feedSwr.data?.posts || []).length === 0 && !feedSwr.error && (
-            <p className="text-xs text-[var(--text-secondary)] py-2">{copy.noPosts}</p>
-          )}
-
-          <div className="space-y-2">
-            {(feedSwr.data?.posts || []).slice(0, 3).map((post) => (
-              <button
-                key={post.id}
-                type="button"
-                onClick={() =>
-                  post.authorHandle
-                    ? onOpenProfile(post.authorHandle)
-                    : onOpenCommunity()
+          {!openSections.community ? (
+            <p className="text-xs font-semibold text-[var(--text-secondary)] truncate">
+              {(() => {
+                const count = (feedSwr.data?.posts || []).length;
+                if (count > 0) return formatCommunitySummaryCount(count, lang);
+                if (feedSwr.loading) return copy.loadingPosts;
+                if (feedSwr.error) {
+                  return formatApiDiagnostic(new Error(feedSwr.error), lang, copy.loadError);
                 }
-                className="w-full text-start rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)]/60 p-3 transition-colors cursor-pointer"
-              >
-                <div className="text-xs font-extrabold text-[var(--text-primary)] truncate">
-                  {post.title || post.body}
+                return copy.noPosts;
+              })()}
+            </p>
+          ) : (
+            <div id="home-section-community" className="space-y-3 pt-0.5">
+              {feedSwr.loading && (
+                <div className="space-y-2">
+                  <div className="skeleton-box h-12 w-full" />
+                  <div className="skeleton-box h-12 w-full" />
                 </div>
-                <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
-                  {post.authorName} · @{post.authorHandle}
+              )}
+
+              {!feedSwr.loading && feedSwr.error && !feedSwr.data && (
+                <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 flex items-center justify-between gap-2">
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    {formatApiDiagnostic(new Error(feedSwr.error), lang, copy.loadError)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={feedSwr.retry}
+                    className="min-h-[32px] px-3 rounded-lg btn-gold-gradient text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{copy.retry}</span>
+                  </button>
                 </div>
-              </button>
-            ))}
-          </div>
+              )}
+
+              {!feedSwr.loading && (feedSwr.data?.posts || []).length === 0 && !feedSwr.error && (
+                <p className="text-xs text-[var(--text-secondary)] py-2">{copy.noPosts}</p>
+              )}
+
+              <div className="space-y-2">
+                {(feedSwr.data?.posts || []).slice(0, 3).map((post) => (
+                  <button
+                    key={post.id}
+                    type="button"
+                    onClick={() =>
+                      post.authorHandle
+                        ? onOpenProfile(post.authorHandle)
+                        : onOpenCommunity()
+                    }
+                    className="w-full text-start rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)]/60 p-3 transition-colors cursor-pointer"
+                  >
+                    <div className="text-xs font-extrabold text-[var(--text-primary)] truncate">
+                      {post.title || post.body}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
+                      {post.authorName} · @{post.authorHandle}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
-        <section className="research-card p-4 sm:p-5 space-y-3">
+        <section className="research-card p-4 sm:p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)] flex items-center gap-2">
-              <Video className="w-4 h-4 text-[var(--gold-dark)]" />
-              <span>{copy.roomsTitle}</span>
-            </h2>
+            <button
+              type="button"
+              aria-expanded={openSections.rooms}
+              aria-controls="home-section-rooms"
+              onClick={() => toggleSection("rooms")}
+              className="flex-1 min-w-0 min-h-[44px] flex items-center justify-between gap-2 text-start rounded-xl px-1 -mx-1 hover:bg-[var(--bg-surface)]/60 transition-colors cursor-pointer"
+            >
+              <h2 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)] flex items-center gap-2 min-w-0">
+                <Video className="w-4 h-4 text-[var(--gold-dark)] shrink-0" aria-hidden="true" />
+                <span className="truncate">{copy.roomsTitle}</span>
+              </h2>
+              <ChevronDown
+                className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 transition-transform duration-200 ${
+                  openSections.rooms ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
             <button
               type="button"
               onClick={onOpenCommunity}
-              className="text-xs font-bold text-[var(--gold-text)] hover:underline cursor-pointer"
+              className="min-h-[44px] px-2 shrink-0 inline-flex items-center text-xs font-bold text-[var(--gold-text)] hover:underline cursor-pointer"
             >
               {copy.openRooms}
             </button>
           </div>
 
-          {roomsSwr.loading && (
-            <div className="space-y-2">
-              <div className="skeleton-box h-12 w-full" />
-              <div className="skeleton-box h-12 w-full" />
-            </div>
-          )}
-
-          {!roomsSwr.loading && roomsSwr.error && !roomsSwr.data && (
-            <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 flex items-center justify-between gap-2">
-              <span className="text-xs text-[var(--text-secondary)]">
-                {formatApiDiagnostic(new Error(roomsSwr.error), lang, copy.loadError)}
-              </span>
-              <button
-                type="button"
-                onClick={roomsSwr.retry}
-                className="min-h-[32px] px-3 rounded-lg btn-gold-gradient text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{copy.retry}</span>
-              </button>
-            </div>
-          )}
-
-          {!roomsSwr.loading && (roomsSwr.data?.rooms || []).length === 0 && !roomsSwr.error && (
-            <p className="text-xs text-[var(--text-secondary)] py-2">{copy.noRooms}</p>
-          )}
-
-          <div className="space-y-2">
-            {(roomsSwr.data?.rooms || []).slice(0, 3).map((room) => (
-              <button
-                key={room.id}
-                type="button"
-                onClick={onOpenCommunity}
-                className="w-full text-start rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)]/60 p-3 flex items-center justify-between gap-2 transition-colors cursor-pointer"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-[var(--text-primary)] truncate">
-                    {room.title}
-                  </div>
-                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
-                    {room.field} · {room.hostName}
-                  </div>
+          {!openSections.rooms ? (
+            <p className="text-xs font-semibold text-[var(--text-secondary)] truncate">
+              {(() => {
+                const count = (roomsSwr.data?.rooms || []).length;
+                if (count > 0) return formatRoomsSummaryCount(count, lang);
+                if (roomsSwr.loading) return copy.loadingRooms;
+                if (roomsSwr.error) {
+                  return formatApiDiagnostic(new Error(roomsSwr.error), lang, copy.loadError);
+                }
+                return copy.noRooms;
+              })()}
+            </p>
+          ) : (
+            <div id="home-section-rooms" className="space-y-3 pt-0.5">
+              {roomsSwr.loading && (
+                <div className="space-y-2">
+                  <div className="skeleton-box h-12 w-full" />
+                  <div className="skeleton-box h-12 w-full" />
                 </div>
-                <span className="px-2 py-0.5 rounded-lg bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[10.5px] font-extrabold text-[var(--tag-text)] shrink-0 tabular-nums">
-                  {(room.activeParticipants || []).length} {copy.liveLabel}
-                </span>
-              </button>
-            ))}
-          </div>
+              )}
+
+              {!roomsSwr.loading && roomsSwr.error && !roomsSwr.data && (
+                <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 flex items-center justify-between gap-2">
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    {formatApiDiagnostic(new Error(roomsSwr.error), lang, copy.loadError)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={roomsSwr.retry}
+                    className="min-h-[32px] px-3 rounded-lg btn-gold-gradient text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{copy.retry}</span>
+                  </button>
+                </div>
+              )}
+
+              {!roomsSwr.loading && (roomsSwr.data?.rooms || []).length === 0 && !roomsSwr.error && (
+                <p className="text-xs text-[var(--text-secondary)] py-2">{copy.noRooms}</p>
+              )}
+
+              <div className="space-y-2">
+                {(roomsSwr.data?.rooms || []).slice(0, 3).map((room) => (
+                  <button
+                    key={room.id}
+                    type="button"
+                    onClick={onOpenCommunity}
+                    className="w-full text-start rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)]/60 p-3 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-[var(--text-primary)] truncate">
+                        {room.title}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
+                        {room.field} · {room.hostName}
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-lg bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[10.5px] font-extrabold text-[var(--tag-text)] shrink-0 tabular-nums">
+                      {(room.activeParticipants || []).length} {copy.liveLabel}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
       </div>
     </div>
