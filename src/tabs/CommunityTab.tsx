@@ -826,11 +826,15 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     if (!draft.title.trim()) return;
     setTaskSubmitting((prev) => ({ ...prev, [groupId]: true }));
     try {
+      const token = await getFreshIdToken();
       const result = await fetchJsonWithTimeout<{ task: GroupTask }>(
         `/api/groups/${encodeURIComponent(groupId)}/tasks`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+          },
           body: JSON.stringify({
             userId: actor.id,
             creatorName: actor.name,
