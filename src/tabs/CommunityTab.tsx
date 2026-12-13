@@ -1248,8 +1248,21 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
       {bundle && activeSubView === "rooms" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {bundle.rooms.length === 0 && bundle.groups.length === 0 ? (
-            <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)] col-span-full">
-              {copy.emptyRooms}
+            <div className="research-card p-6 sm:p-8 text-center col-span-full space-y-3">
+              <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--gold-text)] flex items-center justify-center">
+                <Users className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <p className="text-sm font-semibold text-[var(--text-secondary)]">
+                {copy.emptyRooms}
+              </p>
+              <button
+                type="button"
+                onClick={() => setRoomModalOpen(true)}
+                className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>{copy.newRoomBtn}</span>
+              </button>
             </div>
           ) : (
             <>
