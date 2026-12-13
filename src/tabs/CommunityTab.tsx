@@ -142,6 +142,8 @@ interface GroupTask {
   updatedAt: number;
   verifiedCompletedByMe?: boolean;
   verifiedCompletedCount?: number;
+  isTaskCreator?: boolean;
+  challengeCreatedByMe?: boolean;
   challenge?: { question: string; options: string[] };
 }
 
@@ -1676,23 +1678,29 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                                       {task.challenge ? (
                                         <button
                                           type="button"
-                                          disabled={!user?.uid || Boolean(task.verifiedCompletedByMe)}
+                                          disabled={!user?.uid || Boolean(task.verifiedCompletedByMe) || Boolean(task.challengeCreatedByMe)}
                                           onClick={() => void answerTaskChallenge(grp.id, task)}
                                           className="w-full min-h-[32px] rounded-lg border border-[var(--gold)] px-2 text-[10px] font-extrabold text-[var(--gold-text)] disabled:opacity-40 disabled:cursor-not-allowed"
                                         >
                                           {task.verifiedCompletedByMe
                                             ? (lang === "ar" ? "✓ حصلت على نقاط هذه المهمة" : "✓ Points earned for this task")
-                                            : (lang === "ar" ? "حل سؤال التحدي · 10 نقاط" : "Answer challenge · 10 points")}
+                                            : task.challengeCreatedByMe
+                                              ? (lang === "ar" ? "أنت صاحب السؤال" : "You created this question")
+                                              : (lang === "ar" ? "حل سؤال التحدي · 10 نقاط" : "Answer challenge · 10 points")}
                                         </button>
-                                      ) : (
+                                      ) : task.isTaskCreator ? (
                                         <button
                                           type="button"
                                           disabled={!user?.uid}
                                           onClick={() => void createTaskChallenge(grp.id, task)}
                                           className="w-full min-h-[32px] rounded-lg border border-[var(--border-card)] px-2 text-[10px] font-bold text-[var(--text-secondary)] disabled:opacity-40 disabled:cursor-not-allowed"
                                         >
-                                          {lang === "ar" ? "＋ أضف سؤال تحدٍ لهذه المهمة" : "＋ Add an understanding question"}
+                                          {lang === "ar" ? "＋ أضف سؤال فهم لمهمتك" : "＋ Add an understanding question"}
                                         </button>
+                                      ) : (
+                                        <p className="text-[10px] text-[var(--text-secondary)]">
+                                          {lang === "ar" ? "ينتظر سؤال الفهم من صاحب المهمة." : "Waiting for the task creator to add a question."}
+                                        </p>
                                       )}
                                     </div>
                                   );
