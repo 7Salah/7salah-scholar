@@ -127,6 +127,9 @@ interface AcademicGroup {
   university?: string;
   description?: string;
   members: Array<{ id: string; name: string }>;
+  isVerifiedCreator?: boolean;
+  isVerifiedMember?: boolean;
+  hasPendingMembershipLinkRequest?: boolean;
 }
 
 interface GroupTask {
@@ -145,6 +148,13 @@ interface GroupTask {
   isTaskCreator?: boolean;
   challengeCreatedByMe?: boolean;
   challenge?: { question: string; options: string[] };
+}
+
+interface MembershipLinkRequest {
+  id: string;
+  displayName: string;
+  legacyMemberName: string;
+  requestedAt: number;
 }
 
 interface GroupLeaderboardEntry {
@@ -382,6 +392,8 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   const [groupTasks, setGroupTasks] = useState<Record<string, GroupTask[]>>({});
   const [groupLeaderboards, setGroupLeaderboards] = useState<Record<string, GroupLeaderboardEntry[]>>({});
   const [leaderboardErrors, setLeaderboardErrors] = useState<Record<string, string>>({});
+  const [membershipLinkRequests, setMembershipLinkRequests] = useState<Record<string, MembershipLinkRequest[]>>({});
+  const [membershipLinkErrors, setMembershipLinkErrors] = useState<Record<string, string>>({});
   const [taskDrafts, setTaskDrafts] = useState<Record<string, { title: string; subject: string; dueAt: string }>>({});
   const [taskLoading, setTaskLoading] = useState<Record<string, boolean>>({});
   const [taskSubmitting, setTaskSubmitting] = useState<Record<string, boolean>>({});
@@ -401,6 +413,8 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         );
       }
       const cachedFallback = readSwrCache<CommunityBundle>("community_bundle_v1");
+      const verifiedToken = await getFreshIdToken();
+      const groupRequestOptions = { signal, ...(verifiedToken ? { headers: { Authorization: `Bearer ${verifiedToken}` } } : {}) };
       const results = await Promise.allSettled([
         fetchJsonWithTimeout<{ posts: CommunityPost[] }>("/api/community/feed", { signal }, 8000),
         fetchJsonWithTimeout<{ influencers: InfluencerItem[] }>(
@@ -416,7 +430,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         ),
         fetchJsonWithTimeout<{ groups: AcademicGroup[] }>(
           `/api/groups?peerId=${encodeURIComponent(actor.id)}`,
-          { signal },
+          groupRequestOptions,
           8000
         )
       ]);
@@ -887,6 +901,54 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
       }));
     } catch {
       await loadGroupTasks(groupId);
+    }
+  };
+
+  const requestLegacyMembershipLink = async (groupId: string) => {
+    try {
+      const token = await getFreshIdToken(true);
+      if (!token) throw new Error(lang === "ar" ? "سجّل الدخول بحساب موثّق أولًا." : "Sign in with a verified account first.");
+      await fetchJsonWithTimeout(
+        `/api/groups/${encodeURIComponent(groupId)}/membership-link/request`,
+        { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ legacyMemberId: actor.id }) },
+        8000
+      );
+      setMembershipLinkErrors((prev) => ({ ...prev, [groupId]: lang === "ar" ? "أُرسل طلب ربط العضوية إلى منشئ المجموعة للمراجعة." : "Your membership link request was sent to the group creator." }));
+      communitySwr.retry();
+    } catch (error) {
+      setMembershipLinkErrors((prev) => ({ ...prev, [groupId]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر إرسال طلب الربط." : "Could not send the link request.") }));
+    }
+  };
+
+  const loadMembershipLinkRequests = async (groupId: string) => {
+    try {
+      const token = await getFreshIdToken(true);
+      if (!token) throw new Error(lang === "ar" ? "سجّل الدخول بحساب منشئ المجموعة." : "Sign in with the group creator account.");
+      const result = await fetchJsonWithTimeout<{ requests: MembershipLinkRequest[] }>(
+        `/api/groups/${encodeURIComponent(groupId)}/membership-link/requests`,
+        { headers: { Authorization: `Bearer ${token}` } },
+        8000
+      );
+      setMembershipLinkRequests((prev) => ({ ...prev, [groupId]: result.requests || [] }));
+      setMembershipLinkErrors((prev) => ({ ...prev, [groupId]: "" }));
+    } catch (error) {
+      setMembershipLinkErrors((prev) => ({ ...prev, [groupId]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّر تحميل الطلبات." : "Could not load requests.") }));
+    }
+  };
+
+  const reviewMembershipLinkRequest = async (groupId: string, requestId: string, approve: boolean) => {
+    try {
+      const token = await getFreshIdToken(true);
+      if (!token) throw new Error(lang === "ar" ? "سجّل الدخول بحساب منشئ المجموعة." : "Sign in with the group creator account.");
+      await fetchJsonWithTimeout(
+        `/api/groups/${encodeURIComponent(groupId)}/membership-link/${approve ? "approve" : "deny"}`,
+        { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ requestId }) },
+        8000
+      );
+      await loadMembershipLinkRequests(groupId);
+      communitySwr.retry();
+    } catch (error) {
+      setMembershipLinkErrors((prev) => ({ ...prev, [groupId]: error instanceof Error ? error.message : (lang === "ar" ? "تعذّرت مراجعة الطلب." : "Could not review the request.") }));
     }
   };
 
@@ -1551,6 +1613,37 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                         </p>
                       )}
                     </div>
+                    {user?.uid && isMember && !grp.isVerifiedMember && !grp.hasPendingMembershipLinkRequest && (
+                      <button
+                        type="button"
+                        onClick={() => void requestLegacyMembershipLink(grp.id)}
+                        className="w-full min-h-[34px] rounded-lg border border-[var(--gold)] px-3 text-[10px] font-extrabold text-[var(--gold-text)]"
+                      >
+                        {lang === "ar" ? "طلب ربط عضويتي القديمة بحسابي الموثّق" : "Request linking my legacy membership"}
+                      </button>
+                    )}
+                    {user?.uid && grp.hasPendingMembershipLinkRequest && (
+                      <p className="text-[10px] text-[var(--text-secondary)]">
+                        {lang === "ar" ? "طلب ربط عضويتك قيد مراجعة منشئ المجموعة." : "Your membership link request is awaiting creator review."}
+                      </p>
+                    )}
+                    {membershipLinkErrors[grp.id] ? <p role="status" className="text-[10px] text-[var(--text-secondary)]">{membershipLinkErrors[grp.id]}</p> : null}
+                    {user?.uid && grp.isVerifiedCreator && (
+                      <div className="rounded-lg border border-[var(--border-card)] p-2 space-y-2">
+                        <button type="button" onClick={() => void loadMembershipLinkRequests(grp.id)} className="w-full text-start text-[10px] font-extrabold text-[var(--gold-text)]">
+                          {lang === "ar" ? "مراجعة طلبات ربط العضويات القديمة" : "Review legacy membership link requests"}
+                        </button>
+                        {(membershipLinkRequests[grp.id] || []).map((request) => (
+                          <div key={request.id} className="rounded-md bg-[var(--bg-surface)] p-2 space-y-1">
+                            <p className="text-[10px] text-[var(--text-primary)]">{request.displayName} — {request.legacyMemberName}</p>
+                            <div className="flex gap-2">
+                              <button type="button" onClick={() => void reviewMembershipLinkRequest(grp.id, request.id, true)} className="text-[10px] font-bold text-[var(--gold-text)]">{lang === "ar" ? "موافقة" : "Approve"}</button>
+                              <button type="button" onClick={() => void reviewMembershipLinkRequest(grp.id, request.id, false)} className="text-[10px] font-bold text-[var(--text-secondary)]">{lang === "ar" ? "رفض" : "Deny"}</button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {isMember && (
                       <div className="space-y-2">
                         <button
