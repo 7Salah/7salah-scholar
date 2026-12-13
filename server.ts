@@ -236,6 +236,13 @@ interface GroupTaskRecord {
   completedBy: string[];
   /** Firebase-authenticated completions only; legacy peer IDs are never trusted for competition. */
   verifiedProgress?: Record<string, number>;
+  challenge?: {
+    question: string;
+    options: string[];
+    correctOptionIndex: number;
+    createdBy: string;
+    attemptsBy?: Record<string, number>;
+  };
   createdAt: number;
   updatedAt: number;
 }
@@ -1926,7 +1933,12 @@ async function startServer() {
       res.status(403).json({ error: "Group membership required" });
       return;
     }
-    res.json({ tasks: store.groupTasks[group.id] || [] });
+    const tasks = (store.groupTasks[group.id] || []).map((task) => {
+      if (!task.challenge) return task;
+      const { correctOptionIndex: _answer, createdBy: _author, attemptsBy: _attempts, ...publicChallenge } = task.challenge;
+      return { ...task, challenge: publicChallenge };
+    });
+    res.json({ tasks });
   });
 
   app.post("/api/groups/:id/tasks", (req, res) => {
@@ -1991,38 +2003,62 @@ async function startServer() {
     res.json({ task });
   });
 
-  // ---- Verified individual group competition (Firebase UID only) ----
-  // Legacy task progress remains available above, but never contributes to this leaderboard.
-  app.post("/api/groups/:id/tasks/:taskId/verified-progress", requireAuth, (req: AuthRequest, res) => {
+  // ---- Verified individual group competition (Firebase UID + peer challenge) ----
+  app.post("/api/groups/:id/tasks/:taskId/challenge", requireAuth, (req: AuthRequest, res) => {
     const uid = req.user!.uid;
     const group = store.groups.find((item) => item.id === req.params.id);
-    if (!group) {
-      res.status(404).json({ error: "Group not found" });
-      return;
-    }
+    if (!group) return res.status(404).json({ error: "Group not found" });
     if (!group.members.some((member) => member.id === uid)) {
-      res.status(403).json({
-        code: "ACCOUNT_LINK_REQUIRED",
-        error: "This account is not linked to a verified membership in this group."
-      });
-      return;
+      return res.status(403).json({ code: "ACCOUNT_LINK_REQUIRED", error: "Verified account membership is required." });
     }
     const task = (store.groupTasks[group.id] || []).find((item) => item.id === req.params.taskId);
-    if (!task) {
-      res.status(404).json({ error: "Task not found" });
-      return;
+    if (!task) return res.status(404).json({ error: "Task not found" });
+    if (task.challenge) return res.status(409).json({ error: "A challenge already exists for this task." });
+    const question = cleanStr(req.body?.question, 240);
+    const options = Array.isArray(req.body?.options)
+      ? req.body.options.map((item: unknown) => cleanStr(item, 120)).filter(Boolean).slice(0, 4)
+      : [];
+    const correctOptionIndex = Number(req.body?.correctOptionIndex);
+    if (!question || options.length < 2 || options.length > 4 ||
+        !Number.isInteger(correctOptionIndex) || correctOptionIndex < 0 || correctOptionIndex >= options.length) {
+      return res.status(400).json({ error: "Provide a question, 2–4 options, and a valid correct answer." });
     }
-    const completed = req.body?.completed === true;
-    const progress = (task.verifiedProgress = task.verifiedProgress || {});
-    if (completed) {
-      progress[uid] = Date.now();
-    } else {
-      delete progress[uid];
-    }
+    task.challenge = { question, options, correctOptionIndex, createdBy: uid, attemptsBy: {} };
     task.updatedAt = Date.now();
-    group.lastAt = Date.now();
     scheduleSave();
-    res.json({ task });
+    return res.status(201).json({
+      challenge: { question: task.challenge.question, options: task.challenge.options }
+    });
+  });
+
+  app.post("/api/groups/:id/tasks/:taskId/challenge-answer", requireAuth, (req: AuthRequest, res) => {
+    const uid = req.user!.uid;
+    const group = store.groups.find((item) => item.id === req.params.id);
+    if (!group) return res.status(404).json({ error: "Group not found" });
+    if (!group.members.some((member) => member.id === uid)) {
+      return res.status(403).json({ code: "ACCOUNT_LINK_REQUIRED", error: "Verified account membership is required." });
+    }
+    const task = (store.groupTasks[group.id] || []).find((item) => item.id === req.params.taskId);
+    if (!task) return res.status(404).json({ error: "Task not found" });
+    const challenge = task.challenge;
+    if (!challenge) return res.status(404).json({ error: "No understanding challenge is available." });
+    if (challenge.createdBy === uid) return res.status(403).json({ error: "You cannot answer your own challenge." });
+    const progress = (task.verifiedProgress = task.verifiedProgress || {});
+    if (progress[uid]) return res.status(409).json({ code: "ALREADY_REWARDED", error: "This task has already been credited to your account." });
+    const attempts = (challenge.attemptsBy = challenge.attemptsBy || {});
+    const attemptCount = Number(attempts[uid]) || 0;
+    if (attemptCount >= 5) return res.status(429).json({ code: "ATTEMPTS_EXHAUSTED", error: "You have used all attempts for this challenge." });
+    attempts[uid] = attemptCount + 1;
+    const answerIndex = Number(req.body?.answerIndex);
+    const correct = Number.isInteger(answerIndex) && answerIndex === challenge.correctOptionIndex;
+    if (correct) progress[uid] = Date.now();
+    task.updatedAt = Date.now();
+    scheduleSave();
+    return res.json({
+      correct,
+      attemptsRemaining: Math.max(0, 5 - attempts[uid]),
+      pointsAwarded: correct ? 10 : 0
+    });
   });
 
   app.get("/api/groups/:id/leaderboard", requireAuth, (req: AuthRequest, res) => {
