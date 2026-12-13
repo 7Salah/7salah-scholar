@@ -2094,7 +2094,7 @@ async function startServer() {
       res.status(404).json({ error: "Group not found" });
       return;
     }
-    if (!group.members.some((member) => member.id === userId)) {
+    if (!(auth.user ? isVerifiedGroupMember(group, auth.user.uid) : group.members.some((member) => member.id === userId))) {
       res.status(403).json({ error: "Group membership required" });
       return;
     }
@@ -2181,7 +2181,7 @@ async function startServer() {
     const uid = req.user!.uid;
     const group = store.groups.find((item) => item.id === req.params.id);
     if (!group) return res.status(404).json({ error: "Group not found" });
-    if (!group.members.some((member) => member.id === uid)) {
+    if (!isVerifiedGroupMember(group, uid)) {
       return res.status(403).json({ code: "ACCOUNT_LINK_REQUIRED", error: "Verified account membership is required." });
     }
     const task = (store.groupTasks[group.id] || []).find((item) => item.id === req.params.taskId);
