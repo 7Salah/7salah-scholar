@@ -24,11 +24,13 @@ import {
 import { getFreshIdToken } from "../lib/firebase";
 import type { AppLanguage } from "../lib/languageStore";
 import { resolveAppAssetUrl } from "../lib/mediaUrl";
+import rawInstitutionsJson from "../../data/algerian-institutions.json";
 import {
   fetchJsonWithTimeout,
   fetchWithTimeout,
   formatApiDiagnostic,
   hasConfiguredApiBackend,
+  readSwrCache,
   useSwrResource
 } from "../lib/swrFetch";
 
@@ -149,19 +151,42 @@ function getActorMeta(user: User | null) {
   };
 }
 
-function resolveOfficialSiteHref(
-  rawWebsite: string | null | undefined,
-  universityTitle: string
-): { href: string; isSearchFallback: boolean } {
-  const trimmed = (rawWebsite || "").trim();
-  if (/^https?:\/\//i.test(trimmed)) {
-    return { href: trimmed, isSearchFallback: false };
+function buildBundledNationalBundle(): NationalBundle {
+  const rawList = Array.isArray(rawInstitutionsJson)
+    ? (rawInstitutionsJson as unknown as NationalInstitution[])
+    : [];
+  const institutions = rawList.map((item, idx) => ({
+    ...item,
+    id: item.id || idx + 1
+  }));
+  const wilayaMap = new Map<string, WilayaFacet>();
+  for (const inst of institutions) {
+    const code = String(inst.wilayaCode || "").trim();
+    if (!code || wilayaMap.has(code)) continue;
+    wilayaMap.set(code, {
+      code,
+      ar: inst.wilayaAr || code,
+      fr: inst.wilayaFr || code,
+      region: inst.region || "center",
+      isSouth: Boolean(inst.isSouth)
+    });
   }
-  const q = encodeURIComponent(universityTitle.trim() || "University");
+  const wilayas = Array.from(wilayaMap.values()).sort((a, b) =>
+    a.code.localeCompare(b.code, "en")
+  );
   return {
-    href: `https://www.google.com/search?q=${q}`,
-    isSearchFallback: true
+    institutions,
+    wilayas,
+    totalWilayas: 69,
+    totalCommunes: 1541
   };
+}
+
+const BUNDLED_NATIONAL_BUNDLE = buildBundledNationalBundle();
+
+function resolveOfficialSiteHref(rawWebsite: string | null | undefined): string | null {
+  const trimmed = (rawWebsite || "").trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
 }
 
 function buildUniversityPageUrl(slug: string): string {
@@ -388,6 +413,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
   const [selectedDetail, setSelectedDetail] = useState<SelectedDetail | null>(null);
   const [joiningId, setJoiningId] = useState<number | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [refreshError, setRefreshError] = useState<string | null>(null);
 
   // Wayfinder state
   const [wayfinderTarget, setWayfinderTarget] = useState<{
@@ -403,7 +429,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
     setBrokenImages((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
   };
 
-  // SWR + 8s AbortController timeout with fast static JSON fallback when backend/DB is absent or slow
+  // Instant display from SWR cache or bundled local dataset, with 8s background refresh timeout
   const nationalSwr = useSwrResource<NationalBundle>(
     "universities_national_v2",
     async (signal) => {
@@ -413,41 +439,66 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
             fetchJsonWithTimeout<{ institutions: NationalInstitution[] }>(
               `/api/institutions?memberKey=${encodeURIComponent(actor.memberKey)}`,
               { signal },
-              3500
+              8000
             ),
             fetchJsonWithTimeout<{
               wilayas: WilayaFacet[];
               totalWilayas: number;
               totalCommunes: number;
-            }>("/api/institutions/facets", { signal }, 3500)
+            }>("/api/institutions/facets", { signal }, 8000)
           ]);
           if (Array.isArray(instRes?.institutions) && instRes.institutions.length > 0) {
+            setRefreshError(null);
             return {
               institutions: instRes.institutions,
-              wilayas: facetsRes?.wilayas || [],
+              wilayas: facetsRes?.wilayas || BUNDLED_NATIONAL_BUNDLE.wilayas,
               totalWilayas: facetsRes?.totalWilayas || 69,
               totalCommunes: facetsRes?.totalCommunes || 1541
             };
           }
-        } catch {
-          // Fallback to static MESRS JSON bundles (works offline, without DB, & on GitHub Pages)
+        } catch (err) {
+          const cached = readSwrCache<NationalBundle>("universities_national_v2");
+          setRefreshError(formatApiDiagnostic(err, lang, copy.loadError));
+          if (cached && Array.isArray(cached.institutions) && cached.institutions.length > 0) {
+            return cached;
+          }
+          try {
+            const rawGeoRes = await fetchWithTimeout(`${base}data/algerian-geo-2026.json`, { signal }, 4000);
+            if (rawGeoRes.ok) {
+              const rawGeo = await rawGeoRes.json();
+              return {
+                institutions: BUNDLED_NATIONAL_BUNDLE.institutions,
+                wilayas: Array.isArray(rawGeo?.wilayas) ? rawGeo.wilayas : BUNDLED_NATIONAL_BUNDLE.wilayas,
+                totalWilayas: Number(rawGeo?.metadata?.totalWilayas) || 69,
+                totalCommunes: Number(rawGeo?.metadata?.totalCommunes) || 1541
+              };
+            }
+          } catch {
+            // Keep bundled institutions ready without blocking UI
+          }
+          return BUNDLED_NATIONAL_BUNDLE;
         }
       }
 
       const [rawInstsRes, rawGeoRes] = await Promise.all([
-        fetchWithTimeout(`${base}data/algerian-institutions.json`, { signal }, 6000),
-        fetchWithTimeout(`${base}data/algerian-geo-2026.json`, { signal }, 6000)
+        fetchWithTimeout(`${base}data/algerian-institutions.json`, { signal }, 8000),
+        fetchWithTimeout(`${base}data/algerian-geo-2026.json`, { signal }, 8000)
       ]);
       if (!rawInstsRes.ok) {
         throw new Error(`Institutions dataset HTTP ${rawInstsRes.status}`);
       }
       const rawInsts = (await rawInstsRes.json()) as NationalInstitution[];
       const rawGeo = rawGeoRes.ok ? await rawGeoRes.json() : { wilayas: [], metadata: {} };
+      setRefreshError(null);
       return {
-        institutions: Array.isArray(rawInsts)
-          ? rawInsts.map((item, idx) => ({ ...item, id: item.id || idx + 1 }))
-          : [],
-        wilayas: Array.isArray(rawGeo?.wilayas) ? rawGeo.wilayas : [],
+        institutions:
+          Array.isArray(rawInsts) && rawInsts.length > 0
+            ? rawInsts.map((item, idx) => ({ ...item, id: item.id || idx + 1 }))
+            : BUNDLED_NATIONAL_BUNDLE.institutions,
+        wilayas:
+          Array.isArray(rawGeo?.wilayas) && rawGeo.wilayas.length > 0
+            ? rawGeo.wilayas
+            : BUNDLED_NATIONAL_BUNDLE.wilayas,
         totalWilayas: Number(rawGeo?.metadata?.totalWilayas) || 69,
         totalCommunes: Number(rawGeo?.metadata?.totalCommunes) || 1541
       };
@@ -455,8 +506,12 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
     { timeoutMs: 8000 }
   );
 
-  const nationalList = nationalSwr.data?.institutions || [];
-  const wilayaList = nationalSwr.data?.wilayas || [];
+  const activeNationalBundle =
+    nationalSwr.data && nationalSwr.data.institutions.length > 0
+      ? nationalSwr.data
+      : BUNDLED_NATIONAL_BUNDLE;
+  const nationalList = activeNationalBundle.institutions;
+  const wilayaList = activeNationalBundle.wilayas;
 
   const deepLinkAppliedRef = useRef(false);
   useEffect(() => {
@@ -577,23 +632,17 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
           typeof payload?.memberCount === "number"
             ? payload.memberCount
             : Math.max(0, (inst.memberCount || 0) + (nextJoined ? 1 : -1));
-        nationalSwr.setData((prev) =>
-          prev
-            ? {
-                ...prev,
-                institutions: prev.institutions.map((row) =>
-                  row.id === inst.id
-                    ? { ...row, joined: nextJoined, memberCount: nextCount }
-                    : row
-                )
-              }
-            : {
-                institutions: [],
-                wilayas: [],
-                totalWilayas: 69,
-                totalCommunes: 1541
-              }
-        );
+        nationalSwr.setData((prev) => {
+          const baseBundle = prev && prev.institutions.length > 0 ? prev : BUNDLED_NATIONAL_BUNDLE;
+          return {
+            ...baseBundle,
+            institutions: baseBundle.institutions.map((row) =>
+              row.id === inst.id
+                ? { ...row, joined: nextJoined, memberCount: nextCount }
+                : row
+            )
+          };
+        });
         setSelectedDetail((curr) =>
           curr && curr.kind === "national" && curr.item.id === inst.id
             ? { kind: "national", item: { ...curr.item, joined: nextJoined, memberCount: nextCount } }
@@ -840,50 +889,44 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
         </div>
       </section>
 
-      {/* Initial Loading Skeleton (Only shown if NO cached SWR data exists yet; never exceeds 8s) */}
-      {scope === "national" && nationalSwr.loading && nationalList.length === 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[0, 1, 2, 3, 4, 5].map((idx) => (
-            <div key={idx} className="research-card p-4 space-y-3">
-              <div className="skeleton-box h-36 w-full" />
-              <div className="skeleton-box h-5 w-3/4" />
-              <div className="skeleton-box h-4 w-1/2" />
-              <div className="skeleton-box h-9 w-full" />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Error + Explicit Retry Banner */}
-      {scope === "national" && !nationalSwr.loading && nationalSwr.error && nationalList.length === 0 && (
-        <section
-          role="alert"
-          className="research-card p-5 border-[var(--status-err)]/40 bg-[var(--status-err-bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        >
-          <div className="flex items-start gap-2.5 text-sm font-bold text-[var(--status-err)]">
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-            <div className="space-y-0.5">
-              <div>{copy.loadError}</div>
-              <div className="text-xs font-semibold opacity-90">
-                {formatApiDiagnostic(new Error(nationalSwr.error), lang)}
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={nationalSwr.retry}
-            className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+      {/* Non-blocking Refresh Error + Retry Banner (never hides cached/bundled universities) */}
+      {scope === "national" &&
+        !nationalSwr.loading &&
+        !nationalSwr.refreshing &&
+        (refreshError || nationalSwr.error || nationalSwr.staleError) && (
+          <section
+            role="status"
+            className="research-card px-4 py-3 border-[var(--status-err)]/35 bg-[var(--status-err-bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
           >
-            <RotateCcw className="w-4 h-4" />
-            <span>{copy.retryBtn}</span>
-          </button>
-        </section>
-      )}
+            <div className="flex items-start gap-2 text-xs font-bold text-[var(--status-err)]">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                {refreshError ||
+                  formatApiDiagnostic(
+                    new Error(nationalSwr.error || nationalSwr.staleError || ""),
+                    lang,
+                    copy.loadError
+                  )}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setRefreshError(null);
+                nationalSwr.retry();
+              }}
+              className="btn-gold-gradient min-h-[36px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{copy.retryBtn}</span>
+            </button>
+          </section>
+        )}
 
-      {/* National Universities Grid */}
-      {scope === "national" && (!nationalSwr.loading || nationalList.length > 0) && (
+      {/* National Universities Grid (Always rendered immediately without blur/skeleton) */}
+      {scope === "national" && (
         <>
-          {filteredNational.length === 0 && !nationalSwr.error ? (
+          {filteredNational.length === 0 ? (
             <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)]">
               {copy.emptyResult}
             </div>
@@ -1009,20 +1052,22 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                         <button
                           type="button"
                           onClick={() => setSelectedDetail({ kind: "national", item: inst })}
-                          className="btn-gold-gradient flex-1 min-h-[36px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+                          className="btn-gold-gradient flex-1 min-h-[38px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
+                          <GraduationCap className="w-3.5 h-3.5 shrink-0" />
                           <span>{copy.detailsBtn}</span>
                         </button>
                         {(() => {
-                          const siteLink = resolveOfficialSiteHref(inst.officialWebsite, title);
+                          const officialHref = resolveOfficialSiteHref(inst.officialWebsite);
+                          if (!officialHref) return null;
                           return (
                             <a
-                              href={siteLink.href}
+                              href={officialHref}
                               target="_blank"
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
-                              title={siteLink.isSearchFallback ? `${copy.websiteBtn} (Google)` : copy.websiteBtn}
-                              className="min-h-[36px] px-3 rounded-xl border border-[var(--gold)]/55 bg-[var(--tag-bg)] hover:border-[var(--gold)] text-xs font-extrabold text-[var(--gold-text)] inline-flex items-center gap-1"
+                              title={copy.websiteBtn}
+                              className="min-h-[38px] px-3 rounded-xl border border-[var(--gold)]/55 bg-[var(--tag-bg)] hover:border-[var(--gold)] text-xs font-extrabold text-[var(--gold-text)] inline-flex items-center gap-1"
                             >
                               <Globe2 className="w-3.5 h-3.5 shrink-0" />
                               <span>{copy.websiteBtn}</span>
@@ -1149,20 +1194,22 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                     <button
                       type="button"
                       onClick={() => setSelectedDetail({ kind: "global", item: g })}
-                      className="btn-gold-gradient flex-1 min-h-[36px] px-3 rounded-xl text-xs font-extrabold cursor-pointer"
+                      className="btn-gold-gradient flex-1 min-h-[38px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      {copy.detailsBtn}
+                      <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                      <span>{copy.detailsBtn}</span>
                     </button>
                     {(() => {
-                      const siteLink = resolveOfficialSiteHref(g.officialWebsite, title);
+                      const officialHref = resolveOfficialSiteHref(g.officialWebsite);
+                      if (!officialHref) return null;
                       return (
                         <a
-                          href={siteLink.href}
+                          href={officialHref}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          title={siteLink.isSearchFallback ? `${copy.websiteBtn} (Google)` : copy.websiteBtn}
-                          className="min-h-[36px] px-3 rounded-xl border border-[var(--gold)]/55 bg-[var(--tag-bg)] hover:border-[var(--gold)] text-xs font-extrabold text-[var(--gold-text)] inline-flex items-center gap-1"
+                          title={copy.websiteBtn}
+                          className="min-h-[38px] px-3 rounded-xl border border-[var(--gold)]/55 bg-[var(--tag-bg)] hover:border-[var(--gold)] text-xs font-extrabold text-[var(--gold-text)] inline-flex items-center gap-1"
                         >
                           <Globe2 className="w-3.5 h-3.5 shrink-0" />
                           <span>{copy.websiteBtn}</span>
@@ -1233,7 +1280,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
 
                 return (
                   <>
-                    <div className="relative h-48 sm:h-56 bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden">
+                    <div className="relative h-36 sm:h-44 bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden">
                       {hasRealCover && coverUrl ? (
                         <img
                           src={coverUrl}
@@ -1242,9 +1289,9 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center pb-14 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.22),transparent_60%)]">
+                        <div className="w-full h-full flex items-center justify-center pb-10 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.22),transparent_60%)]">
                           {hasRealLogo && logoUrl ? (
-                            <div className="w-20 h-20 rounded-2xl bg-white/95 border-2 border-[#D4AE74] p-2 shadow-xl flex items-center justify-center overflow-hidden">
+                            <div className="w-16 h-16 rounded-2xl bg-white/95 border-2 border-[#D4AE74] p-1.5 shadow-xl flex items-center justify-center overflow-hidden">
                               <img
                                 src={logoUrl}
                                 alt={title}
@@ -1253,8 +1300,8 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                               />
                             </div>
                           ) : (
-                            <div className="w-20 h-20 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74] shadow-xl flex flex-col items-center justify-center px-2">
-                              <GraduationCap className="w-5 h-5 text-[#D4AE74] mb-1" />
+                            <div className="w-16 h-16 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74] shadow-xl flex flex-col items-center justify-center px-2">
+                              <GraduationCap className="w-4 h-4 text-[#D4AE74] mb-0.5" />
                               <span className="text-xs font-extrabold text-[#F4D992] tracking-wider truncate max-w-full">
                                 {monogram}
                               </span>
@@ -1272,11 +1319,11 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                         <X className="w-4 h-4" />
                       </button>
                       <div className="absolute bottom-3 inset-x-4 text-white">
-                        <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold mb-1.5">
+                        <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold mb-1">
                           {copy.types[inst.institutionType] || inst.institutionType}
                         </span>
-                        <h2 className="text-lg sm:text-xl font-extrabold leading-snug">{title}</h2>
-                        <p className="text-xs text-[#E5C793] font-semibold">
+                        <h2 className="text-base sm:text-xl font-extrabold leading-snug line-clamp-2">{title}</h2>
+                        <p className="text-xs text-[#E5C793] font-semibold truncate">
                           {[
                             lang === "ar" ? inst.wilayaAr : inst.wilayaFr,
                             lang === "ar"
@@ -1291,75 +1338,77 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                       </div>
                     </div>
 
-                    <div className="p-5 space-y-4">
-                      {(() => {
-                        const siteLink = resolveOfficialSiteHref(inst.officialWebsite, title);
-                        const pageHref = buildUniversityPageUrl(inst.slug || String(inst.id));
-                        return (
-                          <div className="flex flex-wrap gap-2">
+                    {(() => {
+                      const officialHref = resolveOfficialSiteHref(inst.officialWebsite);
+                      const pageHref = buildUniversityPageUrl(inst.slug || String(inst.id));
+                      return (
+                        <div className="sticky top-0 z-20 bg-[var(--bg-card)]/95 backdrop-blur-sm border-b border-[var(--border-card)] px-4 sm:px-5 py-3 flex flex-wrap gap-2">
+                          <a
+                            href={pageHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5"
+                          >
+                            <GraduationCap className="w-4 h-4 shrink-0" />
+                            <span>{copy.detailsBtn}</span>
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          </a>
+
+                          {officialHref && (
                             <a
-                              href={siteLink.href}
+                              href={officialHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              title={siteLink.isSearchFallback ? `${copy.websiteBtn} (Google)` : copy.websiteBtn}
-                              className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5"
+                              className="min-h-[40px] px-4 rounded-xl border border-[var(--gold)]/60 bg-[var(--tag-bg)] text-xs font-extrabold text-[var(--gold-text)] inline-flex items-center gap-1.5"
                             >
                               <Globe2 className="w-4 h-4 shrink-0" />
                               <span>{copy.websiteBtn}</span>
                               <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                             </a>
+                          )}
 
-                            <a
-                              href={pageHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="min-h-[40px] px-4 rounded-xl border border-[var(--gold)]/60 bg-[var(--tag-bg)] text-xs font-extrabold text-[var(--gold-text)] inline-flex items-center gap-1.5"
-                            >
-                              <GraduationCap className="w-4 h-4 shrink-0" />
-                              <span>{copy.detailsBtn}</span>
-                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                            </a>
+                          <button
+                            type="button"
+                            disabled={joiningId === inst.id}
+                            onClick={() => void handleJoinInstitution(inst)}
+                            className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+                              inst.joined
+                                ? "bg-[var(--status-ok-bg)] text-[var(--status-ok)] border border-[var(--status-ok)]/40"
+                                : "border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                            }`}
+                          >
+                            <Check className="w-4 h-4" />
+                            <span>{inst.joined ? copy.joinedBtn : copy.joinBtn}</span>
+                          </button>
 
-                            <button
-                              type="button"
-                              disabled={joiningId === inst.id}
-                              onClick={() => void handleJoinInstitution(inst)}
-                              className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
-                                inst.joined
-                                  ? "bg-[var(--status-ok-bg)] text-[var(--status-ok)] border border-[var(--status-ok)]/40"
-                                  : "border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
-                              }`}
-                            >
-                              <Check className="w-4 h-4" />
-                              <span>{inst.joined ? copy.joinedBtn : copy.joinBtn}</span>
-                            </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const natCity =
+                                lang === "ar"
+                                  ? inst.communeAr || inst.cityAr
+                                  : inst.communeFr || inst.cityFr;
+                              const natWilaya = lang === "ar" ? inst.wilayaAr : inst.wilayaFr;
+                              openWayfinder(
+                                title,
+                                coords,
+                                buildMapsDestination(title, [
+                                  natCity,
+                                  natWilaya,
+                                  lang === "ar" ? "الجزائر" : lang === "fr" ? "Algérie" : "Algeria"
+                                ])
+                              );
+                            }}
+                            className="min-h-[40px] px-4 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Navigation className="w-4 h-4 text-[var(--gold-dark)]" />
+                            <span>{copy.whereBtn}</span>
+                          </button>
+                        </div>
+                      );
+                    })()}
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const natCity =
-                                  lang === "ar"
-                                    ? inst.communeAr || inst.cityAr
-                                    : inst.communeFr || inst.cityFr;
-                                const natWilaya = lang === "ar" ? inst.wilayaAr : inst.wilayaFr;
-                                openWayfinder(
-                                  title,
-                                  coords,
-                                  buildMapsDestination(title, [
-                                    natCity,
-                                    natWilaya,
-                                    lang === "ar" ? "الجزائر" : lang === "fr" ? "Algérie" : "Algeria"
-                                  ])
-                                );
-                              }}
-                              className="min-h-[40px] px-4 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Navigation className="w-4 h-4 text-[var(--gold-dark)]" />
-                              <span>{copy.whereBtn}</span>
-                            </button>
-                          </div>
-                        );
-                      })()}
+                    <div className="p-4 sm:p-5 space-y-4">
 
                       {enrich?.social && (
                         <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 space-y-2">
@@ -1451,7 +1500,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
 
                 return (
                   <>
-                    <div className="relative h-48 sm:h-56 bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden">
+                    <div className="relative h-36 sm:h-44 bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden">
                       {hasRealCover && coverUrl ? (
                         <img
                           src={coverUrl}
@@ -1460,9 +1509,9 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center pb-14 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.22),transparent_60%)]">
-                          <div className="w-20 h-20 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74] shadow-xl flex flex-col items-center justify-center px-2">
-                            <Globe2 className="w-5 h-5 text-[#D4AE74] mb-1" />
+                        <div className="w-full h-full flex items-center justify-center pb-10 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.22),transparent_60%)]">
+                          <div className="w-16 h-16 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74] shadow-xl flex flex-col items-center justify-center px-2">
+                            <Globe2 className="w-4 h-4 text-[#D4AE74] mb-0.5" />
                             <span className="text-xs font-extrabold text-[#F4D992] tracking-wider truncate max-w-full">
                               {monogram}
                             </span>
@@ -1479,60 +1528,62 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                         <X className="w-4 h-4" />
                       </button>
                       <div className="absolute bottom-3 inset-x-4 text-white">
-                        <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold mb-1.5">
+                        <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold mb-1">
                           {countryName} · {g.establishedYear}
                         </span>
-                        <h2 className="text-lg sm:text-xl font-extrabold leading-snug">{title}</h2>
-                        <p className="text-xs text-[#E5C793] font-semibold">{cityName}</p>
+                        <h2 className="text-base sm:text-xl font-extrabold leading-snug line-clamp-2">{title}</h2>
+                        <p className="text-xs text-[#E5C793] font-semibold truncate">{cityName}</p>
                       </div>
                     </div>
 
-                    <div className="p-5 space-y-4">
-                      {(() => {
-                        const siteLink = resolveOfficialSiteHref(g.officialWebsite, title);
-                        const pageHref = buildUniversityPageUrl(g.slug);
-                        return (
-                          <div className="flex flex-wrap gap-2">
+                    {(() => {
+                      const officialHref = resolveOfficialSiteHref(g.officialWebsite);
+                      const pageHref = buildUniversityPageUrl(g.slug);
+                      return (
+                        <div className="sticky top-0 z-20 bg-[var(--bg-card)]/95 backdrop-blur-sm border-b border-[var(--border-card)] px-4 sm:px-5 py-3 flex flex-wrap gap-2">
+                          <a
+                            href={pageHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5"
+                          >
+                            <GraduationCap className="w-4 h-4 shrink-0" />
+                            <span>{copy.detailsBtn}</span>
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          </a>
+
+                          {officialHref && (
                             <a
-                              href={siteLink.href}
+                              href={officialHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              title={siteLink.isSearchFallback ? `${copy.websiteBtn} (Google)` : copy.websiteBtn}
-                              className="btn-gold-gradient min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5"
+                              className="min-h-[40px] px-4 rounded-xl border border-[var(--gold)]/60 bg-[var(--tag-bg)] text-xs font-extrabold text-[var(--gold-text)] inline-flex items-center gap-1.5"
                             >
                               <Globe2 className="w-4 h-4 shrink-0" />
                               <span>{copy.websiteBtn}</span>
                               <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                             </a>
+                          )}
 
-                            <a
-                              href={pageHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="min-h-[40px] px-4 rounded-xl border border-[var(--gold)]/60 bg-[var(--tag-bg)] text-xs font-extrabold text-[var(--gold-text)] inline-flex items-center gap-1.5"
-                            >
-                              <GraduationCap className="w-4 h-4 shrink-0" />
-                              <span>{copy.detailsBtn}</span>
-                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                            </a>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openWayfinder(
+                                title,
+                                g.coords,
+                                buildMapsDestination(title, [cityName, countryName]) || g.mapQuery
+                              )
+                            }
+                            className="min-h-[40px] px-4 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Navigation className="w-4 h-4 text-[var(--gold-dark)]" />
+                            <span>{copy.whereBtn}</span>
+                          </button>
+                        </div>
+                      );
+                    })()}
 
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openWayfinder(
-                                  title,
-                                  g.coords,
-                                  buildMapsDestination(title, [cityName, countryName]) || g.mapQuery
-                                )
-                              }
-                              className="min-h-[40px] px-4 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Navigation className="w-4 h-4 text-[var(--gold-dark)]" />
-                              <span>{copy.whereBtn}</span>
-                            </button>
-                          </div>
-                        );
-                      })()}
+                    <div className="p-4 sm:p-5 space-y-4">
 
                       {g.social && (
                         <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 space-y-2">
