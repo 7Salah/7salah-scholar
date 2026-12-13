@@ -18,7 +18,6 @@ import {
   GLOBAL_COUNTRIES,
   GLOBAL_UNIVERSITIES,
   ORAN_ENRICHMENTS,
-  WILAYA_COORDS,
   type GlobalUniversity,
   type SocialLinks
 } from "../data/globalUniversities";
@@ -119,6 +118,20 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
   return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function buildMapsDestination(name: string, parts: Array<string | undefined | null>): string {
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const raw of [name, ...parts]) {
+    const val = (raw || "").trim();
+    if (!val) continue;
+    const key = val.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    clean.push(val);
+  }
+  return clean.join(", ");
 }
 
 function getActorMeta(user: User | null) {
@@ -883,7 +896,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                 const hasRealCover = Boolean(coverUrl && !brokenImages[coverUrl]);
                 const hasRealLogo = Boolean(logoUrl && !brokenImages[logoUrl]);
                 const monogram = buildIdentityMonogram(inst.shortName, inst.wilayaCode, inst.nameFr || inst.nameAr);
-                const coords = enrich?.coords || WILAYA_COORDS[inst.wilayaCode];
+                const coords = enrich?.coords;
                 const title = lang === "ar" ? inst.nameAr : inst.nameFr || inst.nameAr;
                 const secondary = lang === "ar" ? inst.nameFr : inst.nameAr;
                 const distinction =
@@ -1019,13 +1032,22 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                         })()}
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const natCity =
+                              lang === "ar"
+                                ? inst.communeAr || inst.cityAr
+                                : inst.communeFr || inst.cityFr;
+                            const natWilaya = lang === "ar" ? inst.wilayaAr : inst.wilayaFr;
                             openWayfinder(
                               title,
                               coords,
-                              enrich?.mapQuery || `${inst.nameFr || inst.nameAr} ${inst.wilayaFr} Algeria`
-                            )
-                          }
+                              buildMapsDestination(title, [
+                                natCity,
+                                natWilaya,
+                                lang === "ar" ? "الجزائر" : lang === "fr" ? "Algérie" : "Algeria"
+                              ])
+                            );
+                          }}
                           title={copy.whereBtn}
                           className="min-h-[36px] px-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
                         >
@@ -1150,7 +1172,13 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                     })()}
                     <button
                       type="button"
-                      onClick={() => openWayfinder(title, g.coords, g.mapQuery)}
+                      onClick={() =>
+                        openWayfinder(
+                          title,
+                          g.coords,
+                          buildMapsDestination(title, [cityName, countryName]) || g.mapQuery
+                        )
+                      }
                       className="min-h-[36px] px-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Compass className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
@@ -1183,7 +1211,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                 const hasRealCover = Boolean(coverUrl && !brokenImages[coverUrl]);
                 const hasRealLogo = Boolean(logoUrl && !brokenImages[logoUrl]);
                 const monogram = buildIdentityMonogram(inst.shortName, inst.wilayaCode, inst.nameFr || inst.nameAr);
-                const coords = enrich?.coords || WILAYA_COORDS[inst.wilayaCode];
+                const coords = enrich?.coords;
                 const distinction =
                   lang === "ar"
                     ? enrich?.distinctionAr || inst.descriptionAr
@@ -1308,13 +1336,22 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
 
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                const natCity =
+                                  lang === "ar"
+                                    ? inst.communeAr || inst.cityAr
+                                    : inst.communeFr || inst.cityFr;
+                                const natWilaya = lang === "ar" ? inst.wilayaAr : inst.wilayaFr;
                                 openWayfinder(
                                   title,
                                   coords,
-                                  enrich?.mapQuery || `${inst.nameFr || inst.nameAr} ${inst.wilayaFr} Algeria`
-                                )
-                              }
+                                  buildMapsDestination(title, [
+                                    natCity,
+                                    natWilaya,
+                                    lang === "ar" ? "الجزائر" : lang === "fr" ? "Algérie" : "Algeria"
+                                  ])
+                                );
+                              }}
                               className="min-h-[40px] px-4 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Navigation className="w-4 h-4 text-[var(--gold-dark)]" />
@@ -1481,7 +1518,13 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
 
                             <button
                               type="button"
-                              onClick={() => openWayfinder(title, g.coords, g.mapQuery)}
+                              onClick={() =>
+                                openWayfinder(
+                                  title,
+                                  g.coords,
+                                  buildMapsDestination(title, [cityName, countryName]) || g.mapQuery
+                                )
+                              }
                               className="min-h-[40px] px-4 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Navigation className="w-4 h-4 text-[var(--gold-dark)]" />
@@ -1571,8 +1614,13 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
               <div className="text-sm font-extrabold text-[var(--text-primary)]">
                 {wayfinderTarget.name}
               </div>
+              {wayfinderTarget.mapQuery && wayfinderTarget.mapQuery !== wayfinderTarget.name && (
+                <div className="text-xs text-[var(--text-secondary)] mt-1">
+                  {wayfinderTarget.mapQuery}
+                </div>
+              )}
               {wayfinderTarget.coords && (
-                <div className="text-xs text-[var(--text-secondary)] mt-1 tabular-nums" dir="ltr">
+                <div className="text-[11px] text-[var(--text-secondary)]/85 mt-1 tabular-nums" dir="ltr">
                   {wayfinderTarget.coords[0].toFixed(4)}, {wayfinderTarget.coords[1].toFixed(4)}
                 </div>
               )}
@@ -1612,6 +1660,15 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
               </div>
             )}
 
+            {userCoords && !wayfinderTarget.coords && (
+              <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-secondary)] flex items-center justify-between gap-2">
+                <span className="font-bold text-[var(--text-primary)]">GPS ✓</span>
+                <span className="tabular-nums" dir="ltr">
+                  {userCoords[0].toFixed(4)}, {userCoords[1].toFixed(4)}
+                </span>
+              </div>
+            )}
+
             {geoErr && <p className="text-xs text-[var(--text-secondary)]">{geoErr}</p>}
 
             <div className="flex flex-col gap-2">
@@ -1626,11 +1683,9 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
               </button>
 
               <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                  wayfinderTarget.coords
-                    ? `${wayfinderTarget.coords[0]},${wayfinderTarget.coords[1]}`
-                    : wayfinderTarget.mapQuery
-                )}`}
+                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+                  wayfinderTarget.mapQuery || wayfinderTarget.name
+                )}&travelmode=driving`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-gold-gradient min-h-[42px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-2"

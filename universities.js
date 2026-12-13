@@ -132,8 +132,8 @@
       || (isGlobal
         ? [item.nameEn, item.cityEn, item.countryEn].filter(Boolean).join(", ")
         : [item.nameFr || item.nameAr, item.cityFr || item.wilayaFr || "", "Algeria"].filter(Boolean).join(", "));
-    const mapDest = coords && coords.isExact ? (coords.lat.toFixed(5) + "," + coords.lng.toFixed(5)) : mapQuery;
-    const mapUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(mapDest);
+    const mapDest = mapQuery;
+    const mapUrl = "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(mapDest) + "&travelmode=driving";
     return { label, campus, city, coords, mapQuery, mapUrl };
   }
 
@@ -215,9 +215,7 @@
   function openWhereIsMyUniversityModal(item, isGlobal) {
     const titleName = isGlobal ? globalInstName(item) : instName(item);
     const loc = resolveInstLocation(item, isGlobal);
-    const destStr = loc.coords && loc.coords.isExact
-      ? (loc.coords.lat.toFixed(6) + "," + loc.coords.lng.toFixed(6))
-      : loc.mapQuery;
+    const destStr = loc.mapQuery || titleName;
     if (typeof toast === "function") {
       toast(tr3("جارٍ تحديد موقع «" + titleName + "» والمسار عبر GPS…", "Locating “" + titleName + "” & GPS route…", "Localisation GPS…"), 2200);
     }

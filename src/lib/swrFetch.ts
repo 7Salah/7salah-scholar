@@ -6,7 +6,7 @@ export const DEFAULT_FETCH_TIMEOUT_MS = 8000;
 
 export const API_BASE = (() => {
   try {
-    const raw = (import.meta as any)?.env?.VITE_API_BASE || "";
+    const raw = import.meta.env.VITE_API_BASE || "";
     return String(raw).trim().replace(/\/+$/, "");
   } catch {
     return "";
@@ -15,7 +15,7 @@ export const API_BASE = (() => {
 
 export const REELS_ENABLED = (() => {
   try {
-    const raw = (import.meta as any)?.env?.VITE_REELS_ENABLED || "";
+    const raw = import.meta.env.VITE_REELS_ENABLED || "";
     return String(raw).trim().toLowerCase() === "true";
   } catch {
     return false;
