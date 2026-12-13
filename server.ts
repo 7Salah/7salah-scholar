@@ -1843,13 +1843,14 @@ async function startServer() {
     const uid = auth.user?.uid || "";
     const field = cleanStr(req.query.field, 80).toLowerCase();
     const q = cleanStr(req.query.q, 80).toLowerCase();
-    const peerId = cleanStr(req.query.peerId, 100);
+    // Authenticated requests must never use a client-supplied legacy peerId to reveal private groups.
+    const peerId = uid ? "" : cleanStr(req.query.peerId, 100);
     let groups = store.groups.filter(
       (g) =>
         g.visibility === "public" ||
-        g.creatorId === peerId ||
-        g.members.some((m) => m.id === peerId) ||
-        (uid && (g.creatorId === uid || isVerifiedGroupMember(g, uid)))
+        (uid
+          ? g.creatorId === uid || isVerifiedGroupMember(g, uid)
+          : Boolean(peerId && (g.creatorId === peerId || g.members.some((m) => m.id === peerId))))
     );
     if (field) groups = groups.filter((g) => (g.field || "").toLowerCase().includes(field));
     if (q) {
@@ -2013,12 +2014,15 @@ async function startServer() {
     return res.json({ ok: true, denied: true });
   });
 
-  app.post("/api/groups/join", (req, res) => {
+  app.post("/api/groups/join", async (req, res) => {
+    const auth = await resolveOptionalAuth(req);
+    if (auth.invalidToken) return res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
     const groupId = cleanStr(req.body?.groupId, 100);
     const inviteCode = cleanStr(req.body?.inviteCode, 20).toUpperCase();
-    const userId = cleanStr(req.body?.userId || "anon", 100);
-    const name = cleanStr(req.body?.name || "Researcher", 80);
-    const handle = cleanHandle(req.body?.handle || "scholar");
+    // Use the verified identity whenever a valid token is supplied; never trust a body userId in that case.
+    const userId = auth.user?.uid || cleanStr(req.body?.userId || "anon", 100);
+    const name = cleanStr(auth.user?.name || auth.user?.email || req.body?.name || "Researcher", 80);
+    const handle = cleanHandle(auth.user?.email?.split("@")[0] || req.body?.handle || "scholar");
     const group = store.groups.find(
       (g) => (groupId && g.id === groupId) || (inviteCode && g.inviteCode.toUpperCase() === inviteCode)
     );
@@ -2117,14 +2121,19 @@ async function startServer() {
     res.status(201).json({ task });
   });
 
-  app.post("/api/groups/:id/tasks/:taskId/progress", (req, res) => {
+  app.post("/api/groups/:id/tasks/:taskId/progress", async (req, res) => {
+    const auth = await resolveOptionalAuth(req);
+    if (auth.invalidToken) return res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
     const group = store.groups.find((g) => g.id === req.params.id);
-    const userId = cleanStr(req.body?.userId, 100);
+    const userId = auth.user?.uid || cleanStr(req.body?.userId, 100);
     if (!group) {
       res.status(404).json({ error: "Group not found" });
       return;
     }
-    if (!group.members.some((member) => member.id === userId)) {
+    const isMember = auth.user
+      ? isVerifiedGroupMember(group, auth.user.uid)
+      : group.members.some((member) => member.id === userId);
+    if (!isMember) {
       res.status(403).json({ error: "Group membership required" });
       return;
     }
