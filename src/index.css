@@ -257,3 +257,52 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+
+/* V27 mobile-first academic home polish */
+.home-hero::before {
+  content: "";
+  position: absolute;
+  inset: auto -12% -58% 34%;
+  height: 18rem;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(212, 174, 116, 0.18), transparent 68%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.home-hero > * {
+  position: relative;
+}
+
+.home-action-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  min-width: 0;
+}
+
+.home-action-card > span:first-child {
+  transition: transform 180ms ease, background-color 180ms ease;
+}
+
+@media (hover: hover) {
+  .home-action-card:hover > span:first-child {
+    transform: translateY(-2px) scale(1.04);
+  }
+}
+
+@media (max-width: 420px) {
+  .home-hero {
+    border-radius: 20px;
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .home-action-card {
+    justify-content: flex-start;
+    text-align: start;
+    padding: 11px;
+    gap: 9px;
+  }
+}
