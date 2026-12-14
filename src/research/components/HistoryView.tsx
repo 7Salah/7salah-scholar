@@ -42,6 +42,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           <p className="mt-0.5 text-xs sm:text-sm text-[var(--text-secondary)]">
             {t.historySubtitle}
           </p>
+          <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--gold)]/25 bg-[var(--gold)]/10 px-2.5 py-1 text-[11px] font-bold text-[var(--gold-text)]">
+            <BookOpenCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{visible.length} / {safeHistory.length}</span>
+          </div>
         </div>
 
         {safeHistory.length > 0 && (
@@ -62,7 +66,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t.historyFilterPlaceholder}
-          className="w-full min-h-[42px] rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] px-3.5 py-2 text-[16px] sm:text-sm text-[var(--text-primary)] focus:border-[var(--gold)] focus:outline-none"
+          aria-label={t.historyFilterPlaceholder}
+          className="w-full min-h-[46px] rounded-2xl border border-[var(--border-card)] bg-[var(--bg-surface)] px-4 py-2.5 text-[16px] sm:text-sm text-[var(--text-primary)] shadow-sm transition-[border-color,box-shadow] focus:border-[var(--gold)] focus:outline-none focus:ring-4 focus:ring-[var(--gold)]/10"
         />
       )}
 
@@ -77,7 +82,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             return (
               <div
                 key={b.id}
-                className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                className="group rounded-2xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--gold)]/45 hover:shadow-md"
               >
                 <div className="space-y-1 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)]">
@@ -97,7 +102,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       {(b.sources || []).length} {t.sourcesPanelTitle}
                     </span>
                   </div>
-                  <h3 className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">
+                  <h3 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)] truncate transition-colors group-hover:text-[var(--gold-text)]">
                     {b.topic}
                   </h3>
                   <p className="text-xs text-[var(--text-secondary)] line-clamp-2">
