@@ -436,7 +436,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-3.5 sm:space-y-5">
       {/* Hero Banner with Wordless Student Collaboration Emblem */}
-      <section className="rounded-[22px] bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] text-white p-3 sm:p-7 border border-[#D4AE74]/40 shadow-[var(--card-shadow)] space-y-2.5 sm:space-y-4">
+      <section className="home-hero relative isolate overflow-hidden rounded-[24px] bg-gradient-to-br from-[#050A2E] via-[#10194F] to-[#192B78] text-white p-4 sm:p-7 border border-[#D4AE74]/45 shadow-[var(--card-shadow)] space-y-3 sm:space-y-4">
         <div className="flex items-center gap-2.5 sm:gap-4">
           <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl overflow-hidden border border-[#D4AE74]/70 bg-[#050A2E] shrink-0 shadow-md flex items-center justify-center">
             {!emblemFailed ? (
@@ -520,7 +520,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         <button
           type="button"
           onClick={onOpenSearch}
-          className="research-card interactive-card p-2.5 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2 text-center cursor-pointer min-h-[56px] sm:min-h-0"
+          className="home-action-card research-card interactive-card p-3 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2.5 text-center cursor-pointer min-h-[64px] sm:min-h-0"
         >
           <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center shrink-0">
             <FlaskConical className="w-4 h-4" />
@@ -533,7 +533,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         <button
           type="button"
           onClick={onOpenCompare}
-          className="research-card interactive-card p-2.5 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2 text-center cursor-pointer min-h-[56px] sm:min-h-0"
+          className="home-action-card research-card interactive-card p-3 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2.5 text-center cursor-pointer min-h-[64px] sm:min-h-0"
         >
           <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center shrink-0">
             <Columns2 className="w-4 h-4" />
@@ -546,7 +546,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         <button
           type="button"
           onClick={onOpenUniversities}
-          className="research-card interactive-card p-2.5 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2 text-center cursor-pointer min-h-[56px] sm:min-h-0"
+          className="home-action-card research-card interactive-card p-3 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2.5 text-center cursor-pointer min-h-[64px] sm:min-h-0"
         >
           <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center shrink-0">
             <GraduationCap className="w-4 h-4" />
@@ -559,7 +559,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         <button
           type="button"
           onClick={onOpenCommunity}
-          className="research-card interactive-card p-2.5 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2 text-center cursor-pointer min-h-[56px] sm:min-h-0"
+          className="home-action-card research-card interactive-card p-3 sm:p-3.5 flex flex-row sm:flex-col items-center justify-center gap-2.5 text-center cursor-pointer min-h-[64px] sm:min-h-0"
         >
           <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center shrink-0">
             <Users className="w-4 h-4" />
