@@ -72,7 +72,7 @@ export const SearchForm: React.FC<SearchFormProps> = ({
   };
 
   return (
-    <section className="research-card p-4 sm:p-6">
+    <section className="research-card search-workspace relative overflow-hidden p-4 sm:p-6 space-y-1">
       <div className="mb-4">
         {firstName && (
           <div className="mb-2 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--tag-bg)] border border-[var(--tag-border)] text-xs font-bold text-[var(--gold-text)]">
@@ -115,7 +115,7 @@ export const SearchForm: React.FC<SearchFormProps> = ({
               onKeyDown={handleKeyDown}
               placeholder={t.topicPlaceholder}
               disabled={loading}
-              className="w-full rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] px-4 py-3 text-[16px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/70 focus:border-[var(--gold)] focus:outline-none resize-none"
+              className="w-full min-h-[104px] rounded-2xl border border-[var(--border-card)] bg-[var(--bg-surface)] px-4 py-3.5 text-[16px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/70 focus:border-[var(--gold)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]/20 resize-y transition-shadow"
             />
           </div>
 
@@ -131,7 +131,7 @@ export const SearchForm: React.FC<SearchFormProps> = ({
                   type="button"
                   disabled={loading}
                   onClick={() => onTopicChange(sample)}
-                  className="interactive-btn shrink-0 snap-start whitespace-nowrap text-xs text-start px-3 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--gold)]"
+                  className="interactive-btn shrink-0 snap-start whitespace-nowrap text-xs text-start px-3.5 py-2 rounded-full border border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--gold)] transition-colors"
                 >
                   {sample}
                 </button>
