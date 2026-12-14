@@ -941,6 +941,36 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
             </select>
           )}
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
+          <p className="text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]" aria-live="polite">
+            {scope === "national"
+              ? lang === "ar"
+                ? `عرض ${filteredNational.length} من ${nationalList.length} مؤسسة`
+                : lang === "fr"
+                  ? `${filteredNational.length} sur ${nationalList.length} établissements`
+                  : `Showing ${filteredNational.length} of ${nationalList.length} institutions`
+              : lang === "ar"
+                ? `عرض ${filteredGlobal.length} من ${GLOBAL_UNIVERSITIES.length} جامعة`
+                : lang === "fr"
+                  ? `${filteredGlobal.length} sur ${GLOBAL_UNIVERSITIES.length} universités`
+                  : `Showing ${filteredGlobal.length} of ${GLOBAL_UNIVERSITIES.length} universities`}
+          </p>
+          {(search || (scope === "national" && (wilayaFilter || regionFilter || typeFilter)) || (scope === "global" && countryFilter)) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setWilayaFilter("");
+                setRegionFilter("");
+                setTypeFilter("");
+                setCountryFilter("");
+              }}
+              className="min-h-[32px] px-3 rounded-lg border border-[var(--gold)]/50 bg-[var(--tag-bg)] text-[11px] font-extrabold text-[var(--tag-text)] hover:border-[var(--gold)] transition-colors"
+            >
+              {lang === "ar" ? "مسح عوامل التصفية" : lang === "fr" ? "Effacer les filtres" : "Clear filters"}
+            </button>
+          )}
+        </div>
       </section>
 
       {/* Calm Compact Offline/Fallback Refresh Notice (never obscures or pushes list down) */}
