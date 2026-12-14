@@ -997,7 +997,7 @@ export const ResearchApp: React.FC = () => {
           {REELS_ENABLED && (
             <button
               type="button"
-              onClick={() => navigateTab("reels")
+              onClick={() => navigateTab("reels")}
               className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === "reels"
                   ? "bg-[#0E1546] text-[#F4D992] shadow-xs border border-[#D4AE74]"
