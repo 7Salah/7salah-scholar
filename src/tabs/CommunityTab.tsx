@@ -1308,8 +1308,25 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
       {bundle && activeSubView === "feed" && (
         <div className="space-y-3">
           {posts.length === 0 ? (
-            <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)]">
-              {copy.emptyFeed}
+            <div className="research-card p-8 text-center space-y-3" role="status">
+              <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--gold-text)] flex items-center justify-center">
+                <MessageSquare className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <p className="text-sm font-semibold text-[var(--text-secondary)]">
+                {copy.emptyFeed}
+              </p>
+              {(search || kindFilter !== "all") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setKindFilter("all");
+                  }}
+                  className="min-h-[38px] px-4 rounded-xl border border-[var(--gold)]/55 bg-[var(--tag-bg)] text-xs font-extrabold text-[var(--tag-text)] hover:border-[var(--gold)] cursor-pointer"
+                >
+                  {lang === "ar" ? "عرض جميع المنشورات" : lang === "fr" ? "Afficher toutes les publications" : "Show all posts"}
+                </button>
+              )}
             </div>
           ) : (
             posts.map((post) => {
