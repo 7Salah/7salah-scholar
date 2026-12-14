@@ -1118,6 +1118,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={copy.searchPlaceholder}
+                aria-label={copy.searchPlaceholder}
                 className="w-full min-h-[40px] ps-10 pe-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[var(--gold)] text-sm text-[var(--text-primary)]"
               />
             </div>
@@ -1492,6 +1493,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                         }
                       }}
                       placeholder={copy.commentPlaceholder}
+                      aria-label={copy.commentPlaceholder}
                       className="flex-1 min-h-[36px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs text-[var(--text-primary)]"
                     />
                     <button
