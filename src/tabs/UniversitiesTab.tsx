@@ -877,6 +877,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={copy.searchPlaceholder}
+              aria-label={copy.searchPlaceholder}
               className="w-full min-h-[38px] sm:min-h-[42px] ps-9 pe-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[var(--gold)] text-xs sm:text-sm text-[var(--text-primary)]"
             />
           </div>
