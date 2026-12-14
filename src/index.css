@@ -575,3 +575,57 @@ main {
     font-size: 0.92rem;
   }
 }
+
+
+/* V27 mobile layout resilience: keep nested content inside the viewport */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+#root,
+#root > *,
+main,
+main > *,
+.research-card,
+.profile-card,
+.settings-panel,
+.home-hero,
+.home-action-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+:where(.research-card, .profile-card, .settings-panel, .home-hero) :where(p, h1, h2, h3, h4, label, span) {
+  overflow-wrap: anywhere;
+}
+
+:where(.research-card, .profile-card, .settings-panel, .home-hero) :where(img, video, canvas, iframe, svg) {
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  main {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .research-card,
+  .profile-card,
+  .settings-panel {
+    width: 100%;
+  }
+
+  :where(.research-card, .profile-card, .settings-panel) :where(input, textarea, select) {
+    width: 100%;
+    max-width: 100%;
+  }
+}
