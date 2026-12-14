@@ -31,7 +31,8 @@
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
-    "ws": "^8.23.0"
+    "ws": "^8.23.0",
+    "@supabase/supabase-js": "^2.120.0"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
