@@ -455,3 +455,46 @@ main {
     gap: 9px;
   }
 }
+
+
+/* V27 account settings hierarchy */
+.settings-panel {
+  position: relative;
+  isolation: isolate;
+  border-color: color-mix(in srgb, var(--gold) 20%, var(--border-card));
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--bg-card) 96%, var(--gold) 4%), var(--bg-card));
+}
+
+.settings-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(212, 174, 116, 0.8), rgba(212, 174, 116, 0.12));
+  pointer-events: none;
+}
+
+[dir="rtl"] .settings-panel::before {
+  inset: 0 0 0 auto;
+}
+
+.settings-panel:focus-within {
+  border-color: color-mix(in srgb, var(--gold) 58%, var(--border-card));
+  box-shadow: 0 12px 30px -22px rgba(5, 10, 46, 0.35);
+}
+
+#profile-settings-section {
+  scroll-margin-top: 6rem;
+}
+
+@media (max-width: 640px) {
+  .settings-panel {
+    padding: 14px;
+  }
+
+  .settings-panel form button[type="submit"] {
+    width: 100%;
+  }
+}
