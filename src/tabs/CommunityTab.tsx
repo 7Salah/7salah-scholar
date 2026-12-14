@@ -1493,6 +1493,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                         }
                       }}
                       placeholder={copy.commentPlaceholder}
+                       aria-label={copy.commentPlaceholder}
                       aria-label={copy.commentPlaceholder}
                       className="flex-1 min-h-[36px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs text-[var(--text-primary)]"
                     />
@@ -1763,6 +1764,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                                 }))}
                                 maxLength={140}
                                 placeholder={lang === "ar" ? "عنوان المهمة الدراسية" : "Study task title"}
+                                 aria-label={lang === "ar" ? "عنوان المهمة الدراسية" : "Study task title"}
                                 className="sm:col-span-2 w-full min-h-[38px] px-3 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] text-xs text-[var(--text-primary)]"
                               />
                               <input
@@ -1773,6 +1775,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                                 }))}
                                 maxLength={80}
                                 placeholder={lang === "ar" ? "المادة (اختياري)" : "Subject (optional)"}
+                                 aria-label={lang === "ar" ? "المادة (اختياري)" : "Subject (optional)"}
                                 className="w-full min-h-[38px] px-3 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] text-xs text-[var(--text-primary)]"
                               />
                               <input
@@ -1987,6 +1990,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               value={postTitle}
               onChange={(e) => setPostTitle(e.target.value)}
               placeholder={copy.postTitlePh}
+              aria-label={copy.postTitlePh}
               className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
             />
             <input
@@ -1994,6 +1998,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               value={postField}
               onChange={(e) => setPostField(e.target.value)}
               placeholder={copy.postFieldPh}
+              aria-label={copy.postFieldPh}
               className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
             />
             <textarea
@@ -2001,6 +2006,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               value={postBody}
               onChange={(e) => setPostBody(e.target.value)}
               placeholder={copy.postBodyPh}
+              aria-label={copy.postBodyPh}
               className="w-full p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
             />
             <button
@@ -2051,6 +2057,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               value={roomTitle}
               onChange={(e) => setRoomTitle(e.target.value)}
               placeholder={copy.roomTitlePh}
+              aria-label={copy.roomTitlePh}
               className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
             />
             <input
@@ -2058,6 +2065,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               value={roomField}
               onChange={(e) => setRoomField(e.target.value)}
               placeholder={copy.roomFieldPh}
+              aria-label={copy.roomFieldPh}
               className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
             />
             <button
