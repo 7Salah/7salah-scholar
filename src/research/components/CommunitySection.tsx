@@ -185,13 +185,13 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
   return (
     <section
       aria-label={t.communitySectionTitle}
-      className="research-card p-4 sm:p-6 space-y-5 border-2 border-[var(--status-warn)]/35"
+      className="research-card p-4 sm:p-6 space-y-5 border border-[var(--border-card)]"
     >
       {/* Clear Visual & Label Separation Banner */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base sm:text-lg font-extrabold text-[var(--text-primary)] flex items-center gap-2">
-            <PlayCircle className="w-5 h-5 text-[var(--status-warn)]" />
+            <PlayCircle className="w-5 h-5 text-[var(--gold-dark)]" />
             <span>{t.communitySectionTitle}</span>
           </h3>
           {onRetry && (
@@ -266,12 +266,12 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
             return (
               <article
                 key={`${item.url}_${i}`}
-                className="flex flex-col gap-2.5"
+                className="interactive-card flex flex-col gap-2.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-2.5 sm:p-3"
               >
                 <button
                   type="button"
                   onClick={() => setActiveVideo(item)}
-                  className="group text-start flex flex-col gap-3 rounded-xl focus:outline-none"
+                  className="group text-start flex flex-col gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-2"
                 >
                   {/* 16:9 Thumbnail with Duration / YouTube Badge */}
                   <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-[var(--navy-deep)] border border-[var(--border-card)]">
