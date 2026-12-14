@@ -82,7 +82,7 @@ export function ProfileActions({
             className="min-h-[46px] px-2 sm:px-4 rounded-2xl font-extrabold text-[13px] sm:text-[15px] bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-card)] hover:border-[#D4AE74] flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
           >
             <MessageSquare className="w-4 h-4 shrink-0 text-[#0E1546] dark:text-[#D4AE74]" aria-hidden="true" />
-            <span>{copy.messageProfile}</span>
+            <span>{copy.message}</span>
           </button>
         )}
         <button
