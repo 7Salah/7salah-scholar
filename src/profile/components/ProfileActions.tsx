@@ -1,4 +1,4 @@
-import { ArrowLeft, Pencil, Share2, UserCheck, UserPlus } from "lucide-react";
+import { ArrowLeft, MessageSquare, Pencil, Share2, UserCheck, UserPlus } from "lucide-react";
 import type { ProfileCopy } from "../i18n";
 
 interface ProfileActionsProps {
@@ -8,6 +8,7 @@ interface ProfileActionsProps {
   onEdit: () => void;
   onShare: () => void;
   onConnectRequest: () => void;
+  onMessage?: () => void;
   onBackToOwner?: () => void;
 }
 
@@ -18,6 +19,7 @@ export function ProfileActions({
   onEdit,
   onShare,
   onConnectRequest,
+  onMessage,
   onBackToOwner
 }: ProfileActionsProps) {
   if (isOwner) {
@@ -48,12 +50,23 @@ export function ProfileActions({
 
   return (
     <div className="mt-3.5 px-2.5 sm:px-6 pb-4 sm:pb-5 space-y-2">
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className={`grid gap-2.5 ${onMessage ? "grid-cols-3" : "grid-cols-2"}`}>
+        {onMessage && (
+          <button
+            type="button"
+            onClick={onMessage}
+            className="min-h-[46px] px-3 sm:px-4 rounded-2xl font-extrabold text-[13px] sm:text-[14.5px] bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] flex items-center justify-center gap-1.5 shadow-sm transition-transform duration-150 hover:scale-[1.01] cursor-pointer whitespace-nowrap"
+          >
+            <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{copy.directMessageBtn}</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onConnectRequest}
           disabled={connectionStatus === "pending"}
-          className={`min-h-[46px] px-3 sm:px-5 rounded-2xl font-extrabold text-[13.5px] sm:text-[15px] flex items-center justify-center gap-2 transition-transform duration-150 cursor-pointer whitespace-nowrap ${
+          className={`min-h-[46px] px-3 sm:px-4 rounded-2xl font-extrabold text-[13px] sm:text-[14.5px] flex items-center justify-center gap-1.5 transition-transform duration-150 cursor-pointer whitespace-nowrap ${
             connectionStatus === "none"
               ? "btn-gold-gradient shadow-sm hover:scale-[1.01]"
               : "bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[#D4AE74]"
@@ -76,7 +89,7 @@ export function ProfileActions({
         <button
           type="button"
           onClick={onShare}
-          className="min-h-[46px] px-3 sm:px-5 rounded-2xl font-extrabold text-[13.5px] sm:text-[15px] bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-card)] hover:border-[#D4AE74] flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+          className="min-h-[46px] px-3 sm:px-4 rounded-2xl font-extrabold text-[13px] sm:text-[14.5px] bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-card)] hover:border-[#D4AE74] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
         >
           <Share2 className="w-4 h-4 shrink-0 text-[#0E1546] dark:text-[#D4AE74]" aria-hidden="true" />
           <span>{copy.shareProfile}</span>

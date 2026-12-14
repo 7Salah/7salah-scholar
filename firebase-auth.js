@@ -2454,14 +2454,14 @@
     }
   });
 
-  // node_modules/tslib/tslib.es6.mjs
+  // node_modules/@firebase/firestore/node_modules/tslib/tslib.es6.mjs
   function __classPrivateFieldGet(receiver, state, kind, f2) {
     if (kind === "a" && !f2) throw new TypeError("Private accessor was defined without a getter");
     if (typeof state === "function" ? receiver !== state || !f2 : !state.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
     return kind === "m" ? f2 : kind === "a" ? f2.call(receiver) : f2 ? f2.value : state.get(receiver);
   }
   var init_tslib_es6 = __esm({
-    "node_modules/tslib/tslib.es6.mjs"() {
+    "node_modules/@firebase/firestore/node_modules/tslib/tslib.es6.mjs"() {
     }
   });
 

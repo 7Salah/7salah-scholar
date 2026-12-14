@@ -160,6 +160,9 @@ export function buildImmediateOwnerProfile(user: User | null, lang: Language): U
     faculty: stored?.faculty || "",
     academicTitle: stored?.academicTitle || "",
     bio: stored?.bio || "",
+    accountType: stored?.accountType === "institution" ? "institution" : "student",
+    institutionCategory: stored?.institutionCategory || undefined,
+    institutionVerified: Boolean(stored?.institutionVerified),
     isVerified: Boolean(stored?.isVerified ?? user?.emailVerified),
     isProfessor: Boolean(stored?.isProfessor),
     isInfluentialVerified: Boolean(stored?.isInfluentialVerified),
@@ -401,6 +404,12 @@ export async function fetchOwnerRemoteUpdates(
     bio: sqlProf?.bio || dirSelf?.bio || currentProfile.bio || "",
     avatarUrl: currentProfile.avatarUrl || dirSelf?.avatarUrl || user?.photoURL || undefined,
     coverUrl: currentProfile.coverUrl || dirSelf?.coverUrl || undefined,
+    accountType: dirSelf?.accountType === "institution" ? "institution" : currentProfile.accountType || "student",
+    institutionCategory:
+      typeof dirSelf?.institutionCategory === "string"
+        ? dirSelf.institutionCategory
+        : currentProfile.institutionCategory,
+    institutionVerified: Boolean(dirSelf?.institutionVerified ?? currentProfile.institutionVerified),
     isVerified: Boolean(
       user?.emailVerified || sqlRes?.user?.isVerifiedScholar || dirSelf?.verified || currentProfile.isVerified
     ),
@@ -480,6 +489,9 @@ export async function fetchOwnerRemoteUpdates(
       university: String(p.university || ""),
       avatarUrl: p.avatarUrl || undefined,
       avatarEmoji: p.avatar || undefined,
+      accountType: p.accountType === "institution" ? "institution" : "student",
+      institutionCategory: typeof p.institutionCategory === "string" ? p.institutionCategory : undefined,
+      institutionVerified: Boolean(p.institutionVerified),
       isVerified: Boolean(p.verified),
       isProfessor: Boolean(p.isProfessor),
       isInfluentialVerified: Boolean(p.isInfluentialVerified),
@@ -558,6 +570,10 @@ export async function fetchVisitorProfileBundle(
     faculty: String(target.faculty || ""),
     academicTitle: String(target.academicTitle || ""),
     bio: String(target.bio || ""),
+    accountType: target.accountType === "institution" ? "institution" : "student",
+    institutionCategory:
+      typeof target.institutionCategory === "string" ? target.institutionCategory : undefined,
+    institutionVerified: Boolean(target.institutionVerified),
     isVerified: Boolean(target.verified),
     isProfessor: Boolean(target.isProfessor),
     isInfluentialVerified:
@@ -612,6 +628,9 @@ export async function fetchVisitorProfileBundle(
       university: String(p.university || ""),
       avatarUrl: p.avatarUrl || undefined,
       avatarEmoji: p.avatar || undefined,
+      accountType: p.accountType === "institution" ? "institution" : "student",
+      institutionCategory: typeof p.institutionCategory === "string" ? p.institutionCategory : undefined,
+      institutionVerified: Boolean(p.institutionVerified),
       isVerified: Boolean(p.verified),
       isProfessor: Boolean(p.isProfessor),
       isInfluentialVerified: Boolean(p.isInfluentialVerified),
@@ -660,9 +679,7 @@ export async function saveRealProfile(
         bio: profile.bio,
         avatar: profile.avatarEmoji || "🎓",
         avatarUrl: profile.avatarUrl ?? null,
-        coverUrl: profile.coverUrl ?? null,
-        verified: profile.isVerified,
-        isProfessor: profile.isProfessor
+        coverUrl: profile.coverUrl ?? null
       })
     });
     dirOk = true;

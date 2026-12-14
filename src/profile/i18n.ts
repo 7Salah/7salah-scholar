@@ -5,6 +5,10 @@ export interface ProfileCopy {
   verifiedBadge: string;
   professorBadge: string;
   influentialVerifiedBadge: string;
+  studentAccountBadge: string;
+  institutionAccountBadge: string;
+  institutionVerifiedBadge: string;
+  directMessageBtn: string;
   xpTotalLabel: string;
   dailyXpProgressLabel: string;
   uidLabel: string;
@@ -174,6 +178,10 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     verifiedBadge: "حساب موثّق",
     professorBadge: "أستاذ",
     influentialVerifiedBadge: "الطالب المؤثر الموثّق",
+    studentAccountBadge: "حساب طالب",
+    institutionAccountBadge: "حساب مؤسسة",
+    institutionVerifiedBadge: "مؤسسة موثّقة",
+    directMessageBtn: "مراسلة",
     xpTotalLabel: "نقاط التميّز",
     dailyXpProgressLabel: "الحد اليومي",
     uidLabel: "معرّف الباحث",
@@ -341,6 +349,10 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     verifiedBadge: "Verified scholar",
     professorBadge: "Professor",
     influentialVerifiedBadge: "Verified Influential Student",
+    studentAccountBadge: "Student Account",
+    institutionAccountBadge: "Institution Account",
+    institutionVerifiedBadge: "Verified Institution",
+    directMessageBtn: "Message",
     xpTotalLabel: "Scholar XP",
     dailyXpProgressLabel: "Daily cap",
     uidLabel: "Researcher ID",
@@ -508,6 +520,10 @@ export const PROFILE_I18N: Record<Language, ProfileCopy> = {
     verifiedBadge: "Compte vérifié",
     professorBadge: "Professeur",
     influentialVerifiedBadge: "Étudiant influent vérifié",
+    studentAccountBadge: "Compte étudiant",
+    institutionAccountBadge: "Compte institutionnel",
+    institutionVerifiedBadge: "Institution vérifiée",
+    directMessageBtn: "Message",
     xpTotalLabel: "Points XP",
     dailyXpProgressLabel: "Limite du jour",
     uidLabel: "ID Chercheur",

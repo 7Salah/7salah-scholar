@@ -5,11 +5,13 @@ import {
   AlertCircle,
   Award,
   BadgeCheck,
+  Building2,
   Clapperboard,
   Eye,
   GraduationCap,
   Heart,
   MessageCircle,
+  MessageSquare,
   Plus,
   RotateCcw,
   Search,
@@ -100,6 +102,8 @@ interface DirectoryProfile {
   verified?: boolean;
   isInfluentialVerified?: boolean;
   isProfessor?: boolean;
+  accountType?: "student" | "institution";
+  institutionVerified?: boolean;
   xp?: number;
   online?: boolean;
 }
@@ -137,6 +141,7 @@ interface CommunityTabProps {
   lang: AppLanguage;
   user: User | null;
   onOpenProfile: (handle?: string | null) => void;
+  onOpenChat?: (targetUserId?: string | null) => void;
 }
 
 type SubView = "feed" | "reels" | "researchers" | "rooms";
@@ -153,6 +158,9 @@ const COPY: Record<
     influencersTitle: string;
     newPostBtn: string;
     newRoomBtn: string;
+    liveChatBtn: string;
+    messageBtn: string;
+    institutionLabel: string;
     searchPlaceholder: string;
     kinds: { all: string; post: string; moment: string; question: string; research: string };
     retryBtn: string;
@@ -191,6 +199,9 @@ const COPY: Record<
     influencersTitle: "طلبة وباحثون مؤثرون",
     newPostBtn: "مشاركة جديدة",
     newRoomBtn: "إنشاء غرفة",
+    liveChatBtn: "المحادثات الفورية",
+    messageBtn: "مراسلة",
+    institutionLabel: "مؤسسة",
     searchPlaceholder: "ابحث في المنشورات، التخصصات، أو الباحثين...",
     kinds: {
       all: "الكل",
@@ -234,6 +245,9 @@ const COPY: Record<
     influencersTitle: "Influential Scholars",
     newPostBtn: "New Post",
     newRoomBtn: "Create Room",
+    liveChatBtn: "Live Chat",
+    messageBtn: "Message",
+    institutionLabel: "Institution",
     searchPlaceholder: "Search posts, topics, or researchers...",
     kinds: {
       all: "All",
@@ -277,6 +291,9 @@ const COPY: Record<
     influencersTitle: "Étudiants & Chercheurs actifs",
     newPostBtn: "Publier",
     newRoomBtn: "Nouvelle salle",
+    liveChatBtn: "Messagerie",
+    messageBtn: "Message",
+    institutionLabel: "Institution",
     searchPlaceholder: "Rechercher publications, disciplines ou chercheurs...",
     kinds: {
       all: "Tout",
@@ -325,7 +342,12 @@ function getActor(user: User | null) {
   return { id, name, handle };
 }
 
-export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenProfile }) => {
+export const CommunityTab: React.FC<CommunityTabProps> = ({
+  lang,
+  user,
+  onOpenProfile,
+  onOpenChat
+}) => {
   const copy = COPY[lang] || COPY.ar;
   const actor = getActor(user);
 
@@ -744,6 +766,16 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               <Video className="w-4 h-4 shrink-0 text-[var(--gold-dark)]" />
               <span>{copy.newRoomBtn}</span>
             </button>
+            {onOpenChat && (
+              <button
+                type="button"
+                onClick={() => onOpenChat(null)}
+                className="min-h-[38px] px-3.5 rounded-xl border border-[#D4AE74]/70 bg-[#0E1546] text-[#F4D992] hover:bg-[#17215E] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4 shrink-0 text-[#D4AE74]" />
+                <span>{copy.liveChatBtn}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1209,6 +1241,12 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                         {person.isProfessor && (
                           <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" />
                         )}
+                        {person.accountType === "institution" && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]/70 text-[10px] font-extrabold shrink-0">
+                            <Building2 className="w-3 h-3 shrink-0" />
+                            <span>{copy.institutionLabel}</span>
+                          </span>
+                        )}
                         {person.isInfluentialVerified && (
                           <Award
                             aria-label={influentialBadgeLabel}
@@ -1223,19 +1261,33 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                     </div>
                   </button>
                   {person.id !== actor.id && (
-                    <button
-                      type="button"
-                      disabled={isSent}
-                      onClick={() => void handleConnect(person)}
-                      className={`min-h-[36px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
-                        isSent
-                          ? "bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)]"
-                          : "btn-gold-gradient"
-                      }`}
-                    >
-                      <UserPlus className="w-3.5 h-3.5" />
-                      <span>{isSent ? copy.connectSent : copy.connectBtn}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {onOpenChat && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenChat(person.id)}
+                          aria-label={copy.messageBtn}
+                          title={copy.messageBtn}
+                          className="min-h-[36px] px-2.5 rounded-xl border border-[#D4AE74]/70 bg-[#0E1546] text-[#F4D992] hover:bg-[#17215E] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                          <span className="hidden sm:inline">{copy.messageBtn}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isSent}
+                        onClick={() => void handleConnect(person)}
+                        className={`min-h-[36px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
+                          isSent
+                            ? "bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)]"
+                            : "btn-gold-gradient"
+                        }`}
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>{isSent ? copy.connectSent : copy.connectBtn}</span>
+                      </button>
+                    </div>
                   )}
                 </article>
               );

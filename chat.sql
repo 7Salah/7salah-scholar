@@ -1,46 +1,89 @@
--- شغّل بعد schema.sql: الدردشة المباشرة والمجموعات البحثية
-create table conversations(id uuid primary key default gen_random_uuid(), kind text not null check(kind in('dm','group')),
- title text check(length(title)<=80), is_public boolean not null default false, created_by uuid default auth.uid(), created_at timestamptz default now(), last_at timestamptz default now());
-create table members(conv_id uuid references conversations on delete cascade, user_id uuid references profiles on delete cascade,
- role text not null default 'member', primary key(conv_id,user_id));
-create table messages(id uuid primary key default gen_random_uuid(), conv_id uuid not null references conversations on delete cascade,
- user_id uuid not null default auth.uid() references profiles on delete cascade, body text not null check(length(body) between 1 and 2000), created_at timestamptz default now());
-create index on messages(conv_id,created_at);
+-- شغّل بعد schema.sql (أو استخدم supabase-chat-schema.sql الأحدث):
+-- الدردشة المباشرة الفورية والمجموعات البحثية وحسابات المؤسسات
 
-create function is_member(cid uuid) returns boolean language sql security definer stable set search_path=public as
-$$ select exists(select 1 from members where conv_id=cid and user_id=auth.uid()) $$;
+-- 1. توسيع جدول الملفات الشخصية بأنواع الحسابات (طالب / مؤسسة) وحماية الأعمدة الحساسة
+alter table if exists profiles
+  add column if not exists account_type text not null default 'student' check (account_type in ('student', 'institution')),
+  add column if not exists institution_category text,
+  add column if not exists institution_verified boolean not null default false,
+  add column if not exists welcome_message text check (welcome_message is null or length(welcome_message) <= 500),
+  add column if not exists quick_replies jsonb not null default '[]'::jsonb;
 
-alter table conversations enable row level security; alter table members enable row level security; alter table messages enable row level security;
-create policy "conv read" on conversations for select using(is_member(id) or (kind='group' and is_public));
-create policy "mem read" on members for select using(is_member(conv_id));
-create policy "mem leave" on members for delete to authenticated using(user_id=auth.uid());
-create policy "msg read" on messages for select using(is_member(conv_id));
-create policy "msg send" on messages for insert to authenticated with check(user_id=auth.uid() and is_member(conv_id));
-create policy "msg del" on messages for delete to authenticated using(user_id=auth.uid());
+revoke update on profiles from authenticated;
+grant update(name, bio, field, university, avatar_url) on profiles to authenticated;
 
-create function start_dm(other uuid) returns uuid language plpgsql security definer set search_path=public as $$
-declare c uuid; begin
- if auth.uid() is null or other=auth.uid() then raise exception 'not allowed'; end if;
- select m1.conv_id into c from members m1 join members m2 on m1.conv_id=m2.conv_id join conversations v on v.id=m1.conv_id
-  where v.kind='dm' and m1.user_id=auth.uid() and m2.user_id=other limit 1;
- if c is null then insert into conversations(kind) values('dm') returning id into c;
-  insert into members(conv_id,user_id) values(c,auth.uid()),(c,other); end if; return c; end $$;
-create function create_group(ttl text, pub boolean) returns uuid language plpgsql security definer set search_path=public as $$
-declare c uuid; begin
- if auth.uid() is null or length(trim(coalesce(ttl,'')))=0 then raise exception 'not allowed'; end if;
- insert into conversations(kind,title,is_public) values('group',left(trim(ttl),80),pub) returning id into c;
- insert into members(conv_id,user_id,role) values(c,auth.uid(),'admin'); return c; end $$;
-create function join_group(cid uuid) returns void language plpgsql security definer set search_path=public as $$
+-- 2. الجداول الأساسية للدردشة الفورية
+create table if not exists conversations(
+  id uuid primary key default gen_random_uuid(),
+  kind text not null check(kind in('dm','group','institution')),
+  category text not null default 'general' check(category in('general','inquiry','service','official_announcement')),
+  title text check(title is null or length(title)<=100),
+  is_public boolean not null default false,
+  institution_id uuid references profiles(id) on delete set null,
+  welcome_message text check(welcome_message is null or length(welcome_message)<=500),
+  created_by uuid default auth.uid(),
+  created_at timestamptz not null default now(),
+  last_at timestamptz not null default now(),
+  last_message_preview text
+);
+
+create table if not exists conversation_members(
+  conversation_id uuid not null references conversations on delete cascade,
+  user_id uuid not null references profiles on delete cascade,
+  role text not null default 'member' check(role in('member','admin','moderator')),
+  joined_at timestamptz not null default now(),
+  last_read_at timestamptz not null default now(),
+  primary key(conversation_id, user_id)
+);
+
+create index if not exists idx_conversation_members_user_id on conversation_members(user_id);
+create index if not exists idx_conversation_members_conv_user on conversation_members(conversation_id, user_id);
+
+create table if not exists messages(
+  id uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null references conversations on delete cascade,
+  user_id uuid not null default auth.uid() references profiles on delete cascade,
+  body text not null check(length(trim(body)) between 1 and 2000),
+  msg_type text not null default 'text' check(msg_type in('text','quick_reply','welcome','announcement')),
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_messages_conversation_created_at on messages(conversation_id, created_at);
+create index if not exists idx_messages_user_id on messages(user_id);
+
+create or replace function is_conversation_member(cid uuid)
+returns boolean language sql security definer stable set search_path=public as
+$$ select exists(select 1 from conversation_members where conversation_id=cid and user_id=auth.uid()) $$;
+
+alter table conversations enable row level security;
+alter table conversation_members enable row level security;
+alter table messages enable row level security;
+
+create policy "conv read" on conversations for select to authenticated
+  using(is_conversation_member(id) or (kind='group' and is_public));
+create policy "conv update" on conversations for update to authenticated
+  using(is_conversation_member(id)) with check(is_conversation_member(id));
+create policy "mem read" on conversation_members for select to authenticated
+  using(is_conversation_member(conversation_id));
+create policy "mem update self" on conversation_members for update to authenticated
+  using(user_id=auth.uid()) with check(user_id=auth.uid());
+create policy "mem leave" on conversation_members for delete to authenticated
+  using(user_id=auth.uid());
+create policy "msg read" on messages for select to authenticated
+  using(is_conversation_member(conversation_id));
+create policy "msg send" on messages for insert to authenticated
+  with check(user_id=auth.uid() and is_conversation_member(conversation_id));
+create policy "msg del" on messages for delete to authenticated
+  using(user_id=auth.uid() and is_conversation_member(conversation_id));
+
+create or replace function touch_conv() returns trigger language plpgsql security definer set search_path=public as $$
 begin
- if auth.uid() is null or not exists(select 1 from conversations where id=cid and kind='group' and is_public) then raise exception 'not allowed'; end if;
- insert into members(conv_id,user_id) values(cid,auth.uid()) on conflict do nothing; end $$;
-create function add_member(cid uuid, uname text) returns void language plpgsql security definer set search_path=public as $$
-declare u uuid; begin
- if not exists(select 1 from members where conv_id=cid and user_id=auth.uid() and role='admin') then raise exception 'admin only'; end if;
- select id into u from profiles where username=lower(trim(uname)); if u is null then raise exception 'user not found'; end if;
- insert into members(conv_id,user_id) values(cid,u) on conflict do nothing; end $$;
-create function touch_conv() returns trigger language plpgsql security definer set search_path=public as $$
-begin update conversations set last_at=now() where id=new.conv_id; return new; end $$;
+  update conversations set last_at=new.created_at, last_message_preview=left(trim(new.body), 160) where id=new.conversation_id;
+  return new;
+end $$;
+
+drop trigger if exists msg_touch on messages;
 create trigger msg_touch after insert on messages for each row execute function touch_conv();
 
-alter publication supabase_realtime add table messages;
+alter publication supabase_realtime add table messages, conversations, conversation_members;

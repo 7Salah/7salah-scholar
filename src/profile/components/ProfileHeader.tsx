@@ -1,6 +1,17 @@
 import { useState } from "react";
-import { Award, BadgeCheck, BookOpen, Check, Copy, GraduationCap, Pencil } from "lucide-react";
+import {
+  Award,
+  BadgeCheck,
+  BookOpen,
+  Building2,
+  Check,
+  Copy,
+  GraduationCap,
+  Pencil,
+  ShieldCheck
+} from "lucide-react";
 import type { ProfileCopy } from "../i18n";
+import type { AccountType } from "../types";
 
 interface ProfileHeaderProps {
   name: string;
@@ -10,6 +21,8 @@ interface ProfileHeaderProps {
   major: string;
   level: string;
   bioLine: string;
+  accountType?: AccountType;
+  institutionVerified?: boolean;
   isVerified: boolean;
   isProfessor: boolean;
   isInfluentialVerified?: boolean;
@@ -27,6 +40,8 @@ export function ProfileHeader({
   major,
   level,
   bioLine,
+  accountType = "student",
+  institutionVerified = false,
   isVerified,
   isProfessor,
   isInfluentialVerified = false,
@@ -41,6 +56,7 @@ export function ProfileHeader({
   const studySummary = studyParts.join(" – ");
   const hasUni = Boolean(university.trim());
   const cleanBio = bioLine.trim();
+  const isInstitution = accountType === "institution";
 
   const handleCopyUid = async () => {
     try {
@@ -57,7 +73,7 @@ export function ProfileHeader({
 
   return (
     <header className="mt-3 px-3 sm:px-6 text-center flex flex-col items-center">
-      {/* Name + Blue Checkmark + Professor Pill */}
+      {/* Name + Blue Checkmark + Read-Only Account Type & Role Badges */}
       <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-2xl">
         <h1 className="text-[22px] sm:text-[28px] font-extrabold leading-tight tracking-tight text-[var(--text-primary)]">
           {name || copy.guestNameFallback}
@@ -73,11 +89,37 @@ export function ProfileHeader({
           </span>
         )}
 
+        {isInstitution ? (
+          <span
+            title={institutionVerified ? copy.institutionVerifiedBadge : copy.institutionAccountBadge}
+            aria-label={institutionVerified ? copy.institutionVerifiedBadge : copy.institutionAccountBadge}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] shrink-0 whitespace-nowrap"
+          >
+            {institutionVerified ? (
+              <ShieldCheck className="w-3.5 h-3.5 text-[#D4AE74]" aria-hidden="true" />
+            ) : (
+              <Building2 className="w-3.5 h-3.5 text-[#D4AE74]" aria-hidden="true" />
+            )}
+            <span>
+              {institutionVerified ? copy.institutionVerifiedBadge : copy.institutionAccountBadge}
+            </span>
+          </span>
+        ) : (
+          <span
+            title={copy.studentAccountBadge}
+            aria-label={copy.studentAccountBadge}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)] shrink-0 whitespace-nowrap"
+          >
+            <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+            <span>{copy.studentAccountBadge}</span>
+          </span>
+        )}
+
         {isProfessor && (
           <span
             title={copy.professorBadge}
             aria-label={copy.professorBadge}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--tag-text)] shrink-0 whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--tag-text)] shrink-0 whitespace-nowrap"
           >
             <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{copy.professorBadge}</span>
@@ -88,7 +130,7 @@ export function ProfileHeader({
           <span
             title={copy.influentialVerifiedBadge}
             aria-label={copy.influentialVerifiedBadge}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] shrink-0 whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] shrink-0 whitespace-nowrap"
           >
             <Award className="w-3.5 h-3.5 text-[#D4AE74]" aria-hidden="true" />
             <span>{copy.influentialVerifiedBadge}</span>

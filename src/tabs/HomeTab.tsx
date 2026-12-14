@@ -36,6 +36,7 @@ interface HomeTabProps {
   onOpenHistory: () => void;
   onOpenUniversities: () => void;
   onOpenCommunity: () => void;
+  onOpenChat?: () => void;
   onOpenReels?: () => void;
   onOpenProfile: (handle?: string | null) => void;
 }
@@ -83,6 +84,7 @@ const HOME_COPY: Record<
     quickCompare: string;
     quickUniversities: string;
     quickCommunity: string;
+    quickChat: string;
     overviewKicker: string;
     overviewTitle: string;
     savedBriefsLabel: string;
@@ -129,6 +131,7 @@ const HOME_COPY: Record<
     quickCompare: "مقارنة موضوعين",
     quickUniversities: "دليل الجامعات",
     quickCommunity: "المجتمع العلمي",
+    quickChat: "المحادثات الفورية",
     overviewKicker: "مساحتك الدراسية",
     overviewTitle: "نظرة سريعة على دراستك وشبكتك",
     savedBriefsLabel: "ملخصات بحثية محفوظة",
@@ -174,6 +177,7 @@ const HOME_COPY: Record<
     quickCompare: "Compare Topics",
     quickUniversities: "Universities",
     quickCommunity: "Community",
+    quickChat: "Live Chat",
     overviewKicker: "YOUR ACADEMIC SPACE",
     overviewTitle: "Your study & network overview",
     savedBriefsLabel: "Saved briefs",
@@ -219,6 +223,7 @@ const HOME_COPY: Record<
     quickCompare: "Comparer",
     quickUniversities: "Universités",
     quickCommunity: "Communauté",
+    quickChat: "Messagerie",
     overviewKicker: "VOTRE ESPACE ACADÉMIQUE",
     overviewTitle: "Aperçu de vos études et de votre réseau",
     savedBriefsLabel: "Synthèses sauvées",
@@ -339,6 +344,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onOpenHistory,
   onOpenUniversities,
   onOpenCommunity,
+  onOpenChat,
   onOpenReels,
   onOpenProfile
 }) => {
@@ -516,7 +522,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       </section>
 
       {/* Quick Actions */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <section
+        className={`grid grid-cols-2 gap-2.5 ${
+          onOpenChat ? "sm:grid-cols-5" : "sm:grid-cols-4"
+        }`}
+      >
         <button
           type="button"
           onClick={onOpenSearch}
@@ -568,6 +578,21 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             {copy.quickCommunity}
           </span>
         </button>
+
+        {onOpenChat && (
+          <button
+            type="button"
+            onClick={onOpenChat}
+            className="col-span-2 sm:col-span-1 research-card interactive-card p-3.5 flex flex-col items-center justify-center gap-2 text-center cursor-pointer border-[#D4AE74]/60"
+          >
+            <span className="w-9 h-9 rounded-xl bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]/70 flex items-center justify-center">
+              <MessageSquare className="w-4 h-4" />
+            </span>
+            <span className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
+              {copy.quickChat}
+            </span>
+          </button>
+        )}
       </section>
 
       {onOpenReels && (

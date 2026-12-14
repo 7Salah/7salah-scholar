@@ -108,6 +108,9 @@ interface ScholarProfile {
   influentialVerified?: boolean;
   isProfessor?: boolean;
   isModerator?: boolean;
+  accountType?: "student" | "institution";
+  institutionCategory?: string;
+  institutionVerified?: boolean;
   banned?: boolean;
   updatedAt: number;
 }
@@ -1035,6 +1038,17 @@ async function startServer() {
         : prev?.influentialVerified,
       isProfessor: callerIsAdmin ? Boolean(req.body?.isProfessor ?? prev?.isProfessor) : Boolean(prev?.isProfessor),
       isModerator: callerIsAdmin ? Boolean(req.body?.isModerator ?? prev?.isModerator) : Boolean(prev?.isModerator),
+      accountType: callerIsAdmin
+        ? req.body?.accountType === "institution"
+          ? "institution"
+          : prev?.accountType || "student"
+        : prev?.accountType || "student",
+      institutionCategory: callerIsAdmin
+        ? cleanStr(req.body?.institutionCategory ?? prev?.institutionCategory ?? "", 60)
+        : prev?.institutionCategory || "",
+      institutionVerified: callerIsAdmin
+        ? Boolean(req.body?.institutionVerified ?? prev?.institutionVerified)
+        : Boolean(prev?.institutionVerified),
       banned: Boolean(prev?.banned),
       updatedAt: Date.now()
     };
