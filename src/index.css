@@ -259,6 +259,98 @@ body {
 }
 
 
+
+/* V27 cross-app experience system */
+:root {
+  --surface-glass: rgba(255, 255, 255, 0.78);
+  --focus-ring: rgba(212, 174, 116, 0.38);
+  --content-gutter: clamp(14px, 3.8vw, 28px);
+}
+
+.dark {
+  --surface-glass: rgba(14, 21, 70, 0.82);
+  --focus-ring: rgba(212, 174, 116, 0.28);
+}
+
+html {
+  scroll-padding-top: 5rem;
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  text-rendering: optimizeLegibility;
+}
+
+button,
+[role="button"],
+a {
+  touch-action: manipulation;
+}
+
+button:focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+
+.profile-card,
+.research-card {
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+input,
+textarea,
+select {
+  min-width: 0;
+  border-color: var(--border-card);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-secondary);
+  opacity: 0.78;
+}
+
+::selection {
+  color: var(--navy-deep);
+  background: rgba(212, 174, 116, 0.42);
+}
+
+@media (max-width: 640px) {
+  .profile-card,
+  .research-card {
+    border-radius: 18px;
+  }
+
+  button,
+  [role="button"] {
+    min-height: 40px;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .profile-card,
+  .research-card {
+    animation: fadeSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
 /* V27 mobile-first academic home polish */
 .home-hero::before {
   content: "";
