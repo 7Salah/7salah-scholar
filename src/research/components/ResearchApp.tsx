@@ -9,6 +9,7 @@ import {
   Home,
   Loader2,
   LogIn,
+  MessageSquare,
   RotateCcw,
   Search,
   Settings,
@@ -68,6 +69,7 @@ const loadReelsViewer = () =>
   import("../../components/ReelsViewer").then((m) => ({ default: m.ReelsViewer }));
 const loadProfilePage = () =>
   import("../../profile/ProfilePage").then((m) => ({ default: m.ProfilePage }));
+const loadChatTab = () => import("../../tabs/ChatTab").then((m) => ({ default: m.ChatTab }));
 const loadAcademicBriefView = () =>
   import("./AcademicBriefView").then((m) => ({ default: m.AcademicBriefView }));
 const loadCompareView = () =>
@@ -80,6 +82,7 @@ const UniversitiesTab = lazy(loadUniversitiesTab);
 const CommunityTab = lazy(loadCommunityTab);
 const ReelsViewer = lazy(loadReelsViewer);
 const ProfilePage = lazy(loadProfilePage);
+const ChatTab = lazy(loadChatTab);
 const AcademicBriefView = lazy(loadAcademicBriefView);
 const CompareView = lazy(loadCompareView);
 const HistoryView = lazy(loadHistoryView);
@@ -117,6 +120,7 @@ type ActiveTab =
   | "research"
   | "universities"
   | "community"
+  | "chat"
   | "reels"
   | "compare"
   | "history"
@@ -158,6 +162,7 @@ function normalizeTabToken(raw?: string | null): ActiveTab | null {
   if (tok === "home") return "home";
   if (tok === "univ" || tok === "universities") return "universities";
   if (tok === "com" || tok === "community") return "community";
+  if (tok === "chat" || tok === "messages" || tok === "messaging") return "chat";
   if (tok === "reels" || tok === "reel") return "reels";
   if (tok === "res" || tok === "research" || tok === "search") return "research";
   if (tok === "me" || tok === "profile" || tok === "account") return "profile";
@@ -180,6 +185,7 @@ function tabFromPathname(pathname: string): ActiveTab {
   if (clean === "/research") return "research";
   if (clean === "/universities") return "universities";
   if (clean === "/community") return "community";
+  if (clean === "/chat" || clean === "/messages") return "chat";
   if (clean === "/reels") return REELS_ENABLED ? "reels" : "community";
   if (clean === "/compare") return "compare";
   if (clean === "/history") return "history";
@@ -243,6 +249,8 @@ function pathForTab(tab: ActiveTab, handle?: string | null): string {
       return `${prefix}/universities`;
     case "community":
       return `${prefix}/community`;
+    case "chat":
+      return `${prefix}/chat`;
     case "reels":
       return `${prefix}/reels`;
     case "research":
@@ -303,6 +311,7 @@ export const ResearchApp: React.FC = () => {
   const [profileHandle, setProfileHandle] = useState<string | null>(() =>
     profileHandleFromLocation()
   );
+  const [chatTargetUserId, setChatTargetUserId] = useState<string | null>(null);
 
   // Immediate guest-first state; background auth updates UI silently when ready
   const [user, setUser] = useState<User | null>(null);
@@ -380,6 +389,14 @@ export const ResearchApp: React.FC = () => {
     }
   }, []);
 
+  const openChatWithTarget = useCallback(
+    (targetUserId: string | null = null) => {
+      setChatTargetUserId(targetUserId);
+      navigateTab("chat");
+    },
+    [navigateTab]
+  );
+
   // Ensure every tab change (including Back/Forward history navigation) resets scroll cleanly to top
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -403,6 +420,7 @@ export const ResearchApp: React.FC = () => {
       void loadHomeTab();
       void loadUniversitiesTab();
       void loadCommunityTab();
+      void loadChatTab();
       if (REELS_ENABLED) {
         void loadReelsViewer();
       }
@@ -765,6 +783,8 @@ export const ResearchApp: React.FC = () => {
     appLang === "ar" ? "الجامعات" : appLang === "fr" ? "Universités" : "Universities";
   const labelCommunity =
     appLang === "ar" ? "المجتمع" : appLang === "fr" ? "Communauté" : "Community";
+  const labelChat =
+    appLang === "ar" ? "المحادثات" : appLang === "fr" ? "Messages" : "Messages";
   const labelReels = appLang === "ar" ? "ريلز" : "Reels";
   const labelAccount = appLang === "ar" ? "حسابي" : appLang === "fr" ? "Compte" : "Account";
   const labelAdmin = appLang === "ar" ? "لوحة المسؤول" : appLang === "fr" ? "Admin" : "Admin";
@@ -809,6 +829,20 @@ export const ResearchApp: React.FC = () => {
           </button>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => openChatWithTarget(null)}
+              aria-label={labelChat}
+              title={labelChat}
+              className={`min-h-[36px] min-w-[36px] sm:min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeTab === "chat"
+                  ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
+                  : "border-[var(--gold)]/55 bg-[var(--tag-bg)] text-[var(--gold-text)] hover:border-[var(--gold)]"
+              }`}
+            >
+              <MessageSquare className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">{labelChat}</span>
+            </button>
             {isAdmin && (
               <button
                 type="button"
@@ -947,10 +981,23 @@ export const ResearchApp: React.FC = () => {
             <span>{labelCommunity}</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => openChatWithTarget(null)}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              activeTab === "chat"
+                ? "bg-[#0E1546] text-[#F4D992] shadow-xs border border-[#D4AE74]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-[var(--gold-dark)]" />
+            <span>{labelChat}</span>
+          </button>
+
           {REELS_ENABLED && (
             <button
               type="button"
-              onClick={() => navigateTab("reels")}
+              onClick={() => navigateTab("reels")
               className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === "reels"
                   ? "bg-[#0E1546] text-[#F4D992] shadow-xs border border-[#D4AE74]"
@@ -1088,6 +1135,18 @@ export const ResearchApp: React.FC = () => {
               <CommunityTab
                 lang={appLang}
                 user={user}
+                onOpenProfile={(handle) => navigateTab("profile", handle || null)}
+              />
+            </Suspense>
+          )}
+
+          {activeTab === "chat" && (
+            <Suspense fallback={<LazySectionFallback />}>
+              <ChatTab
+                lang={appLang}
+                firebaseUser={user}
+                initialTargetUserId={chatTargetUserId}
+                onClearInitialTarget={() => setChatTargetUserId(null)}
                 onOpenProfile={(handle) => navigateTab("profile", handle || null)}
               />
             </Suspense>
@@ -1421,7 +1480,7 @@ export const ResearchApp: React.FC = () => {
         dir={appLang === "ar" ? "rtl" : "ltr"}
         className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md pb-[max(0.375rem,env(safe-area-inset-bottom))]"
       >
-        <div className="max-w-lg mx-auto grid grid-cols-5 gap-1 px-1 pt-1.5">
+        <div className="max-w-lg mx-auto grid grid-cols-6 gap-1 px-1 pt-1.5">
           <button
             type="button"
             onClick={() => navigateTab("home")}
@@ -1480,8 +1539,23 @@ export const ResearchApp: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => openChatWithTarget(null)}
+            aria-current={activeTab === "chat" ? "page" : undefined}
+            aria-label={labelChat}
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+              activeTab === "chat"
+                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
+            }`}
+          >
+            <MessageSquare className="w-4 h-4 shrink-0" />
+            <span className="whitespace-nowrap">{labelChat}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => navigateTab("profile", null)}
-            aria-current={activeTab === "profile" ? "page" : undefined}
+            aria-current={activeTab === "profile" ? "page" : undefined
             className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "profile"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/55 shadow-xs"
