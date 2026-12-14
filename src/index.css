@@ -498,3 +498,41 @@ main {
     width: 100%;
   }
 }
+
+
+/* V27 profile identity hero */
+.profile-hero {
+  position: relative;
+  isolation: isolate;
+  border-color: color-mix(in srgb, var(--gold) 26%, var(--border-card));
+  box-shadow: 0 18px 42px -30px rgba(5, 10, 46, 0.42), var(--card-shadow);
+}
+
+.profile-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(212, 174, 116, 0.88), transparent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.profile-hero > :where(*) {
+  min-width: 0;
+}
+
+.profile-hero :where(button, a) {
+  transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.profile-hero :where(button, a):active {
+  transform: scale(0.985);
+}
+
+@media (max-width: 640px) {
+  .profile-hero {
+    border-radius: 19px;
+    box-shadow: 0 12px 30px -26px rgba(5, 10, 46, 0.42), var(--card-shadow);
+  }
+}
