@@ -1,0 +1,72 @@
+name: V27 Build Verification (No Deploy)
+
+on:
+  push:
+    branches:
+      - upgrade/v27-progressive-experience
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v27-build-verification
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Verify V27 production build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout V27 branch
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Validate Supabase build variables
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          const urlValue = process.env.VITE_SUPABASE_URL;
+          const keyValue = process.env.VITE_SUPABASE_ANON_KEY;
+
+          if (!urlValue || !keyValue) {
+            console.error("Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY repository variable.");
+            process.exit(1);
+          }
+
+          let url;
+          try {
+            url = new URL(urlValue);
+          } catch {
+            console.error("VITE_SUPABASE_URL is not a valid URL.");
+            process.exit(1);
+          }
+
+          const validHost =
+            url.protocol === "https:" &&
+            (url.hostname.endsWith(".supabase.co") || url.hostname.endsWith(".supabase.in"));
+
+          if (!validHost) {
+            console.error("VITE_SUPABASE_URL must use an HTTPS Supabase project host.");
+            process.exit(1);
+          }
+
+          console.log("Supabase build variables are present; values were not printed.");
+          NODE
+
+      - name: Build production bundle (no deployment)
+        env:
+          VITE_BASE_PATH: /7salah-scholar/
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: npm run build
