@@ -273,7 +273,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       </div>
 
       {/* 1. Direct Inline Academic Identity & Display */}
-      <div className="profile-card p-4 sm:p-5 space-y-4">
+      <div className="profile-card settings-panel interactive-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-3 border-b border-[var(--border-card)]">
           <div className="min-w-0">
             <div className="text-sm font-extrabold text-[var(--text-primary)] truncate">
@@ -469,7 +469,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       </div>
 
       {/* 2. Privacy & Leaderboard Visibility */}
-      <div className="profile-card p-4 sm:p-5 space-y-3">
+      <div className="profile-card settings-panel interactive-card p-4 sm:p-5 space-y-3">
         <div className="flex items-center gap-2">
           <EyeOff className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
           <h3 className="text-sm font-extrabold text-[var(--text-primary)]">{copy.privacyTitle}</h3>
@@ -500,7 +500,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       </div>
 
       {/* 3. Local Backup & Study Reminders */}
-      <div className="profile-card p-4 sm:p-5 space-y-3">
+      <div className="profile-card settings-panel interactive-card p-4 sm:p-5 space-y-3">
         <h3 className="text-sm font-extrabold text-[var(--text-primary)]">{copy.backupTitle}</h3>
         <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{copy.backupDesc}</p>
         <div className="flex flex-wrap items-center gap-2">
@@ -572,7 +572,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       </div>
 
       {/* 4. Account Security & Legal Links */}
-      <div className="profile-card p-4 sm:p-5 space-y-3.5">
+      <div className="profile-card settings-panel interactive-card p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
           <h3 className="text-sm font-extrabold text-[var(--text-primary)]">
