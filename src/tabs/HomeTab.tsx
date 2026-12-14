@@ -475,6 +475,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={copy.searchPlaceholder}
+              aria-label={copy.searchPlaceholder}
+              enterKeyHint="search"
               className="w-full min-w-0 min-h-[40px] sm:min-h-[44px] ps-10 pe-2.5 rounded-xl bg-white text-[#050A2E] placeholder:text-[#4D5B7C] text-xs sm:text-sm font-semibold border border-[#D4AE74]/60 focus:outline-none focus:ring-2 focus:ring-[#D4AE74]"
             />
           </div>
