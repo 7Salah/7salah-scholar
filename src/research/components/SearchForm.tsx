@@ -277,7 +277,11 @@ export const SearchForm: React.FC<SearchFormProps> = ({
         </button>
 
         {quota && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[var(--text-secondary)]">
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[var(--text-secondary)]"
+          >
             <span className="tabular-nums font-medium">
               {(quota.isGuest ? t.quotaGuestSummary : t.quotaSignedInSummary)
                 .replace("{remaining}", String(quota.remainingToday))
