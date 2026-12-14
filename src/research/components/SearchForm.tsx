@@ -275,6 +275,9 @@ export const SearchForm: React.FC<SearchFormProps> = ({
           <Search className="w-4 h-4" />
           <span>{loading ? t.researchingBtn : t.researchBtn}</span>
         </button>
+        <p role="status" aria-live="polite" className="sr-only">
+          {loading ? t.researchingBtn : ""}
+        </p>
 
         {quota && (
           <div
