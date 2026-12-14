@@ -1189,7 +1189,18 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
       )}
 
       {/* Global Universities Grid */}
-      {scope === "global" && (
+      {scope === "global" && filteredGlobal.length === 0 && (
+        <div className="research-card p-8 text-center space-y-2" role="status">
+          <Globe2 className="w-8 h-8 mx-auto text-[var(--gold-dark)]" aria-hidden="true" />
+          <p className="text-sm font-extrabold text-[var(--text-primary)]">
+            {lang === "ar" ? "لم نعثر على جامعة تطابق بحثك" : lang === "fr" ? "Aucune université ne correspond à votre recherche" : "No universities match your search"}
+          </p>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {lang === "ar" ? "جرّب تغيير كلمات البحث أو مسح عوامل التصفية." : lang === "fr" ? "Essayez d'autres mots-clés ou effacez les filtres." : "Try different keywords or clear your filters."}
+          </p>
+        </div>
+      )}
+      {scope === "global" && filteredGlobal.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredGlobal.map((g) => {
             const title =
