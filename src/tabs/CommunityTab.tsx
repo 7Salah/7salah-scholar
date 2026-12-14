@@ -1139,6 +1139,29 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                 ))}
               </div>
             )}
+            {activeSubView === "feed" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
+                <p className="text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]" aria-live="polite">
+                  {lang === "ar"
+                    ? `عرض ${posts.length} من ${bundle?.posts.length || 0} منشورًا`
+                    : lang === "fr"
+                      ? `${posts.length} sur ${bundle?.posts.length || 0} publications`
+                      : `Showing ${posts.length} of ${bundle?.posts.length || 0} posts`}
+                </p>
+                {(search || kindFilter !== "all") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setKindFilter("all");
+                    }}
+                    className="min-h-[32px] px-3 rounded-lg border border-[var(--gold)]/50 bg-[var(--tag-bg)] text-[11px] font-extrabold text-[var(--tag-text)] hover:border-[var(--gold)] transition-colors"
+                  >
+                    {lang === "ar" ? "مسح التصفية" : lang === "fr" ? "Effacer les filtres" : "Clear filters"}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </section>
