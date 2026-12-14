@@ -560,7 +560,7 @@ export function ProfilePage({
       )}
 
       {/* Hero Profile Card */}
-      <article className="bg-[var(--bg-card)] border border-[var(--border-card)] rounded-[22px] shadow-[var(--card-shadow)] overflow-hidden">
+      <article className="profile-hero interactive-card bg-[var(--bg-card)] border border-[var(--border-card)] rounded-[22px] shadow-[var(--card-shadow)] overflow-hidden">
         <ProfileCover
           coverUrl={displayedProfile.coverUrl}
           userName={displayedProfile.name}
