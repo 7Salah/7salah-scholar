@@ -686,15 +686,19 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   )}
                 </div>
               </div>
-              {recentBrief && (
-                <button
-                  type="button"
-                  onClick={onOpenSearch}
-                  className="btn-gold-gradient min-h-[36px] px-4 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer"
-                >
-                  {copy.openBrief}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={onOpenSearch}
+                className="btn-gold-gradient min-h-[38px] px-4 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer"
+              >
+                {recentBrief
+                  ? copy.openBrief
+                  : lang === "ar"
+                    ? "ابدأ بحثك الأول"
+                    : lang === "fr"
+                      ? "Lancer une recherche"
+                      : "Start your first research"}
+              </button>
             </div>
           </div>
         )}
