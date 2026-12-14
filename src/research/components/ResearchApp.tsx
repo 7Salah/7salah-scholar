@@ -784,7 +784,7 @@ export const ResearchApp: React.FC = () => {
     >
       <SplashIntro emblemSrc={emblemSrc} />
       {/* Top App Bar — Clean Brand w/ Wordless Student Collaboration Emblem + Account */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md">
+      <header className="app-brand-header sticky top-0 z-30 border-b border-[var(--border-card)] bg-[var(--bg-card)]/95 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
           <button
             type="button"
@@ -803,7 +803,7 @@ export const ResearchApp: React.FC = () => {
                 <GraduationCap className="w-5 h-5 text-[#F4D992]" aria-hidden="true" />
               )}
             </span>
-            <span className="text-sm sm:text-lg font-extrabold tracking-tight text-[var(--text-primary)] truncate">
+            <span className="app-brand-title text-sm sm:text-lg font-extrabold tracking-tight text-[var(--text-primary)] truncate">
               7Salah Scholar
             </span>
           </button>
