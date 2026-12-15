@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../server.ts", import.meta.url), "utf8");
 const networkClient = await readFile(new URL("../network.js", import.meta.url), "utf8");
+const roomsClient = await readFile(new URL("../rooms.js", import.meta.url), "utf8");
 assert.match(networkClient, /getFreshIdToken\(\)/);
 assert.match(networkClient, /type:"hello",\s*token/);
 assert.match(networkClient, /msg\.type==="hello:ack"/);
@@ -108,5 +109,7 @@ assert.match(websocket, /peer\.authenticated = true/);
 assert.match(websocket, /msg\.peerId = uid/);
 assert.match(websocket, /if \(!room\) return/);
 assert.match(websocket, /room\.visibility === "private"/);
+assert.match(websocket, /room\.code\.toUpperCase\(\) !== inviteCode/);
+assert.match(roomsClient, /inviteCode:detail\.room\.visibility==="private"\?resolved:undefined/);
 assert.match(websocket, /peer\.rooms\.has\(roomId\)/);
 assert.doesNotMatch(websocket, /const nextId = cleanStr\(msg\.peerId/);
