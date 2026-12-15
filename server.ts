@@ -833,8 +833,10 @@ async function startServer() {
     if (!profile) {
       const fromPost = store.posts.find(
         (p) =>
-          p.userId.toLowerCase() === key ||
-          cleanHandle(p.authorHandle).toLowerCase() === key
+          p.userId.toLowerCase() === key &&
+          !store.profiles[p.userId]?.banned ||
+          cleanHandle(p.authorHandle).toLowerCase() === key &&
+          !store.profiles[p.userId]?.banned
       );
       if (fromPost) {
         profile = {
@@ -1125,7 +1127,7 @@ async function startServer() {
       return;
     }
     const target = store.profiles[toId];
-    if (!target) {
+    if (!target || target.banned) {
       res.status(404).json({ error: "Target profile not found." });
       return;
     }
