@@ -50,6 +50,21 @@ The public `GET /api/directory/:idOrHandle` route also returns `dailyXp` and `da
 - RLS is row-level, not column-level. A broad SELECT policy does not become column-safe merely because the UI only displays a few properties.
 - Existing source consumers are not yet compatible with a blanket policy replacement.
 
+## Additional public integrity fields
+
+The public `GET /api/community/influencers` route also returns `dailyXp` and `dailyLimit` in each influencer record. The inspected `CommunityTab.tsx` type declares `dailyXp`, but the inspected client source does not read either field for rendering. These values should be omitted from public influencer and directory payloads unless a documented public product requirement is established. Keep personal daily progress in an authenticated self-profile response.
+
+## CI coverage and reporting limitation
+
+The inspected `package.json` defines `npm test` as two scripts:
+
+- `scripts/verify-universities.mjs`: local API checks for the 117-institution dataset, search, media, geo endpoints, profile endpoints, and admin 401 behavior. Its institution membership POST/DELETE check is conditional on `DATABASE_URL` or `SQL_HOST`.
+- `scripts/verify-security-guards.mjs`: source-pattern assertions for selected Express routes, group membership guards, media upload controls, and WebSocket authentication.
+
+The completed no-deploy CI run `179` passed build, TypeScript, local API verification, and these project checks. Its job log explicitly says: `Skipped institution membership write checks: PostgreSQL is not configured.` The same log then reports `profileAndMembershipPassed: true`, even though the database membership write portion was skipped. This summary flag is therefore broader than the evidence and should be split into independent API/profile checks and a database-membership result such as `skipped`.
+
+These tests do not currently establish that profile-table RLS prevents public reads of operational columns, nor do they provide browser-level regression coverage for the profile/chat flows. A passing CI result must not be treated as proof that the profile data-exposure issue is resolved.
+
 ## Recommended remediation sequence (not executed)
 
 1. Define a reviewed public profile projection/view/RPC. Include only fields needed by public search, profile cards, institution member lists, notifications, and calls.
