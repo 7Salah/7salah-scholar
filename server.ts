@@ -1220,6 +1220,11 @@ async function startServer() {
   });
 
   app.get("/api/rooms/:idOrCode", async (req, res) => {
+    const auth = await resolveOptionalAuth(req);
+    if (auth.invalidToken) {
+      res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+      return;
+    }
     let raw = cleanStr(req.params.idOrCode, 300);
     if (raw.includes("room=")) {
       const m = raw.match(/(?:^|[#&?])(?:room|code)=([^&#\s]+)/i);
@@ -1262,6 +1267,18 @@ async function startServer() {
       res.status(404).json({ error: "Study room not found" });
       return;
     }
+    // Private room codes are invitation credentials. Require a verified account
+    // and the exact invite code; an internal room ID is not sufficient.
+    if (room.visibility === "private") {
+      if (!auth.user) {
+        res.status(401).json({ code: "AUTH_REQUIRED", error: "Sign in to access this private study room." });
+        return;
+      }
+      if (key !== room.code.toUpperCase()) {
+        res.status(403).json({ code: "ROOM_INVITE_REQUIRED", error: "Use the private room invitation code to access this room." });
+        return;
+      }
+    }
     res.json({
       room: {
         ...room,
@@ -1272,7 +1289,7 @@ async function startServer() {
     });
   });
 
-  app.post("/api/rooms", async (req, res) => {
+  app.post("/api/rooms", requireAuth, async (req: AuthRequest, res) => {
     const title = cleanStr(req.body?.title, 120);
     if (!title) {
       res.status(400).json({ error: "Room title is required" });
@@ -1284,7 +1301,7 @@ async function startServer() {
       title,
       field: cleanStr(req.body?.field || "General", 80),
       description: cleanStr(req.body?.description || "", 400),
-      hostId: cleanStr(req.body?.hostId || "anon", 100),
+      hostId: req.user!.uid,
       hostName: cleanStr(req.body?.hostName || "Scholar", 80),
       hostHandle: cleanHandle(req.body?.hostHandle || "scholar"),
       visibility: req.body?.visibility === "private" ? "private" : "public",
@@ -1344,15 +1361,14 @@ async function startServer() {
     res.json({ room: { ...room, activeParticipants: [] } });
   });
 
-  app.delete("/api/rooms/:id", (req, res) => {
-    const peerId = cleanStr(req.query.peerId || req.body?.peerId, 100);
+  app.delete("/api/rooms/:id", requireAuth, (req: AuthRequest, res) => {
     const idx = store.rooms.findIndex((r) => r.id === req.params.id);
     if (idx === -1) {
       res.status(404).json({ error: "Room not found" });
       return;
     }
-    if (peerId && store.rooms[idx].hostId !== peerId) {
-      res.status(403).json({ error: "Only the room host can close it" });
+    if (store.rooms[idx].hostId !== req.user!.uid) {
+      res.status(403).json({ error: "Only the authenticated room host can close it" });
       return;
     }
     const [removed] = store.rooms.splice(idx, 1);
@@ -1723,15 +1739,14 @@ async function startServer() {
     res.json({ comment, comments: post.comments });
   });
 
-  app.delete("/api/community/posts/:id", (req, res) => {
-    const userId = cleanStr(req.query.userId || req.body?.userId, 100);
+  app.delete("/api/community/posts/:id", requireAuth, (req: AuthRequest, res) => {
     const idx = store.posts.findIndex((p) => p.id === req.params.id);
     if (idx === -1) {
       res.status(404).json({ error: "Not found" });
       return;
     }
-    if (userId && store.posts[idx].userId !== userId) {
-      res.status(403).json({ error: "Forbidden" });
+    if (store.posts[idx].userId !== req.user!.uid) {
+      res.status(403).json({ error: "Only the authenticated post author can delete it" });
       return;
     }
     store.posts.splice(idx, 1);
@@ -1885,11 +1900,9 @@ async function startServer() {
     res.json({ groups: safeGroups });
   });
 
-  app.post("/api/groups", async (req, res) => {
-    const auth = await resolveOptionalAuth(req);
-    if (auth.invalidToken) return res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+  app.post("/api/groups", requireAuth, (req: AuthRequest, res) => {
     const title = cleanStr(req.body?.title, 100);
-    const creatorId = auth.user?.uid || cleanStr(req.body?.creatorId || "anon", 100);
+    const creatorId = req.user!.uid;
     const creatorName = cleanStr(req.body?.creatorName || "Researcher", 80);
     const creatorHandle = cleanHandle(req.body?.creatorHandle || "scholar");
     if (!title) {
@@ -2274,24 +2287,34 @@ async function startServer() {
     res.json({ leaderboard, period: "7d", pointsPerVerifiedTask: 10 });
   });
 
-  app.get("/api/groups/:id/messages", (req, res) => {
-    const messages = store.groupMessages[req.params.id] || [];
+  app.get("/api/groups/:id/messages", async (req, res) => {
+    const group = store.groups.find((g) => g.id === req.params.id);
+    if (!group) return res.status(404).json({ error: "Group not found" });
+    const auth = await resolveOptionalAuth(req);
+    if (auth.invalidToken) return res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+    if (group.visibility === "private" && !(auth.user && isVerifiedGroupMember(group, auth.user.uid))) {
+      return res.status(403).json({ code: "VERIFIED_MEMBERSHIP_REQUIRED", error: "Verified group membership is required to read private group messages." });
+    }
+    const messages = store.groupMessages[group.id] || [];
     res.json({ messages });
   });
 
-  app.post("/api/groups/:id/messages", (req, res) => {
+  app.post("/api/groups/:id/messages", requireAuth, (req: AuthRequest, res) => {
     const group = store.groups.find((g) => g.id === req.params.id);
     const body = cleanStr(req.body?.body, 1500);
     if (!group || !body) {
       res.status(400).json({ error: "Group or message body missing" });
       return;
     }
+    if (!isVerifiedGroupMember(group, req.user!.uid)) {
+      return res.status(403).json({ code: "VERIFIED_MEMBERSHIP_REQUIRED", error: "Verified group membership is required to send messages." });
+    }
     const msg: GroupMessageRecord = {
       id: "gmsg_" + crypto.randomUUID(),
       groupId: group.id,
-      userId: cleanStr(req.body?.userId || "anon", 100),
-      authorName: cleanStr(req.body?.authorName || "Researcher", 80),
-      authorHandle: cleanHandle(req.body?.authorHandle || "scholar"),
+      userId: req.user!.uid,
+      authorName: cleanStr(req.user!.name || req.user!.email || "Scholar", 80),
+      authorHandle: cleanHandle(req.user!.email?.split("@")[0] || "scholar"),
       body,
       createdAt: Date.now()
     };
