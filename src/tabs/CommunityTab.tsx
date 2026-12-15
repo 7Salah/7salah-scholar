@@ -396,6 +396,8 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
 
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [sentConnections, setSentConnections] = useState<Record<string, boolean>>({});
+  const [connectingPeople, setConnectingPeople] = useState<Record<string, boolean>>({});
+  const [connectionErrors, setConnectionErrors] = useState<Record<string, string>>({});
   const [joinedGroups, setJoinedGroups] = useState<Record<string, boolean>>({});
   const [openTaskGroupId, setOpenTaskGroupId] = useState<string | null>(null);
   const [groupTasks, setGroupTasks] = useState<Record<string, GroupTask[]>>({});
@@ -747,7 +749,9 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   };
 
   const handleConnect = async (person: DirectoryProfile) => {
-    setSentConnections((prev) => ({ ...prev, [person.id]: true }));
+    if (connectingPeople[person.id] || sentConnections[person.id]) return;
+    setConnectingPeople((prev) => ({ ...prev, [person.id]: true }));
+    setConnectionErrors((prev) => ({ ...prev, [person.id]: "" }));
     try {
       const token = await getFreshIdToken();
       if (!token) throw new Error("Authentication required.");
@@ -767,8 +771,18 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         },
         8000
       );
+      setSentConnections((prev) => ({ ...prev, [person.id]: true }));
     } catch {
-      setSentConnections((prev) => ({ ...prev, [person.id]: false }));
+      setConnectionErrors((prev) => ({
+        ...prev,
+        [person.id]: lang === "ar"
+          ? "تعذّر إرسال الطلب. تحقق من اتصالك وحاول مجددًا."
+          : lang === "fr"
+            ? "Envoi impossible. Vérifiez votre connexion et réessayez."
+            : "Could not send the request. Check your connection and try again."
+      }));
+    } finally {
+      setConnectingPeople((prev) => ({ ...prev, [person.id]: false }));
     }
   };
 
@@ -1597,17 +1611,29 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                         {person.id !== actor.id ? (
                           <button
                             type="button"
-                            disabled={isSent}
+                            disabled={isSent || Boolean(connectingPeople[person.id])}
                             onClick={() => void handleConnect(person)}
-                            className={`w-full min-h-[40px] px-3 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                            aria-busy={Boolean(connectingPeople[person.id])}
+                            className={`w-full min-h-[40px] px-3 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-70 ${
                               isSent
                                 ? "bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)]"
                                 : "border border-[var(--gold)] text-[var(--text-primary)] bg-[var(--bg-surface)] hover:bg-[var(--tag-bg)]"
                             }`}
                           >
                             <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{isSent ? copy.connectSent : copy.connectBtn}</span>
+                            <span>
+                              {isSent
+                                ? copy.connectSent
+                                : connectingPeople[person.id]
+                                  ? (lang === "ar" ? "جارٍ الإرسال…" : lang === "fr" ? "Envoi…" : "Sending…")
+                                  : copy.connectBtn}
+                            </span>
                           </button>
+                          {connectionErrors[person.id] && (
+                            <p role="alert" className="mt-2 text-[11px] leading-5 text-red-600">
+                              {connectionErrors[person.id]}
+                            </p>
+                          )}
                         ) : (
                           <span className="block min-h-[40px] pt-2 text-xs text-[var(--text-secondary)]">
                             {lang === "ar" ? "ملفك الشخصي" : lang === "fr" ? "Votre profil" : "Your profile"}
