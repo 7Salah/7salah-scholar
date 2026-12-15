@@ -504,6 +504,22 @@ AS $$
     AND user_id = auth.uid();
 $$;
 
+-- 9A. Restrict callable helpers and RPCs to authenticated chat accounts.
+-- SECURITY DEFINER functions must not retain PostgreSQL's default PUBLIC EXECUTE.
+REVOKE ALL ON FUNCTION public.is_conversation_member(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.is_verified_institution() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.start_direct_chat(uuid, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.create_study_group_chat(text, boolean) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.join_public_group_chat(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mark_conversation_read(uuid) FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.is_conversation_member(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_verified_institution() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.start_direct_chat(uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_study_group_chat(text, boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.join_public_group_chat(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.mark_conversation_read(uuid) TO authenticated;
+
 -- 10. Enable Supabase Realtime publication for live chat updates
 DO $$
 BEGIN
