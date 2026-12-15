@@ -104,9 +104,4 @@ jobs:
           SQL_USER: ${{ secrets.SQL_USER || vars.SQL_USER }}
           SQL_PASSWORD: ${{ secrets.SQL_PASSWORD || vars.SQL_PASSWORD }}
           SQL_DB_NAME: ${{ vars.SQL_DB_NAME }}
-        run: |
-          if [ -z "${DATABASE_URL:-}" ] && [ -z "${SQL_HOST:-}" ]; then
-            echo "Skipping database integration tests: configure DATABASE_URL or SQL_HOST in GitHub repository secrets/variables."
-            exit 0
-          fi
-          npm test
+        run: npm test
