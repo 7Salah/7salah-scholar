@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Award, BadgeCheck, BookOpen, Check, Copy, GraduationCap, Pencil } from "lucide-react";
+import { Award, BadgeCheck, BookOpen, Building2, Check, Copy, GraduationCap, Pencil, ShieldCheck } from "lucide-react";
 import type { ProfileCopy } from "../i18n";
+import type { AccountType } from "../types";
 
 interface ProfileHeaderProps {
   name: string;
@@ -10,6 +11,8 @@ interface ProfileHeaderProps {
   major: string;
   level: string;
   bioLine: string;
+  accountType?: AccountType;
+  institutionVerified?: boolean;
   isVerified: boolean;
   isProfessor: boolean;
   isInfluentialVerified?: boolean;
@@ -27,6 +30,8 @@ export function ProfileHeader({
   major,
   level,
   bioLine,
+  accountType = "student",
+  institutionVerified = false,
   isVerified,
   isProfessor,
   isInfluentialVerified = false,
@@ -41,6 +46,7 @@ export function ProfileHeader({
   const studySummary = studyParts.join(" – ");
   const hasUni = Boolean(university.trim());
   const cleanBio = bioLine.trim();
+  const isInstitution = accountType === "institution";
 
   const handleCopyUid = async () => {
     try {
@@ -70,6 +76,30 @@ export function ProfileHeader({
             className="inline-flex items-center justify-center text-[#2563EB] shrink-0"
           >
             <BadgeCheck className="w-5 h-5 sm:w-6 sm:h-6 fill-[#2563EB] text-white" aria-hidden="true" />
+          </span>
+        )}
+
+        {isInstitution ? (
+          <span
+            title={institutionVerified ? copy.institutionVerifiedBadge : copy.institutionAccountBadge}
+            aria-label={institutionVerified ? copy.institutionVerifiedBadge : copy.institutionAccountBadge}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] shrink-0 whitespace-nowrap"
+          >
+            {institutionVerified ? (
+              <ShieldCheck className="w-3.5 h-3.5 text-[#D4AE74]" aria-hidden="true" />
+            ) : (
+              <Building2 className="w-3.5 h-3.5 text-[#D4AE74]" aria-hidden="true" />
+            )}
+            <span>{institutionVerified ? copy.institutionVerifiedBadge : copy.institutionAccountBadge}</span>
+          </span>
+        ) : (
+          <span
+            title={copy.studentAccountBadge}
+            aria-label={copy.studentAccountBadge}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)] shrink-0 whitespace-nowrap"
+          >
+            <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+            <span>{copy.studentAccountBadge}</span>
           </span>
         )}
 
