@@ -1,0 +1,173 @@
+# V27 Study Group / Conversation Identity Unification Design
+
+Status: PROPOSAL ONLY — no application code, Supabase schema, production data, or deployment changed by this document.
+Target branch: `upgrade/v27-progressive-experience`
+Prepared against branch head: `643331b8183a47ad5df2632a995d37cb81667469`
+
+## 1. Problem statement
+
+The current group-creation path can create two independent records for one user action:
+
+1. `SC.sb.rpc("create_study_group", ...)` creates a Supabase `conversations` row and a Supabase membership row, returning a conversation UUID.
+2. The browser separately calls `POST /api/groups`; the Express handler creates a second server-side group with a `grp_...` identifier and a separate room identifier.
+3. The client ignores the API result and opens the Supabase conversation. The API failure is swallowed in this branch.
+4. Chat messages and chat membership use Supabase conversation IDs, while server-side group features and linked-room authorization use the Express group ID.
+
+This permits orphaned or mismatched group/chat records and divergent membership state.
+
+## 2. Recommended target architecture
+
+### Canonical identifier
+
+Use the existing Supabase `public.conversations.id` UUID as the canonical identifier for a study group.
+
+- A study group is a `conversations` row with `kind = 'group'`.
+- The canonical group ID and chat conversation ID are the same UUID.
+- `conversation_members` is the authoritative membership relation.
+- Existing `messages.conversation_id` values and message history remain unchanged.
+- A linked study room may retain its own room ID, but its relation to a group must be stored as a foreign-key-like `group_conversation_id` reference to the canonical UUID. Room access must resolve membership through that canonical group.
+
+Rationale: the chat UI, messages, realtime subscriptions, and existing conversation foreign keys already use the conversation UUID. Making a second server-generated group ID canonical would preserve unnecessary dual identity and require rewriting or aliasing more chat paths.
+
+### Authoritative persistence boundary
+
+Supabase becomes the single source of truth for durable study-group metadata and membership. Express remains the trusted API boundary for Firebase-authenticated requests and for features that need server-side validation, but it must not independently create a second durable group/member record in its process-local `store.groups` collection.
+
+The server must:
+- Verify the Firebase ID token and derive the Firebase UID from the verified token, never from request-body identity fields.
+- Resolve the Firebase UID to the already-linked Supabase profile UUID using a server-controlled mapping.
+- Call a narrowly scoped database RPC for group creation/join and related membership mutations.
+- Use the returned canonical conversation UUID for all downstream group routes.
+- Query the authoritative membership source before returning private group data or allowing linked-room entry.
+
+Do not use a browser-supplied `profile_id`, email, group title, or legacy group ID as proof of identity or membership.
+
+### Identity bridge dependency
+
+This design depends on the separate Firebase-to-Supabase identity plan. The current schema ties `profiles.id` to `auth.users.id` and RLS helpers use `auth.uid()`; a raw Firebase UID cannot safely replace those UUID identities. The identity bridge must be completed and validated first, or a documented trusted server-side membership bridge must be designed. Do not bypass RLS or expose the service-role key to the browser.
+
+## 3. Transactional, idempotent create flow
+
+1. Browser submits group details to `POST /api/groups` with a client-generated idempotency key (random opaque token; not an identity claim).
+2. Express verifies Firebase authentication, validates/normalizes the payload, derives the Firebase UID, and resolves the mapped profile UUID.
+3. Express calls one database RPC, passing the verified profile UUID, normalized group fields, and idempotency key.
+4. Within one Postgres transaction, the RPC:
+   - checks that the idempotency key has not already been used by this verified creator;
+   - creates the `conversations` row;
+   - creates the creator's `conversation_members` row;
+   - records the idempotency result;
+   - returns the canonical conversation UUID.
+5. Express returns that UUID and the normalized group data. The client opens that exact ID.
+6. If the response is lost, retrying with the same key returns the original result rather than creating another group.
+
+The RPC must enforce creator/member authorization and field constraints itself. The browser must not call a second independent create path. Remove the current best-effort `.catch(() => {})` dual-write behavior only as part of a tested migration that preserves old clients safely.
+
+## 4. Join and membership flow
+
+- Public join and private invite acceptance must be server-verified and idempotent.
+- Private invitations should be opaque, revocable, expiring tokens stored hashed; validate the token on the server and then create the membership in the same database transaction.
+- Duplicate join requests return the existing membership result.
+- Leaving/removing a member updates the single authoritative membership relation.
+- Every API read/write, WebSocket room join, and linked-room access check must use the same canonical group UUID and authoritative membership check.
+- A client-supplied `creatorId`, `userId`, or `memberId` must never grant access.
+
+## 5. Legacy compatibility and data preservation
+
+Before migration, take a consistent backup/export and inventory all existing group, conversation, membership, message, room, task, and invitation records.
+
+Create an explicit mapping table for legacy Express IDs, conceptually:
+
+- `legacy_group_id` (unique text)
+- `conversation_id` (UUID referencing `conversations.id`)
+- migration status / timestamps / provenance
+
+Do not match by title, email, display name, or fuzzy similarity.
+
+Migration procedure:
+1. Export and classify every legacy server group and Supabase group conversation.
+2. Match only with reliable existing references (for example, a stored conversation UUID in a server group record or a previously persisted explicit link).
+3. For unmatched records, quarantine for manual/admin reconciliation; do not guess.
+4. Preserve existing conversation UUIDs, messages, memberships, and room IDs.
+5. Backfill canonical references and verify counts, foreign keys, and membership consistency.
+6. Keep a temporary read-only legacy-ID resolver for old deep links and clients.
+7. Do not delete legacy records until post-cutover reconciliation and a separately approved retention window.
+
+If no reliable link exists for a pair, preserve both records and their histories; do not merge them based only on similar titles or creators.
+
+## 6. Failure handling and compensation
+
+- The create RPC is one transaction, so conversation, creator membership, and idempotency record either all commit or all roll back.
+- Express must return a clear failure if the RPC fails; it must not open a partially created group.
+- If ancillary room creation is a separate system, record an explicit pending state and retry/reconcile it by canonical group UUID. Do not report the linked room as ready until the room link is confirmed.
+- Add a reconciliation report for orphan conversations, orphan legacy groups, dangling room links, and membership-count mismatches.
+- Reconciliation must be observable and safe to rerun; it must not delete or merge data automatically.
+
+## 7. Rollout sequence and gates
+
+**Phase A — Read-only inventory**
+- Inspect exact live DDL, RLS, grants, RPC definitions, triggers, foreign keys, indexes, and Realtime configuration.
+- Inventory every server group consumer: messages, tasks, rooms, invitations, moderation, search, and notifications.
+- Export counts and representative anonymized relationships. No writes.
+
+**Phase B — Staging design**
+- Build migration SQL and RPCs in a separate staging project with representative legacy data.
+- Validate identity mapping and RLS using real Firebase-issued tokens.
+- Add migration dry-run and reconciliation output before any data mutation.
+
+**Phase C — Compatibility implementation**
+- Add canonical ID handling and dual-read compatibility behind a feature flag on the development branch.
+- Route all create/join operations through one server endpoint and one transactional RPC.
+- Convert all group API and WebSocket checks to the canonical ID and authoritative membership.
+- Add structured telemetry for legacy resolver hits and failed authorization.
+
+**Phase D — Staging cutover**
+- Run backup/restore rehearsal, migration dry-run, migration, count checks, and rollback rehearsal.
+- Run API, browser, realtime, and WebSocket integration tests.
+- Keep legacy resolution enabled until old-client usage reaches an agreed safe threshold.
+
+**Phase E — Production approval**
+- Requires a fresh backup, staging sign-off, documented rollback, maintenance window, and separate explicit user approval.
+- No production SQL or deployment is authorized by this proposal.
+
+## 8. Required tests
+
+### API / database
+- Create public and private groups; verify exactly one conversation and one creator membership.
+- Retry create with the same idempotency key; verify the same UUID and no duplicate rows.
+- Reuse a key under a different creator; reject it.
+- Simulate RPC failure/timeout; verify no partial group and safe retry.
+- Join public group twice; verify one membership.
+- Accept valid private invite; reject invalid, expired, revoked, and already-consumed invite as specified.
+- Verify non-member cannot read private group metadata, messages, tasks, or materials.
+- Verify removed member immediately loses access.
+- Verify client-supplied identity fields cannot impersonate another user.
+
+### Rooms / realtime / browser
+- Group member can enter the linked room without a second unrelated room code only when policy permits.
+- Non-member is denied through both HTTP and WebSocket paths.
+- Private independent rooms still require their own invitation.
+- Membership revocation blocks subsequent room joins and private reads.
+- Chat messages and realtime events continue to use the same existing conversation UUID.
+- Mobile browser test covers create, open, refresh, join, leave, and reconnect.
+
+### Migration / rollback
+- Every legacy record is mapped, explicitly quarantined, or documented as intentionally separate.
+- Conversation/message/member counts reconcile before and after.
+- No message history, creator ownership, or moderation state is lost.
+- Rollback restores the prior routing mode without deleting newly created or legacy history.
+
+## 9. Cost and safety constraints
+
+- This proposal requires no paid resource and performs no live write.
+- Do not restart the paused experimental Supabase project or provision paid infrastructure.
+- Do not apply SQL to the production `7salah-scholar` project during design or development review.
+- Never expose Supabase service-role credentials in browser code or chat.
+- Staging validation must use an available no-cost environment or remain explicitly NOT RUN.
+
+## 10. Current decision
+
+Recommended canonical ID: existing Supabase `conversations.id` UUID.
+
+Recommended source of truth: Supabase conversation + membership tables, accessed through verified server-side Firebase identity and transactional RPCs.
+
+Current status: NOT IMPLEMENTED. The dual-create defect remains a release blocker until the identity bridge, schema/RLS design, migration, compatibility layer, and required tests are completed and approved.
