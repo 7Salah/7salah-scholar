@@ -67,6 +67,16 @@ assert.doesNotMatch(postCreate, /req\.body\?\.userId/);
 const mediaUpload = routeBlock("post", "/api/community/media", 'app.post("/api/community/posts"');
 assert.match(mediaUpload, /requireAuth/);
 assert.match(mediaUpload, /const userId = req\.user!\.uid/);
+assert.match(source, /function hasExpectedMediaSignature\(buffer: Buffer, mime: string\)/);
+assert.match(mediaUpload, /hasExpectedMediaSignature\(buf, mime\)/);
+
+const corsResolver = source.slice(
+  source.indexOf("const resolveAllowedCorsOrigin"),
+  source.indexOf("const applyCorsHeaders")
+);
+assert.match(corsResolver, /explicitCorsOrigins\.has\(normalized\)/);
+assert.match(corsResolver, /!IS_PROD/);
+assert.doesNotMatch(corsResolver, /endsWith\("\.(?:github\.io|pages\.dev|run\.app|onrender\.com)"\)/);
 
 const postLike = routeBlock("post", "/api/community/posts/:id/like", 'app.post("/api/community/posts/:id/comments"');
 assert.match(postLike, /requireAuth/);
