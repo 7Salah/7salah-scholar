@@ -2543,6 +2543,20 @@ async function startServer() {
       ) {
         const toPeerId = cleanStr(msg.toPeerId, 100);
         if (!toPeerId || toPeerId === peer.peerId) return;
+        const hasAcceptedConnection = store.connections.some((connection) =>
+          connection.status === "accepted" &&
+          ((connection.fromId === peer.peerId && connection.toId === toPeerId) ||
+            (connection.fromId === toPeerId && connection.toId === peer.peerId))
+        );
+        if (!hasAcceptedConnection) {
+          sendWs(ws, {
+            type: "call:forbidden",
+            callId: msg.callId,
+            toPeerId,
+            error: "An accepted academic connection is required before starting or continuing a direct call."
+          });
+          return;
+        }
         if (msg.type === "call:invite") {
           const now = Date.now();
           const windowState = directCallInviteWindows.get(peer.peerId);

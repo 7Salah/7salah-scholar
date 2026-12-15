@@ -165,6 +165,9 @@
     if(msg.type==="call:rate-limited"){
      toast(tr3("أرسلت دعوات اتصال كثيرة. حاول لاحقًا.","Too many call invitations. Please try again later.","Trop d'invitations d'appel. Réessayez plus tard."));
     }
+    if(msg.type==="call:forbidden"){
+     toast(tr3("يمكنك الاتصال بالمستخدمين الذين قبلوا طلب التواصل الأكاديمي فقط.","Direct calls are available only between accepted academic connections.","Les appels directs sont réservés aux contacts académiques acceptés."));
+    }
     emit(msg.type,msg);
    };
    ws.onclose=()=>{
