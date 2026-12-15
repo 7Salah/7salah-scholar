@@ -453,24 +453,21 @@ async function startServer() {
   ]);
 
   const resolveAllowedCorsOrigin = (originHeader?: string): string | null => {
-    if (!originHeader) return "*";
+    if (!originHeader) return null;
     const normalized = originHeader.trim().replace(/\/+$/, "");
     if (explicitCorsOrigins.has(normalized)) return normalized;
-    try {
-      const parsed = new URL(normalized);
-      const h = parsed.hostname.toLowerCase();
-      if (
-        h === "localhost" ||
-        h === "127.0.0.1" ||
-        h.endsWith(".run.app") ||
-        h.endsWith(".onrender.com") ||
-        h.endsWith(".pages.dev") ||
-        h.endsWith(".github.io")
-      ) {
-        return normalized;
+    if (!IS_PROD) {
+      try {
+        const parsed = new URL(normalized);
+        if (
+          parsed.protocol === "http:" &&
+          (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+        ) {
+          return normalized;
+        }
+      } catch {
+        return null;
       }
-    } catch {
-      return null;
     }
     return null;
   };
@@ -1452,6 +1449,27 @@ async function startServer() {
     return undefined;
   };
 
+  function hasExpectedMediaSignature(buffer: Buffer, mime: string): boolean {
+    switch (mime) {
+      case "image/jpeg":
+      case "image/jpg":
+        return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+      case "image/png":
+        return buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      case "image/webp":
+        return buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP";
+      case "image/gif":
+        return buffer.length >= 6 && (buffer.toString("ascii", 0, 6) === "GIF87a" || buffer.toString("ascii", 0, 6) === "GIF89a");
+      case "video/mp4":
+      case "video/quicktime":
+        return buffer.length >= 12 && buffer.toString("ascii", 4, 8) === "ftyp";
+      case "video/webm":
+        return buffer.length >= 4 && buffer.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+      default:
+        return false;
+    }
+  }
+
   app.post("/api/community/media", requireAuth, (req: AuthRequest, res) => {
     const userId = req.user!.uid;
     if (isUserBanned(userId)) {
@@ -1480,6 +1498,10 @@ async function startServer() {
     const maxBytes = isVideo ? 25 * 1024 * 1024 : 8 * 1024 * 1024;
     if (!buf.length || buf.length > maxBytes) {
       res.status(413).json({ error: isVideo ? "حجم الفيديو يتجاوز الحد الأقصى المسموح (25 MB)." : "حجم الصورة يتجاوز الحد الأقصى المسموح (8 MB)." });
+      return;
+    }
+    if (!hasExpectedMediaSignature(buf, mime)) {
+      res.status(400).json({ error: "محتوى الملف لا يطابق نوع الوسائط المعلن." });
       return;
     }
     try {
