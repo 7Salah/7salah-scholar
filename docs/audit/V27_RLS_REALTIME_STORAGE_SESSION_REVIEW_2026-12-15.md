@@ -127,3 +127,15 @@ The zero-policy inventory is not a single class of defect:
 Thus the absence of policies on the first four groups can be intentional because access is mediated by guarded RPCs. The `net_*` tables remain an unresolved inventory item, not a confirmed data leak. Keep RLS enabled and do not add permissive policies merely to make direct browser queries succeed.
 
 The next audit pass must include every zero-policy table's deployed RPC/server consumers and least-privilege grants before declaring database access coverage complete.
+
+
+## 10. Follow-up consumer inventory for zero-policy tables
+
+The source review narrows the intent of the zero-policy tables:
+
+- The checked-in `v19c-groups-mentors.sql` explicitly enables RLS on `mentor_requests` with no direct policies and documents RPC-only access. Live `request_mentor`, `my_mentor_requests`, and `answer_mentor` are SECURITY DEFINER; the inspected live grants expose them to authenticated (plus postgres/service_role), not anon. This matches the intended design.
+- The legacy `push.js` client calls `save_push_sub` and `remove_push_sub`; these SECURITY DEFINER functions bind subscription rows to `auth.uid()`. Their live grants are authenticated (plus postgres/service_role), not anon. This is an intentional RPC-mediated table path. The legacy script also wraps Supabase Auth sign-out to remove the current push subscription before ending that Supabase session.
+- `report_acts` and `request_level` are SECURITY DEFINER RPCs with live grants to authenticated (plus postgres/service_role), not anon. Their bodies explicitly reject null `auth.uid()` before using `act_rules`, `daily_acts`, or `allowed_domains`. These tables are therefore also intentionally mediated rather than directly exposed.
+- The current `network.js` client calls authenticated Express endpoints such as `/api/directory/upsert` and `/api/connections`; the inspected `server.ts` stores connection data in its server-side store. A repository-wide source search for the exact `net_*` table names returned no code references in the current branch. These live tables appear to be legacy/orphaned, but confirm no deployed external consumer before revoking grants or dropping anything.
+
+The prior statement that the zero-policy tables are unresolved is therefore refined: the mentor, push, daily-activity, and allowed-domain tables have a documented RPC-only access design; the `net_*` family remains a likely legacy inventory item. No grants, policies, or rows were changed.
