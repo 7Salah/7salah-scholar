@@ -303,6 +303,22 @@ GRANT UPDATE (category) ON public.conversations TO authenticated;
 -- In particular, members cannot promote themselves by updating their role.
 REVOKE UPDATE ON public.conversation_members FROM authenticated;
 
+-- Resolve the caller's institution status without depending on profile SELECT policies.
+CREATE OR REPLACE FUNCTION public.is_verified_institution()
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $
+  SELECT EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND p.account_type = 'institution'
+      AND p.institution_verified = true
+  );
+$;
+
 -- Only verified institution accounts may emit institution-only message types.
 DROP POLICY IF EXISTS "msg_insert_member" ON public.messages;
 CREATE POLICY "msg_insert_member" ON public.messages
@@ -310,18 +326,10 @@ CREATE POLICY "msg_insert_member" ON public.messages
   WITH CHECK (
     user_id = auth.uid()
     AND public.is_conversation_member(conversation_id)
-    AND (
-      msg_type IN ('text', 'quick_reply')
-      OR (
-        msg_type IN ('welcome', 'announcement')
-        AND EXISTS (
-          SELECT 1 FROM public.profiles p
-          WHERE p.id = auth.uid()
-            AND p.account_type = 'institution'
-            AND p.institution_verified = true
-        )
-      )
-    )
+    AND (msg_type IN ('text', 'quick_reply') OR (
+      msg_type IN ('welcome', 'announcement')
+      AND public.is_verified_institution()
+    ))
   );
 
 -- 8. Triggers to maintain conversation timestamps and previews automatically
