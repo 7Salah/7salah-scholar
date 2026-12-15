@@ -1556,7 +1556,7 @@ export const ResearchApp: React.FC = () => {
           <button
             type="button"
             onClick={() => navigateTab("profile", null)}
-            aria-current={activeTab === "profile" ? "page" : undefined
+            aria-current={activeTab === "profile" ? "page" : undefined}
             className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "profile"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/55 shadow-xs"
