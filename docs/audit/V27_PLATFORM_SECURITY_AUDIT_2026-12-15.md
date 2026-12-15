@@ -214,3 +214,10 @@ This can leave a Supabase chat conversation without a corresponding API group, o
 **Release status: NOT FIXED.** Do not attempt to repair this by matching group titles, emails, or client-supplied legacy IDs. A safe resolution requires an explicit canonical group/conversation identifier, a server-verified Firebase-to-Supabase identity bridge (or a documented separate membership bridge), idempotent creation/join semantics, and failure compensation/reconciliation. Existing group and chat history must be preserved. No Supabase schema or production data was changed during this review.
 
 CI run 49565823590 (run 154) passed on commit 854e0fe9f1bd2334a9779975136e8e56652a375f. That run verifies build, TypeScript, local API startup, and the current source-level/project tests; it does not exercise the dual-write failure or identity mismatch end-to-end.
+
+
+## Direct-call authorization hardening — 2026-12-15
+
+Direct 1:1 WebSocket signaling now requires an accepted academic connection between the verified sender UID and target UID for every direct-call message type (invite, accept, decline, offer, answer, ICE, media state, and bye). Unconnected/self targets are rejected and the client receives a localized notice. The existing five-invitations-per-ten-minute per-process throttle remains in place. This reduces unsolicited signaling but is not a distributed abuse-control system and does not replace user block/report features or browser-level tests.
+
+Source-level regression assertions were added for the accepted-connection check and client notice. CI on the exact commit is pending; no production deployment or database change was made.
