@@ -354,6 +354,11 @@ interface LivePeer {
 
 const onlinePeers = new Map<string, Set<LivePeer>>();
 const roomMembers = new Map<string, Map<string, LivePeer>>();
+// Per-verified-account invitation throttle. This is process-local protection,
+// not a distributed rate limiter; production multi-replica enforcement remains separate.
+const directCallInviteWindows = new Map<string, { count: number; resetAt: number }>();
+const DIRECT_CALL_INVITE_LIMIT = 5;
+const DIRECT_CALL_INVITE_WINDOW_MS = 10 * 60 * 1000;
 
 function getRoomParticipants(roomId: string) {
   const map = roomMembers.get(roomId);
@@ -1329,15 +1334,17 @@ async function startServer() {
       res.status(404).json({ error: "Study room not found" });
       return;
     }
-    // Private room codes are invitation credentials. Require a verified account
-    // and the exact invite code; an internal room ID is not sufficient.
+    // Private rooms linked to a private academic group inherit verified group membership.
+    // Standalone private rooms continue to require their exact invitation code.
     if (room.visibility === "private") {
       if (!auth.user) {
         res.status(401).json({ code: "AUTH_REQUIRED", error: "Sign in to access this private study room." });
         return;
       }
-      if (key !== room.code.toUpperCase()) {
-        res.status(403).json({ code: "ROOM_INVITE_REQUIRED", error: "Use the private room invitation code to access this room." });
+      const linkedGroup = store.groups.find((group) => group.roomId === room!.id);
+      const isLinkedGroupMember = Boolean(linkedGroup && isVerifiedGroupMember(linkedGroup, auth.user.uid));
+      if (room.hostId !== auth.user.uid && !isLinkedGroupMember && key !== room.code.toUpperCase()) {
+        res.status(403).json({ code: "ROOM_INVITE_REQUIRED", error: "A valid private room or group invitation is required." });
         return;
       }
     }
@@ -2381,8 +2388,15 @@ async function startServer() {
         }
         if (!room) return;
         const inviteCode = cleanStr(msg.inviteCode, 32).toUpperCase();
-        if (room.visibility === "private" && room.hostId !== peer.peerId && room.code.toUpperCase() !== inviteCode) {
-          sendWs(ws, { type: "room:error", roomId, error: "Private room invite code required." });
+        const linkedGroup = store.groups.find((group) => group.roomId === room!.id);
+        const isLinkedGroupMember = Boolean(linkedGroup && isVerifiedGroupMember(linkedGroup, peer.peerId));
+        if (
+          room.visibility === "private" &&
+          room.hostId !== peer.peerId &&
+          !isLinkedGroupMember &&
+          room.code.toUpperCase() !== inviteCode
+        ) {
+          sendWs(ws, { type: "room:error", roomId, error: "Private room or verified group membership required." });
           return;
         }
         const targetRoomId = room.id;
