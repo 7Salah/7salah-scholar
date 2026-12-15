@@ -199,3 +199,24 @@ Recommended design gate:
 5. Only then replace the broad SELECT policies in a reviewed migration.
 
 The two overlapping SELECT policies and two overlapping owner UPDATE policies should be reconciled during the same reviewed policy cleanup, but not dropped before consumer and migration review. No policies or grants were changed.
+
+
+## 14. Root cause of broad anonymous database grants
+
+A read-only `pg_default_acl` query found default privileges in schema `public` for both object owners `supabase_admin` and `postgres`:
+- Future tables: `anon` receives full table privileges (SELECT/INSERT/UPDATE/DELETE and other table privileges).
+- Future sequences: `anon` receives sequence privileges.
+- Future functions: `anon` receives EXECUTE.
+
+This matches the live catalog snapshot showing broad anon table grants across many existing public tables and PUBLIC/anon EXECUTE on numerous SECURITY DEFINER functions.
+
+Important distinction: the inspected live RLS policy inventory returned no INSERT/UPDATE/DELETE/ALL policy granted to the `public` role. The broad table grants therefore do not, by themselves, bypass RLS for anonymous API requests on the inspected tables; RLS remains enabled. They are still a serious least-privilege and future-regression risk, and the function grants already create the specific helper exposure described above.
+
+Recommended remediation design:
+1. Inventory all anon-readable resources and all RPCs that intentionally support anonymous use.
+2. Remove broad anon defaults for future tables, sequences, and functions for both object owners.
+3. Revoke unnecessary anon table/sequence/function privileges on existing objects.
+4. Re-grant only explicitly approved public SELECT tables and narrowly approved public RPCs.
+5. Preserve authenticated and service_role behavior and validate every public discovery/auth flow after the change.
+
+Do not apply a blanket revoke without an allowlist: some public directory/catalog features may intentionally be readable without sign-in. No default privileges or object grants were changed.
