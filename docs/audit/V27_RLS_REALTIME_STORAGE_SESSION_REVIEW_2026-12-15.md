@@ -1,0 +1,106 @@
+# V27 RLS, Realtime, Storage, and Session Access Review
+
+Date: 2026-12-15
+Branch: `upgrade/v27-progressive-experience`
+Scope: source inspection plus read-only catalog queries against the active Supabase project. No application writes, schema changes, grants, settings, or deployment actions were performed.
+
+## Executive result
+
+The core conversation tables have RLS enabled and the message policies use the modern `conversation_members` identity model. However, several adjacent paths still rely on the legacy `members` table and legacy helpers. The live database also differs from the checked-in chat schema in important policy and function-grant details. A legacy message trigger references a column that is absent from the live `messages` table; this is a high-priority suspected blocker for message inserts and must be repaired only through a separately reviewed migration and controlled validation.
+
+## 1. Live RLS and conversation access
+
+Read-only catalog snapshot confirmed RLS enabled on:
+- `conversations`, `conversation_members`, `members`, `messages`, and `call_signals`;
+- `lectures`, `lecture_outputs`, `lecture_segments`, `posts`, `academic_resources`, and `institution_verification_requests`;
+- `storage.objects`.
+
+None of these inspected tables has FORCE ROW LEVEL SECURITY enabled. This is not, by itself, a defect: privileged service/database roles can intentionally bypass RLS. The important requirement is that browser-facing access remains constrained to the intended roles and policies.
+
+Live conversation policies observed:
+- Conversation SELECT: current members, or any authenticated user for public groups.
+- Conversation UPDATE: `is_conversation_admin(id)` for both USING and WITH CHECK.
+- Conversation-member SELECT: `is_conversation_member(conversation_id)`.
+- Conversation-member DELETE: a user may remove their own membership.
+- Message SELECT: `is_conversation_member(conversation_id)`.
+- Message INSERT: caller must be the message author and a conversation member; live policy further restricts `msg_type` to `text` or `quick_reply` and requires empty metadata.
+- Message DELETE: caller must own the message and remain a conversation member.
+
+The live conversation UPDATE policy is named `conv_update_admin`, while the checked-in schema file defines `conv_update_member`. Treat this as migration/live-schema drift; do not overwrite the live policy based only on the repository SQL.
+
+## 2. Legacy membership dependencies remain in adjacent paths
+
+Live function definitions show:
+- `is_member(uuid)` checks `public.members`.
+- `can_send(uuid)` calls `is_member` and checks DM block relationships through `members`.
+- `is_conversation_member(uuid)` checks `public.conversation_members`.
+- `is_conversation_admin(uuid)` checks `public.conversation_members`.
+
+The live `chat` Storage policies use `is_member` for reads and `can_send` for uploads. The live `call_signals` SELECT policy uses `is_member`; its INSERT policy uses `can_send` and restricts the conversation to DMs. In contrast, the modern `messages` policies use `is_conversation_member`.
+
+The membership-pair snapshot in the earlier audit showed matching rows in the two membership tables at that time, but there is no synchronization trigger. Therefore, the current equality is not a durable guarantee: future writes can cause access divergence between message rows, chat attachments, and call signaling.
+
+The `call_signals` SELECT policy is granted to the PostgreSQL `public` role, while its helper checks `auth.uid()` against legacy membership. Anonymous requests therefore do not automatically become members, but the broad policy/helper grant and legacy dependency should be normalized as part of the same reviewed authorization cutover.
+
+## 3. Live function grants differ from repository schema intent
+
+The checked-in `supabase-chat-schema.sql` explicitly revokes PUBLIC/anon execution for selected helpers and RPCs before granting authenticated execution.
+
+The live `information_schema.routine_privileges` snapshot nevertheless showed PUBLIC and anon EXECUTE grants for:
+- `create_study_group_chat`, `join_public_group_chat`, `start_direct_chat`, and `mark_conversation_read`;
+- `is_member`, `can_send`, `is_conversation_member`, and `is_conversation_admin`.
+
+Several RPC bodies check `auth.uid()` and reject a missing user, which is useful defense in depth, but it does not remove the unnecessary anonymous invocation surface. Reconcile the live grants with the intended least-privilege policy only after reviewing all consumers and testing the exact signatures. No grants were changed during this audit.
+
+## 4. High-priority legacy message-trigger mismatch
+
+The live `messages` table has `conversation_id` and does not have a `conv_id` column.
+
+The live trigger catalog shows an AFTER INSERT trigger `msg_touch` calling `touch_conv()`. The live function body reads `NEW.conv_id`. PostgreSQL trigger records expose the table's actual columns, so this reference is incompatible with the inspected table shape and is expected to raise an error during message insertion.
+
+A second live trigger, `trg_touch_conversation_on_message`, calls `touch_conversation_on_message()`, which correctly uses `NEW.conversation_id`. Both AFTER INSERT triggers are installed on `messages`.
+
+The live BEFORE INSERT trigger `messages_reply_guard` also compares `m.conv_id` and `NEW.conv_id` when `reply_to` is populated, despite the live table using `conversation_id`. Reply-message inserts are therefore also expected to fail through this stale column reference.
+
+This is a strong catalog/source-level defect finding, not a result from a production insert test. No test message was written to production. A separate migration should:
+1. Correct the reply guard to use `conversation_id`.
+2. Remove or replace the obsolete `msg_touch` trigger/function so the duplicate timestamp triggers do not remain.
+3. Preserve one verified timestamp/preview trigger using `conversation_id`.
+4. Be reviewed, backed up, and validated outside production before any production rollout.
+
+## 5. Storage bucket posture
+
+Live bucket settings:
+- `chat`: private, 10 MiB limit; read/upload policies depend on legacy group helpers.
+- `academic-library`: private, PDF-only, 25 MiB limit; object SELECT is tied to an approved resource, its owner, or an admin; upload is constrained to the caller's UUID folder; deletion is limited to the caller's own non-approved resource.
+- `lectures`: private, 25 MiB limit; read/insert/update/delete policies constrain the first path segment to `auth.uid()`.
+- `avatars`: public bucket; SELECT policy permits reads, uploads are constrained to the caller's UUID folder.
+- `posts`: public bucket; SELECT policy permits reads, uploads/deletes are constrained to the caller's UUID folder.
+
+The public `avatars` and `posts` buckets make object URLs publicly readable by design, independent of authenticated-only upload policies. Confirm that only intentionally public media is stored there; private academic or personal documents must use private buckets.
+
+## 6. Realtime publication
+
+The live `supabase_realtime` publication includes `messages`, `conversations`, `conversation_members`, and `call_signals`. Realtime access still depends on the corresponding table policies and authorization helpers. The `call_signals` path therefore inherits the legacy-membership inconsistency described above.
+
+## 7. Browser session and sign-out boundary
+
+Source inspection confirms two independent persisted sessions:
+- Firebase is the wider application auth context.
+- Supabase Auth is separately persisted under `7s_supa_auth` and is still used by chat.
+
+The global profile-settings sign-out handler calls `ScholarAuth.signOut()` (Firebase only). The chat panel has a separate `signOutChatSession()` action. As written, using the global sign-out does not itself clear the separately persisted Supabase chat session. This may be intentional while chat accounts remain independent, but it is a user-visible session-boundary risk if users expect one global sign-out to end all account sessions. Decide the intended product behavior, then add cross-session tests before changing it. No session behavior was changed.
+
+## 8. Required follow-up gates
+
+1. Treat the stale `conv_id` trigger references as a high-priority chat-write blocker until fixed and validated in a safe environment.
+2. Align membership authorization for messages, chat Storage, and call signaling through a reviewed compatibility/cutover plan; do not drop the legacy table yet.
+3. Reconcile live RPC/helper grants with least-privilege expectations after consumer inventory and staging tests.
+4. Reconcile checked-in migration SQL with the live policy snapshot before preparing any migration.
+5. Define whether global sign-out must also terminate Supabase chat auth, then test sign-in, sign-out, refresh, expired sessions, and account switching.
+6. Verify Storage bucket visibility expectations and ensure private files are not placed in public buckets.
+7. Run browser-level tests for private/public conversations, attachments, Realtime subscriptions, calls, message replies, and sign-out boundaries.
+
+## Change and validation record
+
+This is a documentation-only audit report. No runtime source, Supabase rows, schema, RLS policies, function grants, Storage settings, Firebase settings, or deployment targets were changed. Production write tests were intentionally not run. CI status must be checked against the exact report commit; a passing build does not prove production database behavior.
