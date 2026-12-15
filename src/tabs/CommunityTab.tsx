@@ -14,6 +14,7 @@ import {
   ListTodo,
   Heart,
   MessageCircle,
+  MessageSquare,
   Plus,
   RotateCcw,
   Search,
