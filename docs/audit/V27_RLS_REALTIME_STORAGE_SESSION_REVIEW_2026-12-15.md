@@ -183,3 +183,19 @@ Live `public.user_institutions(uid uuid)` is SECURITY DEFINER and executable by 
 - `touch_conversation_on_message` is a trigger function and should not be directly callable through public RPC grants.
 
 No grants or function bodies were changed. These findings require a consumer/ownership review and staging tests before a least-privilege migration is prepared.
+
+
+## 13. Profile-table public SELECT policy
+
+The live `profiles` table has two overlapping SELECT policies (`profiles_select_all` and `read profiles`), both granted to the `public` role with `USING (true)`. Its live column set includes public-facing fields (name, username, bio, field, university, avatars) alongside operational/account fields such as `is_admin`, `invited_by`, `invited_at`, `level_set`, `hide_rank`, `mentor_open`, `account_type`, `institution_verified`, `welcome_message`, and `quick_replies`.
+
+Because RLS policies filter rows rather than columns, this public SELECT policy makes all granted columns selectable to anon and authenticated roles. This is a more direct exposure than the `suggested_users()` return shape alone. The product may intend public profile discovery, but it should not require public access to internal moderation, invitation, or account-control fields.
+
+Recommended design gate:
+1. Inventory every direct browser query that selects from `profiles` and the fields it actually needs.
+2. Provide a minimal public profile view/RPC with explicit approved columns.
+3. Move private/operational fields behind owner/admin-only access.
+4. Update client consumers and test directory, profile, chat, mentor, institution, leaderboard, and admin workflows.
+5. Only then replace the broad SELECT policies in a reviewed migration.
+
+The two overlapping SELECT policies and two overlapping owner UPDATE policies should be reconciled during the same reviewed policy cleanup, but not dropped before consumer and migration review. No policies or grants were changed.
