@@ -171,3 +171,39 @@ Recommended canonical ID: existing Supabase `conversations.id` UUID.
 Recommended source of truth: Supabase conversation + membership tables, accessed through verified server-side Firebase identity and transactional RPCs.
 
 Current status: NOT IMPLEMENTED. The dual-create defect remains a release blocker until the identity bridge, schema/RLS design, migration, compatibility layer, and required tests are completed and approved.
+
+
+## 11. Follow-up route and consumer inventory (static source review)
+
+Reviewed at branch head after the proposal commit. This is source inspection only; no runtime behavior was exercised.
+
+### Confirmed Express-side dependencies
+
+- `POST /api/groups` creates a separate `room_...` record and a separate `grp_...` group record, seeds the creator as a member, stores the group in `store.groups`, calls `scheduleSave()`, and returns both records.
+- `GET /api/groups` lists from `store.groups`; private visibility is filtered using the Express group creator and verified-member link state.
+- `POST /api/groups/:id/join-verified` mutates the Express group member list and persists it through `scheduleSave()`.
+- Membership-link request/approval routes mutate `verifiedMemberLinks` and `membershipLinkRequests` on the Express group record. This legacy-account linking workflow must be preserved or explicitly replaced; it must not be silently discarded during canonicalization.
+- Group task routes use the Express group ID to locate `store.groupTasks[group.id]`; progress and challenge routes also update that task store.
+- Group message routes use `store.groupMessages[group.id]`. Private message reads require verified Express membership; writes require verified membership.
+- The group record stores `roomId`; linked-room access must preserve this relationship while changing the group identifier.
+- The Express group record is persisted through the app's network-store mechanism (`scheduleSave()`), so migration must inventory persisted snapshots and backup/restore behavior, not only live Supabase rows.
+
+### Confirmed client-side split
+
+- In `groups.js`, when Supabase RPC creation succeeds, the client opens the returned Supabase conversation UUID. It separately attempts `POST /api/groups` and suppresses that request's failure.
+- In the fallback branch, the client opens the Express `grp_...` ID returned by `POST /api/groups`.
+- Therefore the active identifier can vary depending on which branch succeeds. This is more serious than a simple unused duplicate: downstream group features may receive different ID formats depending on the creation path.
+- `src/lib/supabaseChat.ts` contains a separate `createStudyGroupConversation()` path that invokes `create_study_group_chat` (with a legacy `create_group` fallback), and a `joinPublicStudyGroup()` path that invokes `join_public_group_chat` (with `join_group` fallback). These RPCs must be inventoried against the live catalog and all callers before consolidation.
+
+### Required migration additions
+
+Before choosing the exact schema/RPC implementation:
+1. Inventory every caller of `createStudyGroupConversation`, `joinPublicStudyGroup`, `create_study_group`, `create_study_group_chat`, and `create_group`.
+2. Inventory all `store.groupMessages`, `store.groupTasks`, membership-link request/link records, and room links in persisted network-store snapshots.
+3. Establish whether group messages/tasks are user-visible independent histories or can be safely moved into Supabase without changing retention, ordering, permissions, and moderation semantics.
+4. Add explicit migration tables for legacy Express group IDs and their child records. Keep their old IDs as stable legacy references until all API consumers have cut over.
+5. Do not assume the existing Supabase `create_study_group` RPC name in the earlier audit is the only active path; source currently also references `create_study_group_chat` and compatibility fallback `create_group`. Resolve this naming/version discrepancy using live function definitions and deployed client versions before writing migration SQL.
+
+### Updated release assessment
+
+The proposed Supabase conversation UUID canonicalization remains a design recommendation, not an implementation decision approved against all consumers. The Express group feature set has additional durable data (tasks, group messages, legacy member links, and linked rooms) that must be accounted for. No code or database migration should be attempted until this inventory is complete and the target data ownership for those records is explicitly settled.
