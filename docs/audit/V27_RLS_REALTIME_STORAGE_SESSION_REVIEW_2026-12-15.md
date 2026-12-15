@@ -139,3 +139,16 @@ The source review narrows the intent of the zero-policy tables:
 - The current `network.js` client calls authenticated Express endpoints such as `/api/directory/upsert` and `/api/connections`; the inspected `server.ts` stores connection data in its server-side store. A repository-wide source search for the exact `net_*` table names returned no code references in the current branch. These live tables appear to be legacy/orphaned, but confirm no deployed external consumer before revoking grants or dropping anything.
 
 The prior statement that the zero-policy tables are unresolved is therefore refined: the mentor, push, daily-activity, and allowed-domain tables have a documented RPC-only access design; the `net_*` family remains a likely legacy inventory item. No grants, policies, or rows were changed.
+
+
+## 11. Root-cause trace for the message trigger mismatch
+
+The repository migration history explains how the mismatch can arise:
+- `v20-interactive.sql` defines `messages_reply_guard()` using `m.conv_id = NEW.conv_id`.
+- `chat.sql` defines the modern `messages.conversation_id` column and a `touch_conv()` trigger function that uses `NEW.conversation_id`.
+- `supabase-chat-schema.sql` includes a compatibility step that renames legacy `messages.conv_id` to `conversation_id`, but does not replace the old reply-guard function body or remove the legacy `msg_touch` trigger/function.
+- The live catalog confirms the resulting mixed state: the live table has `conversation_id`, while `messages_reply_guard()` and `touch_conv()` still reference `conv_id`; both `msg_touch` and `trg_touch_conversation_on_message` are installed.
+
+This is a migration-order/compatibility defect, not a speculative client-side issue. The modern touch function already updates `last_at` and `last_message_preview` from `conversation_id`, so a remediation should retain that behavior and remove the obsolete duplicate trigger. The reply guard must compare the referenced message's `conversation_id` with `NEW.conversation_id`.
+
+A candidate SQL migration can be drafted for review, but it must not be applied to production until tested against a restored/staging schema and checked for trigger ordering, reply inserts, ordinary inserts, rollback, and Realtime effects. The stopped experimental Supabase project remains off-limits; no paid staging resource should be started without explicit cost approval.
