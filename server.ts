@@ -1510,40 +1510,43 @@ async function startServer() {
 
   
 
-    app.post("/api/community/posts/:id/view", (req, res) => {
+    app.post("/api/community/posts/:id/view", async (req, res) => {
+    const auth = await resolveOptionalAuth(req);
+    if (auth.invalidToken) {
+      res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+      return;
+    }
     const post = store.posts.find((p) => p.id === req.params.id);
     if (!post) {
       res.status(404).json({ error: "Post not found" });
       return;
     }
-    const rawViewerId = cleanStr(req.body?.viewerId || "", 120);
-    const viewerKey = rawViewerId ? `id:${rawViewerId}` : `ip:${cleanStr(req.ip || "anon", 80)}`;
+    const viewerId = auth.user?.uid || "";
+    const anonymousFingerprint = crypto.createHash("sha256")
+      .update(`${req.ip || "anon"}|${req.headers["user-agent"] || ""}`)
+      .digest("hex")
+      .slice(0, 32);
+    const viewerKey = viewerId ? `id:${viewerId}` : `anon:${anonymousFingerprint}`;
     if (!Array.isArray(post.viewers)) post.viewers = [];
 
-    // Do not count self-views from the author
-    if (rawViewerId && post.userId && rawViewerId === post.userId) {
+    if (viewerId && post.userId === viewerId) {
       res.json({ views: post.views || 0, counted: false, deduplicated: true });
       return;
     }
 
-    const legacyMatch = rawViewerId && post.viewers.includes(rawViewerId);
-    const alreadyViewed = legacyMatch || post.viewers.includes(viewerKey);
+    const alreadyViewed = post.viewers.includes(viewerKey) || Boolean(viewerId && post.viewers.includes(viewerId));
     if (!alreadyViewed) {
-      if (post.viewers.length < MAX_STORED_VIEWERS_PER_POST) {
-        post.viewers.push(viewerKey);
-      }
+      if (post.viewers.length < MAX_STORED_VIEWERS_PER_POST) post.viewers.push(viewerKey);
       post.views = (post.views || 0) + 1;
       scheduleSave();
       res.json({ views: post.views, counted: true, deduplicated: false });
       return;
     }
-    if (!post.views && post.viewers.length) {
-      post.views = post.viewers.length;
-    }
+    if (!post.views && post.viewers.length) post.views = post.viewers.length;
     res.json({ views: post.views || 0, counted: false, deduplicated: true });
   });
 
-  app.post("/api/community/posts/:id/like", requireAuth, (req: AuthRequest, res) => {
+    app.post("/api/community/posts/:id/like", requireAuth, (req: AuthRequest, res) => {
     const post = store.posts.find((p) => p.id === req.params.id);
     if (!post) {
       res.status(404).json({ error: "Post not found" });
