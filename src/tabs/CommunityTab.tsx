@@ -6,6 +6,7 @@ import {
   AlertCircle,
   Award,
   BadgeCheck,
+  Building2,
   CalendarDays,
   CheckCircle2,
   Clapperboard,
@@ -105,6 +106,8 @@ interface DirectoryProfile {
   verified?: boolean;
   isInfluentialVerified?: boolean;
   isProfessor?: boolean;
+  accountType?: "student" | "institution";
+  institutionVerified?: boolean;
   xp?: number;
   online?: boolean;
 }
@@ -178,6 +181,7 @@ interface CommunityTabProps {
   lang: AppLanguage;
   user: User | null;
   onOpenProfile: (handle?: string | null) => void;
+  onOpenChat?: (targetUserId?: string | null) => void;
 }
 
 type SubView = "feed" | "reels" | "researchers" | "rooms";
@@ -196,6 +200,9 @@ const COPY: Record<
     suggestedPeopleSubtitle: string;
     newPostBtn: string;
     newRoomBtn: string;
+    liveChatBtn: string;
+    messageBtn: string;
+    institutionLabel: string;
     searchPlaceholder: string;
     kinds: { all: string; post: string; moment: string; question: string; research: string };
     retryBtn: string;
@@ -236,6 +243,9 @@ const COPY: Record<
     suggestedPeopleSubtitle: "تعرّف على طلبة وباحثين في الدليل الأكاديمي وأرسل طلبات التواصل.",
     newPostBtn: "مشاركة جديدة",
     newRoomBtn: "إنشاء غرفة",
+    liveChatBtn: "المحادثات الفورية",
+    messageBtn: "مراسلة",
+    institutionLabel: "مؤسسة",
     searchPlaceholder: "ابحث في المنشورات، التخصصات، أو الباحثين...",
     kinds: {
       all: "الكل",
@@ -281,6 +291,9 @@ const COPY: Record<
     suggestedPeopleSubtitle: "Discover students and researchers in the academic directory and send connection requests.",
     newPostBtn: "New Post",
     newRoomBtn: "Create Room",
+    liveChatBtn: "Live Chat",
+    messageBtn: "Message",
+    institutionLabel: "Institution",
     searchPlaceholder: "Search posts, topics, or researchers...",
     kinds: {
       all: "All",
@@ -326,6 +339,9 @@ const COPY: Record<
     suggestedPeopleSubtitle: "Découvrez les étudiants et chercheurs de l'annuaire académique et envoyez-leur une demande de connexion.",
     newPostBtn: "Publier",
     newRoomBtn: "Nouvelle salle",
+    liveChatBtn: "Messagerie",
+    messageBtn: "Message",
+    institutionLabel: "Institution",
     searchPlaceholder: "Rechercher publications, disciplines ou chercheurs...",
     kinds: {
       all: "Tout",
@@ -374,7 +390,7 @@ function getActor(user: User | null) {
   return { id, name, handle };
 }
 
-export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenProfile }) => {
+export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenProfile, onOpenChat }) => {
   const copy = COPY[lang] || COPY.ar;
   const actor = getActor(user);
 
@@ -1072,6 +1088,16 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
               <Video className="w-4 h-4 shrink-0 text-[var(--gold-dark)]" />
               <span>{copy.newRoomBtn}</span>
             </button>
+            {onOpenChat && (
+              <button
+                type="button"
+                onClick={() => onOpenChat(null)}
+                className="min-h-[38px] px-3.5 rounded-xl border border-[#D4AE74]/70 bg-[#0E1546] text-[#F4D992] hover:bg-[#17215E] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4 shrink-0 text-[#D4AE74]" aria-hidden="true" />
+                <span>{copy.liveChatBtn}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1599,6 +1625,12 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                           {person.isProfessor && (
                             <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" aria-label={lang === "ar" ? "أستاذ" : lang === "fr" ? "Enseignant" : "Professor"} />
                           )}
+                          {person.accountType === "institution" && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]/70 text-[10px] font-extrabold shrink-0">
+                              <Building2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span>{person.institutionVerified ? copy.institutionLabel : copy.institutionLabel}</span>
+                            </span>
+                          )}
                           {person.isInfluentialVerified && (
                             <Award className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" aria-label={influentialBadgeLabel} />
                           )}
@@ -1610,6 +1642,19 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                       <div className="mt-auto pt-3 w-full">
                         {person.id !== actor.id ? (
                           <>
+                          <div className="grid grid-cols-2 gap-2 w-full">
+                          {onOpenChat && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenChat(person.id)}
+                              aria-label={copy.messageBtn}
+                              title={copy.messageBtn}
+                              className="min-h-[40px] px-2 rounded-full border border-[#D4AE74]/70 bg-[#0E1546] text-[#F4D992] hover:bg-[#17215E] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>{copy.messageBtn}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={isSent || Boolean(connectingPeople[person.id])}
@@ -1630,6 +1675,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                                   : copy.connectBtn}
                             </span>
                           </button>
+                          </div>
                           {connectionErrors[person.id] && (
                             <p role="alert" className="mt-2 text-[11px] leading-5 text-red-600">
                               {connectionErrors[person.id]}
