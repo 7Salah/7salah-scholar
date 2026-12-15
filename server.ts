@@ -704,9 +704,9 @@ async function startServer() {
       }
       let raw = cleanStr(req.params.code, 300);
       if (raw.includes("room=")) {
-        const m = raw.match(/(?:^|[#&?])(?:room|code)=([^&#\\s]+)/i);
+        const m = raw.match(/(?:^|[#&?])(?:room|code)=([^&#\s]+)/i);
         if (m && m[1]) raw = m[1];
-      } else if (/^https?:\\/\\//i.test(raw) || raw.includes("/")) {
+      } else if (/^https?:\/\//i.test(raw) || raw.includes("/")) {
         const segs = raw.split("/").filter(Boolean);
         if (segs.length) raw = segs[segs.length - 1];
       }
