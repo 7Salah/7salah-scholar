@@ -162,6 +162,9 @@
       toast(tr3("تم قبول طلب التواصل الأكاديمي ✓","Academic connection accepted ✓","Connexion académique acceptée ✓"));
      }
     }
+    if(msg.type==="call:rate-limited"){
+     toast(tr3("أرسلت دعوات اتصال كثيرة. حاول لاحقًا.","Too many call invitations. Please try again later.","Trop d'invitations d'appel. Réessayez plus tard."));
+    }
     emit(msg.type,msg);
    };
    ws.onclose=()=>{

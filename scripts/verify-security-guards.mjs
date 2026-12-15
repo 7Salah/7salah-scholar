@@ -164,6 +164,7 @@ assert.match(websocket, /isVerifiedGroupMember\(linkedGroup, peer\.peerId\)/);
 assert.match(source, /isVerifiedGroupMember\(linkedGroup, auth\.user\.uid\)/);
 assert.match(source, /DIRECT_CALL_INVITE_LIMIT = 5/);
 assert.match(source, /call:rate-limited/);
+assert.match(networkClient, /msg\.type==="call:rate-limited"/);
 assert.match(roomsClient, /inviteCode:detail\.room\.visibility==="private"\?resolved:undefined/);
 assert.match(websocket, /peer\.rooms\.has\(roomId\)/);
 assert.doesNotMatch(websocket, /const nextId = cleanStr\(msg\.peerId/);
