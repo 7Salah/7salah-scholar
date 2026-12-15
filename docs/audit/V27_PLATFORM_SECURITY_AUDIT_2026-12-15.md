@@ -179,3 +179,13 @@ This is a source-level control and still requires a successful workflow run on t
 3. Browser-level tests for private room invitations, WebSocket membership, Supabase RLS/Realtime, and chat account linking remain outstanding.
 4. Broader API abuse controls and storage lifecycle/moderation policies need a deployment-specific design; the media daily quota does not replace a distributed rate limiter.
 5. The latest V27 commits need a final CI result on their exact head SHA. The most recent successful full workflow observed before the final parser-order adjustment was on an earlier commit.
+
+## Administrator bootstrap and SQL reference follow-up — 2026-12-15
+
+A further P0 issue was found in the institutions administrator bootstrap route: when ADMIN_PASSCODE was unset and no SQL administrator existed, any authenticated account could claim the first administrator role. The V27 branch now blocks that path unless the caller has a verified email accepted by the configured/built-in admin allowlist. A configured ADMIN_PASSCODE remains an alternative bootstrap gate. The security regression script now asserts the allowlist guard and the already-claimed check. The .env.example warning was updated to match the actual behavior.
+
+The legacy chat.sql reference was also synchronized with main's current conversation_id / conversation_members schema so it no longer documents the older conv_id-only layout. The V27 supabase-chat-schema.sql was deliberately retained because it contains additional column-level restrictions, protected institution-only message types, and explicit function EXECUTE grants that are not present in the main copy. No SQL was applied to Supabase.
+
+CI verification on V27 head 8f00ffb04950cdd9c38a48a182fbcfa076ee46be completed successfully: dependency installation, Supabase build-variable validation, production build, TypeScript check, local API startup, and npm test (including the security route guards) all passed.
+
+Still not verified: the deployed API host's live health/database status, real browser behavior against Firebase/Supabase, the staging execution of the chat trigger repair, and a tested Firebase-to-Supabase identity bridge. These remain release gates.
