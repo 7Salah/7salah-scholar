@@ -133,7 +133,11 @@ async function run() {
     assert(prof.ok && prof.json.institution?.slug === slug, `Profile endpoint failed for ${slug}`);
   }
 
-  if (process.env.DATABASE_URL?.trim() || process.env.SQL_HOST?.trim()) {
+  const databaseConfigured = Boolean(process.env.DATABASE_URL?.trim() || process.env.SQL_HOST?.trim());
+  const allowInstitutionDbWrites = process.env.RUN_INSTITUTION_DB_WRITE_TESTS === "true";
+  let institutionMembershipWriteChecks = "skipped";
+  if (allowInstitutionDbWrites && databaseConfigured) {
+    // Explicit opt-in only. Use a disposable/staging database, never production.
     const testPeer = "verify_peer_" + Date.now();
     const joinRes = await fetchJson("/api/institutions/usthb/join", {
       method: "POST",
@@ -145,8 +149,11 @@ async function run() {
       method: "DELETE"
     });
     assert(leaveRes.ok && leaveRes.json.institution?.joined === false, "Leave institution failed");
+    institutionMembershipWriteChecks = "passed";
+  } else if (allowInstitutionDbWrites) {
+    console.log("Skipped institution membership write checks: opt-in requested but PostgreSQL is not configured.");
   } else {
-    console.log("Skipped institution membership write checks: PostgreSQL is not configured.");
+    console.log("Skipped institution membership write checks: set RUN_INSTITUTION_DB_WRITE_TESTS=true only with a disposable/staging database.");
   }
 
   // Security guard checks on Admin endpoints (must return 401 without Firebase auth)
@@ -180,7 +187,8 @@ async function run() {
     searchArabicPassed: true,
     searchFrenchPassed: true,
     searchUnaccentedPassed: true,
-    profileAndMembershipPassed: true,
+    profileEndpointsPassed: true,
+    institutionMembershipWriteChecks,
     adminAuthGuard401Passed: true,
     noHardcodedFrontendListPassed: true
   };
