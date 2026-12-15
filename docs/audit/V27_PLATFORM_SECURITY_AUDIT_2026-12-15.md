@@ -189,3 +189,13 @@ The legacy chat.sql reference was also synchronized with main's current conversa
 CI verification on V27 head 8f00ffb04950cdd9c38a48a182fbcfa076ee46be completed successfully: dependency installation, Supabase build-variable validation, production build, TypeScript check, local API startup, and npm test (including the security route guards) all passed.
 
 Still not verified: the deployed API host's live health/database status, real browser behavior against Firebase/Supabase, the staging execution of the chat trigger repair, and a tested Firebase-to-Supabase identity bridge. These remain release gates.
+
+## Private group room access and direct-call invitation throttle — 2026-12-15
+
+The V27 branch now allows a Firebase-authenticated user who is a verified member of a private academic group to retrieve and join that group's linked private study room without a second, separate room code. The check is applied in both the room-detail API route and the WebSocket room-join handler. Standalone private rooms continue to require their room invitation code; the room host remains permitted.
+
+Direct 1:1 call invitations now have a per-verified-account process-local throttle: up to five invitation events per ten-minute window, with a client-visible rate-limit notice. Self-directed calls are rejected. This is a basic abuse barrier only; it is not a distributed rate limiter and does not replace broader call authorization, block/report controls, or production abuse monitoring.
+
+Verification on commit 8f7967f8b2e47b4f5684c80f2af38f3253ed2f23: GitHub Actions run 49565471228 (V27 Build Verification — No Deploy) completed successfully. Production bundle build, TypeScript static check, local API startup, and project verification tests passed. The workflow did not deploy.
+
+Still not verified: real-browser tests of private group membership through Firebase/WebSocket, multi-replica rate-limit behavior, Supabase group/conversation identity linkage, Supabase RLS/Realtime behavior, production API health, and staging execution of the chat-trigger repair. The separate Supabase conversation and server-side group creation paths still require a deliberate identity/linkage design before release certification.
