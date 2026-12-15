@@ -72,6 +72,19 @@ This confirms the provisioning constraint described above: an independent Fireba
 - Validate existing account counts and mappings in a secure staging copy; do not infer ownership from email or display names.
 - Treat the live database's current policies and constraints as the source of truth; repository SQL alone is not sufficient.
 
+
+## Additional live trigger/function finding (read-only, 2026-12-15)
+
+A read-only catalog inspection found active triggers on the live chat tables and legacy function bodies that appear inconsistent with the current `public.messages` column names:
+
+- The live `public.messages` table exposes `conversation_id`; the inspected trigger functions `messages_reply_guard()` and `touch_conv()` refer to `NEW.conv_id`, and the reply guard also queries `m.conv_id`.
+- Active triggers attach `messages_reply_guard()` before message insert and `touch_conv()` after message insert. A second after-insert trigger, `touch_conversation_on_message()`, uses `conversation_id`.
+- Therefore the legacy `conv_id` references are a likely runtime defect: a normal insert may fail in `touch_conv()`, and reply inserts may also fail in `messages_reply_guard()`. This was inferred from catalog definitions only; no message was sent and no write-path test was performed.
+- The profile privilege guard and conversation-member update guard are also active and must be preserved/reviewed.
+- `is_conversation_member(uuid)` and `is_conversation_admin(uuid)` are SECURITY DEFINER helpers that compare membership against `auth.uid()`; these are central identity migration points.
+
+This is a separate live-schema correctness issue and must be investigated/fixed in a separately reviewed migration before relying on production chat or combining it with identity migration. Do not silently fold an untested trigger fix into the identity migration.
+
 ## Rollout gates
 
 1. Read-only inspection of the live Supabase schema and project settings.
