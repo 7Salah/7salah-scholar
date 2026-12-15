@@ -107,7 +107,8 @@ export async function loadUserBriefsFromFirestore(uid: string): Promise<HistoryE
           brief: d.brief as ResearchBrief,
           levelCache: (d.levelCache || {}) as HistoryEntry["levelCache"],
           followUps: Array.isArray(d.followUps) ? d.followUps : [],
-          studyPlan: d.studyPlan || null
+          studyPlan: d.studyPlan || null,
+          completedStudySteps: Array.isArray(d.completedStudySteps) ? d.completedStudySteps.filter((n: unknown) => Number.isInteger(n) && Number(n) > 0) as number[] : []
         });
       }
     });
@@ -129,6 +130,7 @@ export async function saveUserBriefToFirestore(uid: string, entry: HistoryEntry)
     const cleanLevelCache = stripUndefined(entry.levelCache || {});
     const cleanFollowUps = stripUndefined((entry.followUps || []).slice(-50));
     const cleanStudyPlan = entry.studyPlan ? stripUndefined(entry.studyPlan) : undefined;
+    const cleanCompletedStudySteps = Array.from(new Set((entry.completedStudySteps || []).filter((n) => Number.isInteger(n) && n > 0))).slice(0, 100);
 
     if (!snap.exists()) {
       const payload: Record<string, unknown> = {
@@ -142,6 +144,7 @@ export async function saveUserBriefToFirestore(uid: string, entry: HistoryEntry)
         brief: cleanBrief,
         levelCache: cleanLevelCache,
         followUps: cleanFollowUps,
+        completedStudySteps: cleanCompletedStudySteps,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       };
@@ -155,6 +158,7 @@ export async function saveUserBriefToFirestore(uid: string, entry: HistoryEntry)
         level: entry.brief.level || "student",
         levelCache: cleanLevelCache,
         followUps: cleanFollowUps,
+        completedStudySteps: cleanCompletedStudySteps,
         updatedAt: serverTimestamp()
       };
       if (cleanStudyPlan) {
