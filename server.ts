@@ -1077,7 +1077,9 @@ async function startServer() {
       accountType: callerIsAdmin
         ? req.body?.accountType === "institution"
           ? "institution"
-          : prev?.accountType || "student"
+          : req.body?.accountType === "student"
+            ? "student"
+            : prev?.accountType || "student"
         : prev?.accountType || "student",
       institutionCategory: callerIsAdmin
         ? cleanStr(req.body?.institutionCategory ?? prev?.institutionCategory ?? "", 60)
