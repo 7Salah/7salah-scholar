@@ -794,7 +794,7 @@ async function startServer() {
   app.get("/api/directory", (req, res) => {
     const q = cleanStr(req.query.q, 80).toLowerCase();
     const field = cleanStr(req.query.field, 80).toLowerCase();
-    let list = Object.values(store.profiles);
+    let list = Object.values(store.profiles).filter((profile) => !profile.banned);
     if (field) {
       list = list.filter((p) => (p.field || "").toLowerCase().includes(field));
     }
@@ -827,8 +827,9 @@ async function startServer() {
     let profile =
       store.profiles[rawKey] ||
       Object.values(store.profiles).find(
-        (p) => p.id.toLowerCase() === key || p.username.toLowerCase() === key
+        (p) => !p.banned && (p.id.toLowerCase() === key || p.username.toLowerCase() === key)
       );
+    if (profile?.banned) profile = undefined;
     if (!profile) {
       const fromPost = store.posts.find(
         (p) =>
