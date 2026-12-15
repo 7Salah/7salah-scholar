@@ -117,3 +117,15 @@ Compatibility note: owners of legacy records whose stored IDs are not Firebase U
 Remaining P1 paths requiring review include directory upsert, community post/media creation, likes/comments, connection request/respond/list, and room listing. Real Firebase/Supabase integration, Realtime/RLS, media upload, and private-room/group end-to-end tests are still outstanding.
 
 These changes have not been deployed, and no production database changes were made.
+
+## Additional remediation — 2026-12-15
+
+The next development-branch pass added Firebase-authenticated ownership checks to:
+- Directory profile upsert (profile ID is taken from the verified token; caller-supplied mismatches are rejected).
+- Community post creation, media upload, likes, and comments (actor identity is the verified Firebase UID).
+- Connection listing, request creation, and response (users can read only their own connections; only the recipient can accept or decline).
+- Study-room listing (private rooms are visible only to their authenticated host; public rooms remain public).
+
+The legacy global network client now attaches a fresh Firebase ID token when available. React publishing, media upload, liking/commenting, and connection request paths also attach tokens. Guest publishing and social mutations now require sign-in.
+
+These changes are source-level changes only. They have not yet been confirmed by a full local build or end-to-end runtime test. No production database changes or deployment were performed.
