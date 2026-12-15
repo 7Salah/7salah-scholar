@@ -15,6 +15,7 @@ import {
   type InstitutionFacultyJson
 } from "./db/schema.ts";
 import { getOrCreateUser, isSqlAdmin } from "./db/users.ts";
+import { isConfiguredAdminEmail } from "./account-routes.ts";
 import { adminAuth } from "./lib/firebase-admin.ts";
 import { requireAuth, type AuthRequest } from "./middleware/auth.ts";
 import { seedInstitutions } from "../scripts/seed-institutions.ts";
@@ -1003,6 +1004,15 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
           return;
         }
       } else {
+        // Never let an arbitrary first account bootstrap administrator privileges.
+        // Without a passcode, only a verified allowlisted admin email may claim the first admin.
+        if (!isConfiguredAdminEmail(email, req.user!.email_verified)) {
+          res.status(403).json({
+            code: "ADMIN_BOOTSTRAP_DISABLED",
+            error: "Admin bootstrap requires a configured passcode or a verified allowlisted admin email."
+          });
+          return;
+        }
         const [{ adminCount }] = await db
           .select({ adminCount: count() })
           .from(users)
