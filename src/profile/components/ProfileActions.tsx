@@ -1,4 +1,4 @@
-import { ArrowLeft, MessageSquare, Pencil, Share2, UserCheck, UserPlus } from "lucide-react";
+import { ArrowLeft, Pencil, Share2, UserCheck, UserPlus } from "lucide-react";
 import type { ProfileCopy } from "../i18n";
 
 interface ProfileActionsProps {
@@ -8,7 +8,6 @@ interface ProfileActionsProps {
   onEdit: () => void;
   onShare: () => void;
   onConnectRequest: () => void;
-  onMessage?: () => void;
   onBackToOwner?: () => void;
 }
 
@@ -19,7 +18,6 @@ export function ProfileActions({
   onEdit,
   onShare,
   onConnectRequest,
-  onMessage,
   onBackToOwner
 }: ProfileActionsProps) {
   if (isOwner) {
@@ -50,7 +48,7 @@ export function ProfileActions({
 
   return (
     <div className="mt-3.5 px-2.5 sm:px-6 pb-4 sm:pb-5 space-y-2">
-      <div className={`grid ${onMessage ? "grid-cols-3" : "grid-cols-2"} gap-2.5`}>
+      <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={onConnectRequest>
@@ -75,16 +73,6 @@ export function ProfileActions({
           </span>
         </button>
 
-        {onMessage && (
-          <button
-            type="button"
-            onClick={onMessage}
-            className="min-h-[46px] px-2 sm:px-4 rounded-2xl font-extrabold text-[13px] sm:text-[15px] bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-card)] hover:border-[#D4AE74] flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
-          >
-            <MessageSquare className="w-4 h-4 shrink-0 text-[#0E1546] dark:text-[#D4AE74]" aria-hidden="true" />
-            <span>{copy.message}</span>
-          </button>
-        )}
         <button
           type="button"
           onClick={onShare}
