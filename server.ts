@@ -1757,8 +1757,9 @@ async function startServer() {
   app.post("/api/groups", requireAuth, (req: AuthRequest, res) => {
     const title = cleanStr(req.body?.title, 100);
     const creatorId = req.user!.uid;
-    const creatorName = cleanStr(req.body?.creatorName || "Researcher", 80);
-    const creatorHandle = cleanHandle(req.body?.creatorHandle || "scholar");
+    const creatorProfile = store.profiles[creatorId];
+    const creatorName = cleanStr(creatorProfile?.name || (req.user as any).name || req.user!.email || "Researcher", 80);
+    const creatorHandle = cleanHandle(creatorProfile?.username || req.user!.email?.split("@")[0] || creatorId);
     if (!title) {
       res.status(400).json({ error: "Group title is required" });
       return;
@@ -1893,58 +1894,30 @@ async function startServer() {
     return res.json({ ok: true, denied: true });
   });
 
-  app.post("/api/groups/join", async (req, res) => {
-    const auth = await resolveOptionalAuth(req);
-    if (auth.invalidToken) return res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+  app.post("/api/groups/join", requireAuth, (req: AuthRequest, res) => {
     const groupId = cleanStr(req.body?.groupId, 100);
     const inviteCode = cleanStr(req.body?.inviteCode, 20).toUpperCase();
-    // Use the verified identity whenever a valid token is supplied; never trust a body userId in that case.
-    const userId = auth.user?.uid || cleanStr(req.body?.userId || "anon", 100);
-    const name = cleanStr(auth.user?.name || auth.user?.email || req.body?.name || "Researcher", 80);
-    const handle = cleanHandle(auth.user?.email?.split("@")[0] || req.body?.handle || "scholar");
-    const group = store.groups.find(
-      (g) => (groupId && g.id === groupId) || (inviteCode && g.inviteCode.toUpperCase() === inviteCode)
-    );
-    if (!group) {
-      res.status(404).json({ error: "Group not found" });
-      return;
-    }
+    const userId = req.user!.uid;
+    const group = store.groups.find((g) => (groupId && g.id === groupId) || (inviteCode && g.inviteCode.toUpperCase() === inviteCode));
+    if (!group) return res.status(404).json({ error: "Group not found" });
     if (group.visibility === "private" && inviteCode !== group.inviteCode.toUpperCase()) {
-      res.status(403).json({ code: "INVITE_REQUIRED", error: "A valid invite code is required for this private group." });
-      return;
+      return res.status(403).json({ code: "INVITE_REQUIRED", error: "A valid invite code is required for this private group." });
     }
-    if (!group.members.some((m) => m.id === userId)) {
-      group.members.push({ id: userId, name, handle, joinedAt: Date.now() });
+    if (!group.members.some((member) => member.id === userId)) {
+      const profile = store.profiles[userId];
+      group.members.push({ id: userId, name: cleanStr(profile?.name || (req.user as any).name || req.user!.email || "Scholar", 80), handle: cleanHandle(profile?.username || req.user!.email?.split("@")[0] || userId), joinedAt: Date.now() });
       group.lastAt = Date.now();
       scheduleSave();
     }
     const { inviteCode: _inviteCode, creatorId: _creatorId, verifiedMemberLinks: _links, membershipLinkRequests: _requests, ...safeGroup } = group;
-    res.json({ group: safeGroup });
+    return res.json({ group: safeGroup });
   });
 
-  app.get("/api/groups/:id/tasks", async (req, res) => {
+    app.get("/api/groups/:id/tasks", requireAuth, (req: AuthRequest, res) => {
     const group = store.groups.find((g) => g.id === req.params.id);
-    if (!group) {
-      res.status(404).json({ error: "Group not found" });
-      return;
-    }
-    const auth = await resolveOptionalAuth(req);
-    if (auth.invalidToken) {
-      res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
-      return;
-    }
-    if (group.visibility === "private" && !auth.user) {
-      return res.status(403).json({ code: "VERIFIED_MEMBERSHIP_REQUIRED", error: "A verified account is required to access private group tasks." });
-    }
-    const peerId = cleanStr(req.query.peerId, 100);
-    const isMember = auth.user
-      ? isVerifiedGroupMember(group, auth.user.uid)
-      : group.members.some((member) => member.id === peerId);
-    if (!isMember) {
-      res.status(403).json({ error: "Group membership required" });
-      return;
-    }
-    const verifiedUid = auth.user?.uid || "";
+    if (!group) return res.status(404).json({ error: "Group not found" });
+    const uid = req.user!.uid;
+    if (!isVerifiedGroupMember(group, uid)) return res.status(403).json({ error: "Verified group membership required" });
     const tasks = (store.groupTasks[group.id] || []).map((task) => {
       const { verifiedProgress: _progress, challenge: _challenge, ...publicTask } = task;
       const publicChallenge = task.challenge
@@ -1953,36 +1926,23 @@ async function startServer() {
       return {
         ...publicTask,
         ...(publicChallenge ? { challenge: publicChallenge } : {}),
-        verifiedCompletedByMe: Boolean(verifiedUid && task.verifiedProgress?.[verifiedUid]),
+        verifiedCompletedByMe: Boolean(task.verifiedProgress?.[uid]),
         verifiedCompletedCount: Object.keys(task.verifiedProgress || {}).length,
-        isTaskCreator: Boolean(verifiedUid && (task.createdBy === verifiedUid || task.createdBy === getVerifiedLegacyMemberId(group, verifiedUid))),
-        challengeCreatedByMe: Boolean(verifiedUid && task.challenge?.createdBy === verifiedUid)
+        isTaskCreator: Boolean(task.createdBy === uid || task.createdBy === getVerifiedLegacyMemberId(group, uid)),
+        challengeCreatedByMe: Boolean(task.challenge?.createdBy === uid)
       };
     });
     res.json({ tasks });
   });
 
-  app.post("/api/groups/:id/tasks", async (req, res) => {
+    app.post("/api/groups/:id/tasks", requireAuth, (req: AuthRequest, res) => {
     const group = store.groups.find((g) => g.id === req.params.id);
-    const auth = await resolveOptionalAuth(req);
-    if (auth.invalidToken) return res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
-    const userId = auth.user?.uid || cleanStr(req.body?.userId, 100);
+    if (!group) return res.status(404).json({ error: "Group not found" });
+    const userId = req.user!.uid;
+    if (!isVerifiedGroupMember(group, userId)) return res.status(403).json({ error: "Verified group membership required" });
     const title = cleanStr(req.body?.title, 140);
-    if (!group) {
-      res.status(404).json({ error: "Group not found" });
-      return;
-    }
-    if (group.visibility === "private" && !auth.user) {
-      return res.status(403).json({ code: "VERIFIED_MEMBERSHIP_REQUIRED", error: "A verified account is required to create tasks in private groups." });
-    }
-    if (!(auth.user ? isVerifiedGroupMember(group, auth.user.uid) : group.members.some((member) => member.id === userId))) {
-      res.status(403).json({ error: "Group membership required" });
-      return;
-    }
-    if (!title) {
-      res.status(400).json({ error: "Task title is required" });
-      return;
-    }
+    if (!title) return res.status(400).json({ error: "Task title is required" });
+    const profile = store.profiles[userId];
     const task: GroupTaskRecord = {
       id: "gtask_" + crypto.randomUUID(),
       groupId: group.id,
@@ -1990,7 +1950,7 @@ async function startServer() {
       subject: cleanStr(req.body?.subject, 80),
       dueAt: cleanStr(req.body?.dueAt, 40) || null,
       createdBy: userId,
-      creatorName: cleanStr(req.body?.creatorName || "Scholar", 80),
+      creatorName: cleanStr(profile?.name || (req.user as any).name || req.user!.email || "Scholar", 80),
       completedBy: [],
       createdAt: Date.now(),
       updatedAt: Date.now()
@@ -2003,41 +1963,22 @@ async function startServer() {
     res.status(201).json({ task });
   });
 
-  app.post("/api/groups/:id/tasks/:taskId/progress", async (req, res) => {
-    const auth = await resolveOptionalAuth(req);
-    if (auth.invalidToken) return res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+    app.post("/api/groups/:id/tasks/:taskId/progress", requireAuth, (req: AuthRequest, res) => {
     const group = store.groups.find((g) => g.id === req.params.id);
-    const userId = auth.user?.uid || cleanStr(req.body?.userId, 100);
-    if (!group) {
-      res.status(404).json({ error: "Group not found" });
-      return;
-    }
-    if (group.visibility === "private" && !auth.user) {
-      return res.status(403).json({ code: "VERIFIED_MEMBERSHIP_REQUIRED", error: "A verified account is required to update private group task progress." });
-    }
-    const isMember = auth.user
-      ? isVerifiedGroupMember(group, auth.user.uid)
-      : group.members.some((member) => member.id === userId);
-    if (!isMember) {
-      res.status(403).json({ error: "Group membership required" });
-      return;
-    }
+    if (!group) return res.status(404).json({ error: "Group not found" });
+    const userId = req.user!.uid;
+    if (!isVerifiedGroupMember(group, userId)) return res.status(403).json({ error: "Verified group membership required" });
     const task = (store.groupTasks[group.id] || []).find((item) => item.id === req.params.taskId);
-    if (!task) {
-      res.status(404).json({ error: "Task not found" });
-      return;
-    }
+    if (!task) return res.status(404).json({ error: "Task not found" });
     const completed = req.body?.completed === true;
-    task.completedBy = completed
-      ? Array.from(new Set([...task.completedBy, userId]))
-      : task.completedBy.filter((id) => id !== userId);
+    task.completedBy = completed ? Array.from(new Set([...task.completedBy, userId])) : task.completedBy.filter((id) => id !== userId);
     task.updatedAt = Date.now();
     group.lastAt = Date.now();
     scheduleSave();
     res.json({ task });
   });
 
-  // ---- Verified individual group competition (Firebase UID + peer challenge) ----
+    // ---- Verified individual group competition (Firebase UID + peer challenge) ----
   app.post("/api/groups/:id/tasks/:taskId/challenge", requireAuth, (req: AuthRequest, res) => {
     const uid = req.user!.uid;
     const group = store.groups.find((item) => item.id === req.params.id);
