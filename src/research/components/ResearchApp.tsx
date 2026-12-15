@@ -1475,7 +1475,7 @@ export const ResearchApp: React.FC = () => {
         </div>
       </footer>
 
-      {/* Fixed Bottom Navigation Bar on mobile (<768px) — Strictly 5 Unified Active SPA Tabs */}
+      {/* Fixed Bottom Navigation Bar on mobile (<768px) — 6 Unified Active SPA Tabs */}
       <nav
         aria-label="Mobile navigation"
         dir={appLang === "ar" ? "rtl" : "ltr"}
