@@ -289,3 +289,8 @@ The repository contains at least two group-RPC generations: the legacy `members.
 ### Updated status
 
 The persistence and RPC inventories are now documented from repository source. Live Render storage configuration, actual production JSON snapshots/backups, the live Supabase function catalog, and browser/runtime behavior remain **NOT VERIFIED**. No application code, SQL, production data, paid resource, merge, or deployment was changed by this review.
+
+
+### Additional core-schema cross-check: `chat.sql`
+
+The branch's `chat.sql` was also inspected after the first inventory update. It defines the newer `conversation_members(conversation_id, user_id, role)` relation and `messages.conversation_id`, and its `touch_conv()` trigger reads `NEW.conversation_id`. It does not define any of the group creation/join RPCs listed above. This reinforces that `chat.sql` is a core chat-schema source, while group RPC definitions are split across separate schema/repair files. The checked-in SQL files are not evidence of which exact definitions are currently deployed.
