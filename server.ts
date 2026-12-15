@@ -1035,27 +1035,24 @@ async function startServer() {
     return undefined;
   };
 
-  app.post("/api/directory/upsert", async (req, res) => {
-    const id = cleanStr(req.body?.id, 100);
-    if (!id) {
-      res.status(400).json({ error: "Missing profile id" });
+  app.post("/api/directory/upsert", requireAuth, (req: AuthRequest, res) => {
+    const id = req.user!.uid;
+    const suppliedId = cleanStr(req.body?.id, 100);
+    if (suppliedId && suppliedId !== id) {
+      res.status(403).json({ code: "PROFILE_ID_MISMATCH", error: "A profile can only be updated by its authenticated owner." });
       return;
     }
-    const authRes = await resolveOptionalAuth(req);
-    const callerIsAdmin = Boolean(
-      authRes.user && isConfiguredAdminEmail(authRes.user.email, authRes.user.email_verified)
-    );
+    const callerIsAdmin = isConfiguredAdminEmail(req.user!.email, req.user!.email_verified);
     const prev = store.profiles[id];
     const hasAvatarUrl = Object.prototype.hasOwnProperty.call(req.body || {}, "avatarUrl");
     const hasCoverUrl = Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl");
     const instIdRaw = Number(req.body?.institutionId);
     const username = cleanHandle(req.body?.username || prev?.username || id);
-    const isAdminAccount =
-      (callerIsAdmin && authRes.user?.uid === id) || username.toLowerCase() === "208sportiv";
+    const isAdminAccount = callerIsAdmin && req.user!.uid === id;
     const next: ScholarProfile = {
       id,
       username,
-      name: cleanStr(req.body?.name || prev?.name || "Researcher", 80),
+      name: cleanStr(req.body?.name || req.user!.name || req.user!.email || prev?.name || "Researcher", 80),
       field: cleanStr(req.body?.field ?? prev?.field ?? "", 80),
       researchField: cleanStr(req.body?.researchField ?? prev?.researchField ?? "", 120),
       university: cleanStr(req.body?.university ?? prev?.university ?? "", 140),
@@ -1068,7 +1065,7 @@ async function startServer() {
       avatar: cleanStr(req.body?.avatar ?? prev?.avatar ?? "🎓", 8),
       avatarUrl: hasAvatarUrl ? cleanImageRef(req.body?.avatarUrl) : prev?.avatarUrl,
       coverUrl: hasCoverUrl ? cleanImageRef(req.body?.coverUrl) : prev?.coverUrl,
-      verified: isAdminAccount ? true : callerIsAdmin ? Boolean(req.body?.verified ?? prev?.verified) : Boolean(prev?.verified),
+      verified: isAdminAccount ? true : Boolean(prev?.verified),
       influentialVerified: callerIsAdmin && typeof req.body?.influentialVerified === "boolean"
         ? req.body.influentialVerified
         : prev?.influentialVerified,
@@ -1104,38 +1101,44 @@ async function startServer() {
     });
   });
 
+  
+
   // ---- Peer-to-Peer Academic Connection Requests ----
-  app.get("/api/connections", (req, res) => {
-    const peerId = cleanStr(req.query.peerId, 100);
-    if (!peerId) {
-      res.json({ connections: [], incoming: [], outgoing: [], accepted: [] });
-      return;
-    }
-    const mine = store.connections.filter(
-      (c) => c.fromId === peerId || c.toId === peerId
-    );
+  app.get("/api/connections", requireAuth, (req: AuthRequest, res) => {
+    const peerId = req.user!.uid;
+    const mine = store.connections.filter((c) => c.fromId === peerId || c.toId === peerId);
     const incoming = mine.filter((c) => c.toId === peerId && c.status === "pending");
     const outgoing = mine.filter((c) => c.fromId === peerId && c.status === "pending");
     const accepted = mine.filter((c) => c.status === "accepted");
     res.json({ connections: mine, incoming, outgoing, accepted });
   });
 
-  app.post("/api/connections/request", (req, res) => {
-    const fromId = cleanStr(req.body?.fromId, 100);
+  
+
+    app.post("/api/connections/request", requireAuth, (req: AuthRequest, res) => {
+    const fromId = req.user!.uid;
     const toId = cleanStr(req.body?.toId, 100);
-    if (!fromId || !toId || fromId === toId) {
-      res.status(400).json({ error: "Valid fromId and toId are required" });
+    if (!toId || fromId === toId) {
+      res.status(400).json({ error: "A valid target profile is required." });
       return;
     }
+    const target = store.profiles[toId];
+    if (!target) {
+      res.status(404).json({ error: "Target profile not found." });
+      return;
+    }
+    const fromProfile = store.profiles[fromId];
     const existing = store.connections.find(
       (c) =>
         (c.fromId === fromId && c.toId === toId) ||
         (c.fromId === toId && c.toId === fromId)
     );
     if (existing) {
-      if (existing.status === "declined") {
+      if (existing.status === "declined" && existing.toId === fromId) {
         existing.fromId = fromId;
         existing.toId = toId;
+        existing.fromName = cleanStr(fromProfile?.name || req.user!.name || "Researcher", 80);
+        existing.fromHandle = cleanHandle(fromProfile?.username || fromId);
         existing.status = "pending";
         existing.updatedAt = Date.now();
         scheduleSave();
@@ -1146,80 +1149,76 @@ async function startServer() {
     const rec: ConnectionRecord = {
       id: "conn_" + crypto.randomUUID(),
       fromId,
-      fromName: cleanStr(req.body?.fromName || "Researcher", 80),
-      fromHandle: cleanHandle(req.body?.fromHandle || fromId),
-      fromField: cleanStr(req.body?.fromField || "", 80),
-      fromUniversity: cleanStr(req.body?.fromUniversity || "", 100),
+      fromName: cleanStr(fromProfile?.name || req.user!.name || req.user!.email || "Researcher", 80),
+      fromHandle: cleanHandle(fromProfile?.username || fromId),
+      fromField: cleanStr(fromProfile?.field || "", 80),
+      fromUniversity: cleanStr(fromProfile?.university || "", 100),
       toId,
-      toName: cleanStr(req.body?.toName || "Researcher", 80),
-      toHandle: cleanHandle(req.body?.toHandle || toId),
-      toField: cleanStr(req.body?.toField || "", 80),
+      toName: cleanStr(target.name || "Researcher", 80),
+      toHandle: cleanHandle(target.username || toId),
+      toField: cleanStr(target.field || "", 80),
       status: "pending",
       createdAt: Date.now(),
       updatedAt: Date.now()
     };
     store.connections.unshift(rec);
     scheduleSave();
-    // Notify online target peer in real time
     const targets = onlinePeers.get(toId);
     if (targets) {
-      for (const peer of targets) {
-        sendWs(peer.ws, { type: "connection:request", connection: rec });
-      }
+      for (const peer of targets) sendWs(peer.ws, { type: "connection:request", connection: rec });
     }
     res.json({ connection: rec });
   });
 
-  app.post("/api/connections/respond", (req, res) => {
+  
+
+    app.post("/api/connections/respond", requireAuth, (req: AuthRequest, res) => {
     const id = cleanStr(req.body?.id, 100);
-    const peerId = cleanStr(req.body?.peerId, 100);
-    const action = req.body?.action === "accept" ? "accepted" : "declined";
+    const action = req.body?.action === "accept" ? "accepted" : req.body?.action === "decline" ? "declined" : null;
     const rec = store.connections.find((c) => c.id === id);
     if (!rec) {
       res.status(404).json({ error: "Connection request not found" });
       return;
     }
-    if (rec.toId !== peerId && rec.fromId !== peerId) {
-      res.status(403).json({ error: "Not authorized" });
+    if (!action || rec.toId !== req.user!.uid) {
+      res.status(403).json({ error: "Only the recipient can accept or decline this request." });
       return;
     }
     rec.status = action;
     rec.updatedAt = Date.now();
     scheduleSave();
-    const otherId = rec.fromId === peerId ? rec.toId : rec.fromId;
-    const targets = onlinePeers.get(otherId);
+    const targets = onlinePeers.get(rec.fromId);
     if (targets) {
-      for (const peer of targets) {
-        sendWs(peer.ws, { type: "connection:updated", connection: rec });
-      }
+      for (const peer of targets) sendWs(peer.ws, { type: "connection:updated", connection: rec });
     }
     res.json({ connection: rec });
   });
 
-  // ---- Study Rooms & Scheduling ----
-  app.get("/api/rooms", (req, res) => {
-    const field = cleanStr(req.query.field, 80).toLowerCase();
-    const peerId = cleanStr(req.query.peerId, 100);
-    let rooms = store.rooms.filter(
-      (r) => r.visibility === "public" || r.hostId === peerId
-    );
-    if (field) {
-      rooms = rooms.filter((r) => (r.field || "").toLowerCase().includes(field));
+  
+
+    // ---- Study Rooms & Scheduling ----
+  app.get("/api/rooms", async (req, res) => {
+    const auth = await resolveOptionalAuth(req);
+    if (auth.invalidToken) {
+      res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+      return;
     }
+    const field = cleanStr(req.query.field, 80).toLowerCase();
+    const viewerId = auth.user?.uid || "";
+    let rooms = store.rooms.filter((r) => r.visibility === "public" || Boolean(viewerId && r.hostId === viewerId));
+    if (field) rooms = rooms.filter((r) => (r.field || "").toLowerCase().includes(field));
     const enriched = rooms
-      .map((r) => ({
-        ...r,
-        activeParticipants: getRoomParticipants(r.id)
-      }))
+      .map((r) => ({ ...r, activeParticipants: getRoomParticipants(r.id) }))
       .sort((a, b) => {
         const diff = b.activeParticipants.length - a.activeParticipants.length;
-        if (diff !== 0) return diff;
-        return b.createdAt - a.createdAt;
+        return diff !== 0 ? diff : b.createdAt - a.createdAt;
       });
     res.json({ rooms: enriched });
   });
 
-  app.get("/api/rooms/:idOrCode", async (req, res) => {
+  
+
+    app.get("/api/rooms/:idOrCode", async (req, res) => {
     const auth = await resolveOptionalAuth(req);
     if (auth.invalidToken) {
       res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
@@ -1392,36 +1391,23 @@ async function startServer() {
     return undefined;
   };
 
-  app.post("/api/community/media", (req, res) => {
-    const userId = cleanStr(req.body?.userId || "anon", 100);
+  app.post("/api/community/media", requireAuth, (req: AuthRequest, res) => {
+    const userId = req.user!.uid;
     if (isUserBanned(userId)) {
-      res.status(403).json({
-        code: "USER_BANNED",
-        error: "تم تقييد هذا الحساب من رفع الوسائط أو النشر من قِبل الإدارة."
-      });
+      res.status(403).json({ code: "USER_BANNED", error: "تم تقييد هذا الحساب من رفع الوسائط أو النشر من قِبل الإدارة." });
       return;
     }
     const rawDataUrl = typeof req.body?.dataUrl === "string" ? req.body.dataUrl.trim() : "";
-    const match = rawDataUrl.match(
-      /^data:(image\/(?:jpeg|jpg|png|webp|gif)|video\/(?:mp4|webm|quicktime));base64,([A-Za-z0-9+/=\r\n]+)$/i
-    );
+    const match = rawDataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp|gif)|video\/(?:mp4|webm|quicktime));base64,([A-Za-z0-9+/=\r\n]+)$/i);
     if (!match) {
-      res.status(400).json({
-        error: "صيغة الملف غير مدعومة. المسموح: JPG / PNG / WEBP / GIF أو فيديو MP4 / WEBM / MOV."
-      });
+      res.status(400).json({ error: "صيغة الملف غير مدعومة. المسموح: JPG / PNG / WEBP / GIF أو فيديو MP4 / WEBM / MOV." });
       return;
     }
     const mime = match[1].toLowerCase();
     const isVideo = mime.startsWith("video/");
     const extMap: Record<string, string> = {
-      "image/jpeg": "jpg",
-      "image/jpg": "jpg",
-      "image/png": "png",
-      "image/webp": "webp",
-      "image/gif": "gif",
-      "video/mp4": "mp4",
-      "video/webm": "webm",
-      "video/quicktime": "mov"
+      "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp",
+      "image/gif": "gif", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov"
     };
     const ext = extMap[mime];
     if (!ext) {
@@ -1432,11 +1418,7 @@ async function startServer() {
     const buf = Buffer.from(b64Clean, "base64");
     const maxBytes = isVideo ? 25 * 1024 * 1024 : 8 * 1024 * 1024;
     if (!buf.length || buf.length > maxBytes) {
-      res.status(413).json({
-        error: isVideo
-          ? "حجم الفيديو يتجاوز الحد الأقصى المسموح (25 MB)."
-          : "حجم الصورة يتجاوز الحد الأقصى المسموح (8 MB)."
-      });
+      res.status(413).json({ error: isVideo ? "حجم الفيديو يتجاوز الحد الأقصى المسموح (25 MB)." : "حجم الصورة يتجاوز الحد الأقصى المسموح (8 MB)." });
       return;
     }
     try {
@@ -1449,133 +1431,19 @@ async function startServer() {
         return;
       }
       fs.writeFileSync(targetPath, buf);
-      res.json({
-        mediaUrl: `/uploads/${filename}`,
-        mediaType: isVideo ? "video" : "image",
-        sizeBytes: buf.length
-      });
+      res.json({ mediaUrl: `/uploads/${filename}`, mediaType: isVideo ? "video" : "image", sizeBytes: buf.length });
     } catch (err) {
       console.error("[community:media]", err);
       res.status(500).json({ error: "تعذر حفظ الملف المرفق على الخادم." });
     }
   });
 
-  app.get("/api/community/feed", (req, res) => {
-    const field = cleanStr(req.query.field, 80).toLowerCase();
-    const kind = cleanStr(req.query.kind, 32).toLowerCase();
-    const q = cleanStr(req.query.q, 80).toLowerCase();
-    let list = store.posts.slice();
-    if (field) {
-      list = list.filter((p) => (p.field || "").toLowerCase().includes(field));
-    }
-    if (kind) {
-      list = list.filter((p) => p.kind === kind);
-    }
-    if (q) {
-      list = list.filter((p) =>
-        [p.title, p.body, p.field, p.authorName, p.authorHandle].some((x) =>
-          (x || "").toLowerCase().includes(q)
-        )
-      );
-    }
-    list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt - a.createdAt);
-    const safePosts = list.slice(0, 60).map(({ viewers: _v, ...rest }) => {
-      const authorProf = store.profiles[rest.userId];
-      const authorSnap = authorProf ? buildUserIntegritySnapshot(authorProf) : null;
-      return {
-        ...rest,
-        authorVerified: Boolean(authorProf?.verified),
-        authorAvatarUrl: authorProf?.avatarUrl,
-        authorLevel: authorProf?.level || "",
-        isInfluentialVerified: Boolean(authorSnap?.isInfluentialVerified),
-        views: rest.views || 0,
-        pinned: Boolean(rest.pinned)
-      };
-    });
-    res.json({ posts: safePosts });
-  });
+  
 
-  app.get("/api/community/reels", (req, res) => {
-    const scope = cleanStr(req.query.scope, 24).toLowerCase() === "friends" ? "friends" : "suggested";
-    const peerId = cleanStr(req.query.peerId, 100);
-    const field = cleanStr(req.query.field, 80).toLowerCase();
-    const q = cleanStr(req.query.q, 80).toLowerCase();
-
-    const friendIds = new Set<string>();
-    if (peerId) {
-      friendIds.add(peerId);
-      for (const c of store.connections) {
-        if (c.status === "accepted") {
-          if (c.fromId === peerId) friendIds.add(c.toId);
-          else if (c.toId === peerId) friendIds.add(c.fromId);
-        }
-      }
-    }
-
-    let list = store.posts.filter((p) => {
-      const authorProf = store.profiles[p.userId];
-      if (authorProf?.banned) return false;
-      const isVideoPost =
-        p.kind === "reel" ||
-        p.kind === "video" ||
-        p.mediaType === "video" ||
-        Boolean(p.videoUrl);
-      if (!isVideoPost) return false;
-      if (scope === "friends") {
-        return peerId ? friendIds.has(p.userId) : false;
-      }
-      return true;
-    });
-
-    if (field) {
-      list = list.filter((p) => (p.field || p.authorField || "").toLowerCase().includes(field));
-    }
-    if (q) {
-      list = list.filter((p) =>
-        [p.title, p.body, p.field, p.authorName, p.authorHandle].some((x) =>
-          (x || "").toLowerCase().includes(q)
-        )
-      );
-    }
-
-    list.sort((a, b) => {
-      const aFriendScore = scope === "suggested" && friendIds.has(a.userId) ? 1 : 0;
-      const bFriendScore = scope === "suggested" && friendIds.has(b.userId) ? 1 : 0;
-      return (
-        (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
-        bFriendScore - aFriendScore ||
-        b.createdAt - a.createdAt
-      );
-    });
-
-    const reels = list.slice(0, 40).map(({ viewers: _v, ...rest }) => {
-      const authorProf = store.profiles[rest.userId];
-      const authorSnap = authorProf
-        ? buildUserIntegritySnapshot(authorProf)
-        : buildUserIntegritySnapshot({ id: rest.userId, verified: false, banned: false });
-      return {
-        ...rest,
-        authorVerified: Boolean(authorProf?.verified),
-        authorAvatarUrl: authorProf?.avatarUrl,
-        authorLevel: authorProf?.level || "",
-        authorXp: authorSnap.xp,
-        isInfluentialVerified: Boolean(authorSnap.isInfluentialVerified),
-        isFriend: peerId ? friendIds.has(rest.userId) : false,
-        views: rest.views || 0,
-        pinned: Boolean(rest.pinned)
-      };
-    });
-
-    res.json({ reels });
-  });
-
-  app.post("/api/community/posts", (req, res) => {
-    const userId = cleanStr(req.body?.userId || "anon", 100);
+    app.post("/api/community/posts", requireAuth, (req: AuthRequest, res) => {
+    const userId = req.user!.uid;
     if (isUserBanned(userId)) {
-      res.status(403).json({
-        code: "USER_BANNED",
-        error: "تم تقييد هذا الحساب من النشر في المجتمع من قِبل الإدارة."
-      });
+      res.status(403).json({ code: "USER_BANNED", error: "تم تقييد هذا الحساب من النشر في المجتمع من قِبل الإدارة." });
       return;
     }
     const title = cleanStr(req.body?.title, 180);
@@ -1585,17 +1453,7 @@ async function startServer() {
       res.status(400).json({ error: "Title, content, or media is required" });
       return;
     }
-    const allowedKinds = new Set([
-      "post",
-      "question",
-      "research",
-      "deck",
-      "transcript",
-      "experience",
-      "video",
-      "moment",
-      "reel"
-    ]);
+    const allowedKinds = new Set(["post", "question", "research", "deck", "transcript", "experience", "video", "moment", "reel"]);
     const kind = allowedKinds.has(req.body?.kind) ? req.body.kind : "post";
     const mediaType: "image" | "video" | undefined =
       req.body?.mediaType === "video" || kind === "reel"
@@ -1607,18 +1465,17 @@ async function startServer() {
               ? "video"
               : "image"
           : undefined;
-
     const prof = store.profiles[userId];
     const post: CommunityPostRecord = {
       id: "post_" + crypto.randomUUID(),
       userId,
-      authorName: cleanStr(prof?.name || req.body?.authorName || "Researcher", 80),
-      authorHandle: cleanHandle(prof?.username || req.body?.authorHandle || "scholar"),
-      authorField: cleanStr(prof?.field || req.body?.authorField || "", 80),
-      authorUniversity: cleanStr(prof?.university || req.body?.authorUniversity || "", 100),
-      authorAvatar: cleanStr(prof?.avatar || req.body?.authorAvatar || "🎓", 8),
+      authorName: cleanStr(prof?.name || req.user!.name || req.user!.email || "Researcher", 80),
+      authorHandle: cleanHandle(prof?.username || userId),
+      authorField: cleanStr(prof?.field || "", 80),
+      authorUniversity: cleanStr(prof?.university || "", 100),
+      authorAvatar: cleanStr(prof?.avatar || "🎓", 8),
       kind,
-      field: cleanStr(req.body?.field || req.body?.authorField || "", 80),
+      field: cleanStr(req.body?.field || prof?.field || "", 80),
       title: title || (body ? body.slice(0, 90) : "لحظة جامعية"),
       body,
       doi: cleanStr(req.body?.doi || "", 160) || undefined,
@@ -1628,14 +1485,8 @@ async function startServer() {
       views: 0,
       viewers: [],
       pinned: false,
-      deckPayload:
-        req.body?.deckPayload && typeof req.body.deckPayload === "object"
-          ? req.body.deckPayload
-          : null,
-      transcriptPayload:
-        req.body?.transcriptPayload && typeof req.body.transcriptPayload === "object"
-          ? req.body.transcriptPayload
-          : null,
+      deckPayload: req.body?.deckPayload && typeof req.body.deckPayload === "object" ? req.body.deckPayload : null,
+      transcriptPayload: req.body?.transcriptPayload && typeof req.body.transcriptPayload === "object" ? req.body.transcriptPayload : null,
       likes: [],
       comments: [],
       createdAt: Date.now()
@@ -1645,20 +1496,20 @@ async function startServer() {
     scheduleSave();
     const { viewers: _v, ...safePost } = post;
     const authorSnap = prof ? buildUserIntegritySnapshot(prof) : null;
-    res.json({
-      post: {
-        ...safePost,
-        authorVerified: Boolean(prof?.verified),
-        authorAvatarUrl: prof?.avatarUrl,
-        authorLevel: prof?.level || "",
-        isInfluentialVerified: Boolean(authorSnap?.isInfluentialVerified),
-        views: 0,
-        pinned: false
-      }
-    });
+    res.json({ post: {
+      ...safePost,
+      authorVerified: Boolean(prof?.verified),
+      authorAvatarUrl: prof?.avatarUrl,
+      authorLevel: prof?.level || "",
+      isInfluentialVerified: Boolean(authorSnap?.isInfluentialVerified),
+      views: 0,
+      pinned: false
+    }});
   });
 
-  app.post("/api/community/posts/:id/view", (req, res) => {
+  
+
+    app.post("/api/community/posts/:id/view", (req, res) => {
     const post = store.posts.find((p) => p.id === req.params.id);
     if (!post) {
       res.status(404).json({ error: "Post not found" });
@@ -1691,13 +1542,13 @@ async function startServer() {
     res.json({ views: post.views || 0, counted: false, deduplicated: true });
   });
 
-  app.post("/api/community/posts/:id/like", (req, res) => {
+  app.post("/api/community/posts/:id/like", requireAuth, (req: AuthRequest, res) => {
     const post = store.posts.find((p) => p.id === req.params.id);
-    const userId = cleanStr(req.body?.userId, 100);
-    if (!post || !userId) {
-      res.status(404).json({ error: "Post or user not found" });
+    if (!post) {
+      res.status(404).json({ error: "Post not found" });
       return;
     }
+    const userId = req.user!.uid;
     const idx = post.likes.indexOf(userId);
     if (idx === -1) post.likes.push(userId);
     else post.likes.splice(idx, 1);
@@ -1705,14 +1556,13 @@ async function startServer() {
     res.json({ likes: post.likes });
   });
 
-  app.post("/api/community/posts/:id/comments", (req, res) => {
+  
+
+    app.post("/api/community/posts/:id/comments", requireAuth, (req: AuthRequest, res) => {
     const post = store.posts.find((p) => p.id === req.params.id);
-    const userId = cleanStr(req.body?.userId || "anon", 100);
+    const userId = req.user!.uid;
     if (isUserBanned(userId)) {
-      res.status(403).json({
-        code: "USER_BANNED",
-        error: "تم تقييد هذا الحساب من التعليق من قِبل الإدارة."
-      });
+      res.status(403).json({ code: "USER_BANNED", error: "تم تقييد هذا الحساب من التعليق في المجتمع من قِبل الإدارة." });
       return;
     }
     const body = cleanStr(req.body?.body, 1000);
@@ -1721,15 +1571,13 @@ async function startServer() {
       return;
     }
     const rawMentions = Array.isArray(req.body?.mentions) ? req.body.mentions : [];
-    const mentions = rawMentions
-      .slice(0, 8)
-      .map((m: unknown) => cleanHandle(String(m || "")))
-      .filter(Boolean);
+    const mentions = rawMentions.slice(0, 8).map((m: unknown) => cleanHandle(String(m || ""))).filter(Boolean);
+    const prof = store.profiles[userId];
     const comment = {
       id: "cmt_" + crypto.randomUUID(),
       userId,
-      authorName: cleanStr(req.body?.authorName || "Researcher", 80),
-      authorHandle: cleanHandle(req.body?.authorHandle || "scholar"),
+      authorName: cleanStr(prof?.name || req.user!.name || req.user!.email || "Researcher", 80),
+      authorHandle: cleanHandle(prof?.username || userId),
       body,
       ...(mentions.length ? { mentions } : {}),
       createdAt: Date.now()
@@ -1739,7 +1587,9 @@ async function startServer() {
     res.json({ comment, comments: post.comments });
   });
 
-  app.delete("/api/community/posts/:id", requireAuth, (req: AuthRequest, res) => {
+  
+
+    app.delete("/api/community/posts/:id", requireAuth, (req: AuthRequest, res) => {
     const idx = store.posts.findIndex((p) => p.id === req.params.id);
     if (idx === -1) {
       res.status(404).json({ error: "Not found" });
