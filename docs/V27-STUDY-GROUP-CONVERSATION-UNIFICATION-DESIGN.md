@@ -294,3 +294,52 @@ The persistence and RPC inventories are now documented from repository source. L
 ### Additional core-schema cross-check: `chat.sql`
 
 The branch's `chat.sql` was also inspected after the first inventory update. It defines the newer `conversation_members(conversation_id, user_id, role)` relation and `messages.conversation_id`, and its `touch_conv()` trigger reads `NEW.conversation_id`. It does not define any of the group creation/join RPCs listed above. This reinforces that `chat.sql` is a core chat-schema source, while group RPC definitions are split across separate schema/repair files. The checked-in SQL files are not evidence of which exact definitions are currently deployed.
+
+
+## 15. Live production Supabase read-only verification (2026-12-15)
+
+The following checks were run against the active `7salah-scholar` Supabase project using SELECT/catalog reads only. The paused `dafaa` project was not accessed. No DDL, DML, migration, restart, or paid resource was invoked.
+
+### Live RPC catalog
+
+All five client-referenced group RPCs exist in `public`:
+
+| Function | Live signature | Membership table used |
+|---|---|---|
+| `create_study_group` | `(ttl text, subj text, lvl text, univ text, pub boolean)` | `members(conv_id, user_id, role)` |
+| `create_group` | `(ttl text, pub boolean)` | `members(conv_id, user_id, role)` |
+| `join_group` | `(cid uuid)` | `members(conv_id, user_id)` |
+| `create_study_group_chat` | `(group_title text, is_public_group boolean)` | `conversation_members(conversation_id, user_id, role)` |
+| `join_public_group_chat` | `(cid uuid)` | `conversation_members(conversation_id, user_id, role)` |
+
+All five are `SECURITY DEFINER`. The legacy `create_study_group` enforces a daily group-creation limit of three; `create_group` and `create_study_group_chat` do not implement that same limit. The old and new creation functions also populate different metadata and membership relations.
+
+### Live table and membership findings
+
+- `members` and `conversation_members` are separate ordinary tables, not aliases or views. Both have RLS enabled; neither has FORCE ROW LEVEL SECURITY enabled.
+- The live `is_member(uuid)` helper checks only `members`. The live `is_conversation_member(uuid)` and `is_conversation_admin(uuid)` helpers check only `conversation_members`.
+- The live trigger inventory showed no trigger on `members` that mirrors changes into `conversation_members`, and no trigger on `conversation_members` that mirrors changes into `members`. The only trigger on `conversation_members` is an update guard. Therefore the two membership stores do not automatically synchronize through a table trigger.
+- At the time of this read-only check, the database contained one group conversation and two membership pairs in each table. The two sets contained the same two conversation/user pairs (zero legacy-only and zero conversation-only pairs). This is a point-in-time aggregate only; it does not prove future writes remain synchronized.
+- The modern message membership helper checks only `conversation_members`. A group created through an old RPC that writes only `members` is therefore not guaranteed to satisfy the modern chat message RLS membership check. The currently matching aggregate rows do not remove this structural risk.
+
+### Live function execution grants
+
+- `create_group`, `create_study_group`, and `join_group` are executable by `authenticated` (and service role) but not by `anon`.
+- `create_study_group_chat` and `join_public_group_chat` currently have EXECUTE granted to `PUBLIC` and `anon`, as well as `authenticated` and service role. Their bodies reject a null `auth.uid()`, but the broad EXECUTE grants still differ from the checked-in `supabase-chat-schema.sql` revokes and should be reviewed. No grant was changed during this audit.
+- RLS is enabled on `conversations`, `members`, `conversation_members`, and `messages`. The live policies use separate helpers for the two membership tables; they do not create a cross-table authorization bridge.
+
+### Live trigger and migration-history findings
+
+- The live `messages` table currently has both `msg_touch -> touch_conv()` and `trg_touch_conversation_on_message -> touch_conversation_on_message()` AFTER INSERT triggers, alongside `messages_reply_guard` BEFORE INSERT. This confirms the duplicate message-touch trigger noted earlier. The draft repair SQL remains unapplied.
+- The live `conversation_members` table has `trg_guard_conversation_member_update`; no membership synchronization trigger was found.
+- The Supabase migration-history listing returned 16 recorded migrations, with the latest listed version `20261128215056` (`seed_algerian_universities`). It did not show an explicitly named group-chat RPC migration. This does not prove no SQL was applied manually or through another deployment path; the live catalog remains authoritative for current definitions.
+
+### Updated release blockers
+
+1. The legacy and modern group RPCs write to separate membership tables, while the modern chat membership helper reads only `conversation_members`.
+2. There is no automatic membership synchronization trigger. The present matching counts are not a safe migration strategy.
+3. The two modern `SECURITY DEFINER` RPCs have broader EXECUTE grants than the checked-in schema expects.
+4. The legacy creation functions do not share the same daily limit or metadata behavior.
+5. Before any cutover, design one authoritative membership path, verify both old and new clients against it, review function grants, and test RLS with authenticated and anonymous sessions in an isolated no-cost staging environment. Do not repair production as part of this design-only pass.
+
+Live checks were read-only. Production data and schema remain unchanged.
