@@ -1133,6 +1133,7 @@ export const ResearchApp: React.FC = () => {
                 onOpenHistory={() => navigateTab("history")}
                 onOpenUniversities={() => navigateTab("universities")}
                 onOpenCommunity={() => navigateTab("community")}
+                onOpenChat={() => openChatWithTarget(null)}
                 onOpenReels={REELS_ENABLED ? () => navigateTab("reels") : undefined}
                 onOpenProfile={(handle) => navigateTab("profile", handle || null)}
               />
@@ -1151,6 +1152,7 @@ export const ResearchApp: React.FC = () => {
                 lang={appLang}
                 user={user}
                 onOpenProfile={(handle) => navigateTab("profile", handle || null)}
+                onOpenChat={(targetUserId) => openChatWithTarget(targetUserId || null)}
               />
             </Suspense>
           )}
