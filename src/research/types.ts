@@ -180,6 +180,7 @@ export interface HistoryEntry {
   levelCache?: Partial<Record<ExplanationLevel, LevelVariant>>;
   followUps?: FollowUpMessage[];
   studyPlan?: StudyPlan | null;
+  completedStudySteps?: number[];
 }
 
 export interface ResearchRequestPayload {
