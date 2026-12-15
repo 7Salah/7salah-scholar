@@ -768,9 +768,10 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     setTaskLoading((prev) => ({ ...prev, [groupId]: true }));
     try {
       const token = await getFreshIdToken();
+      if (!token) throw new Error("Authentication required.");
       const result = await fetchJsonWithTimeout<{ tasks: GroupTask[] }>(
-        `/api/groups/${encodeURIComponent(groupId)}/tasks?peerId=${encodeURIComponent(actor.id)}`,
-        token ? { headers: { Authorization: `Bearer ${token}` } } : {},
+        `/api/groups/${encodeURIComponent(groupId)}/tasks`,
+        { headers: { Authorization: `Bearer ${token}` } },
         8000
       );
       setGroupTasks((prev) => ({ ...prev, [groupId]: result.tasks || [] }));
@@ -885,18 +886,17 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     if (!draft.title.trim()) return;
     setTaskSubmitting((prev) => ({ ...prev, [groupId]: true }));
     try {
-      const token = await getFreshIdToken();
+      const token = await getFreshIdToken(true);
+      if (!token) throw new Error(lang === "ar" ? "سجّل الدخول أولًا لإنشاء مهمة." : "Sign in to create a task.");
       const result = await fetchJsonWithTimeout<{ task: GroupTask }>(
         `/api/groups/${encodeURIComponent(groupId)}/tasks`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
+            Authorization: `Bearer ${token}`
           },
           body: JSON.stringify({
-            userId: actor.id,
-            creatorName: actor.name,
             title: draft.title,
             subject: draft.subject,
             dueAt: draft.dueAt
@@ -929,12 +929,14 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
       )
     }));
     try {
+      const token = await getFreshIdToken(true);
+      if (!token) throw new Error(lang === "ar" ? "سجّل الدخول لتحديث تقدمك." : "Sign in to update your progress.");
       const result = await fetchJsonWithTimeout<{ task: GroupTask }>(
         `/api/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(task.id)}/progress`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: actor.id, completed })
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ completed })
         },
         8000
       );
@@ -998,32 +1000,16 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   const handleJoinGroup = async (groupId: string) => {
     try {
       const token = await getFreshIdToken(true);
-      if (token) {
-        await fetchJsonWithTimeout(
-          `/api/groups/${encodeURIComponent(groupId)}/join-verified`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-            body: JSON.stringify({})
-          },
-          8000
-        );
-      } else {
-        await fetchJsonWithTimeout(
-          "/api/groups/join",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              groupId,
-              userId: actor.id,
-              name: actor.name,
-              handle: actor.handle
-            })
-          },
-          8000
-        );
-      }
+      if (!token) throw new Error(lang === "ar" ? "سجّل الدخول بحسابك للانضمام إلى المجموعة." : "Sign in to join this group.");
+      await fetchJsonWithTimeout(
+        `/api/groups/${encodeURIComponent(groupId)}/join-verified`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({})
+        },
+        8000
+      );
       setJoinedGroups((prev) => ({ ...prev, [groupId]: true }));
       await Promise.all([loadGroupTasks(groupId), loadGroupLeaderboard(groupId)]);
     } catch (error) {
