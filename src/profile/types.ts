@@ -36,6 +36,8 @@ export interface AcademicInstitution {
   faculties?: AcademicFaculty[];
 }
 
+export type AccountType = "student" | "institution";
+
 export interface UserProfile {
   id: string;
   name: string;
@@ -54,6 +56,11 @@ export interface UserProfile {
   academicTitle?: string;
   /** Raw bio string including trailing #tags line serialized by joinBio */
   bio: string;
+  accountType?: AccountType;
+  institutionCategory?: string;
+  institutionVerified?: boolean;
+  welcomeMessage?: string;
+  quickReplies?: string[];
   isVerified: boolean;
   isProfessor: boolean;
   isInfluentialVerified?: boolean;
@@ -77,6 +84,9 @@ export interface FollowPerson {
   university: string;
   avatarUrl?: string;
   avatarEmoji?: string;
+  accountType?: AccountType;
+  institutionCategory?: string;
+  institutionVerified?: boolean;
   isVerified?: boolean;
   isProfessor?: boolean;
   isInfluentialVerified?: boolean;
