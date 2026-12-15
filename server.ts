@@ -2170,7 +2170,7 @@ async function startServer() {
     const options = Array.isArray(req.body?.options)
       ? req.body.options.map((item: unknown) => cleanStr(item, 120)).filter(Boolean).slice(0, 4)
       : [];
-    const normalizedOptions = options.map((option) => option.normalize("NFKC").toLocaleLowerCase());
+    const normalizedOptions = options.map((option: string) => option.normalize("NFKC").toLocaleLowerCase());
     const correctOptionIndex = req.body?.correctOptionIndex;
     if (!question || options.length < 2 || options.length > 4 ||
         new Set(normalizedOptions).size !== options.length ||
