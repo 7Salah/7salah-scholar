@@ -160,9 +160,10 @@ export function buildImmediateOwnerProfile(user: User | null, lang: Language): U
     faculty: stored?.faculty || "",
     academicTitle: stored?.academicTitle || "",
     bio: stored?.bio || "",
-    accountType: stored?.accountType === "institution" ? "institution" : "student",
-    institutionCategory: stored?.institutionCategory || undefined,
-    institutionVerified: Boolean(stored?.institutionVerified),
+    // Privileged institution status is populated only from the authenticated server response.
+    accountType: "student",
+    institutionCategory: undefined,
+    institutionVerified: false
     isVerified: Boolean(stored?.isVerified ?? user?.emailVerified),
     isProfessor: Boolean(stored?.isProfessor),
     isInfluentialVerified: Boolean(stored?.isInfluentialVerified),
