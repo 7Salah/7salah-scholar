@@ -1,0 +1,100 @@
+# 7Salah Scholar V27 — Security and Platform Audit (2026-12-15)
+
+Status: STATIC REVIEW IN PROGRESS — NOT A PRODUCTION CERTIFICATION.
+
+Scope reviewed:
+- Express API routes in `server.ts`
+- Firebase token middleware and optional-auth resolver
+- Supabase client/chat service and ChatTab integration
+- V27 build/deploy workflow definitions
+- Existing group challenge/leaderboard protections
+- Live Supabase catalog/function definitions via read-only queries
+
+No production rows, schema, RLS policies, auth settings, or storage objects were changed.
+No paid resources were created. No merge or deployment was performed.
+
+## Findings requiring remediation before public launch
+
+### P0 — Unauthenticated destructive actions and private-content access
+
+1. `DELETE /api/rooms/:id` accepts a missing `peerId`; ownership is only rejected when a non-empty peerId is supplied. A caller can omit it and the handler deletes the room and its stored messages/material.
+2. `DELETE /api/community/posts/:id` accepts a missing `userId`; the ownership check is conditional on a non-empty value. A caller can omit it and delete any post.
+3. `GET /api/groups/:id/messages` and `POST /api/groups/:id/messages` do not verify group membership or authentication. Private group messages are therefore not protected by these handlers.
+4. `GET /api/rooms/:idOrCode` returns room messages and shared material without checking whether a room is private or whether the caller is authorized.
+
+Recommended fix: derive identity only from a verified Firebase token; require authentication for mutations; compare the verified UID to the stored owner/member; enforce private-group and private-room membership on every read/write path. Keep guest read-only access only where explicitly intended.
+
+### P1 — Client-supplied identity trusted by write routes
+
+The following handlers accept body/query IDs rather than deriving identity from a verified token:
+- `POST /api/directory/upsert`
+- `POST /api/community/posts`
+- `POST /api/community/media`
+- `POST /api/community/posts/:id/like`
+- `POST /api/community/posts/:id/comments`
+- `POST /api/connections/request`
+- `POST /api/connections/respond`
+- `POST /api/rooms`
+- `POST /api/groups/:id/messages`
+
+Examples of impact:
+- Directory upsert can update public profile fields for an arbitrary supplied profile ID, even though privilege/verification flags are partly protected.
+- Connection response authorization depends on a caller-supplied peerId.
+- Room creation accepts caller-supplied hostId, while deletion can omit peerId.
+- Community actions can be attributed to another supplied user ID.
+
+Recommended fix: require Firebase auth for account-bound actions, bind the authenticated UID to the record, and add server-side rate limits and payload-size controls. Keep anonymous/guest content only with a distinct server-issued guest identity and explicit moderation rules.
+
+### P1 — Chat identity is not unified
+
+`ChatTab` receives the Firebase user but uses a separate Supabase Auth session for sign-in, sign-up, and magic links. This creates the extra chat account flow the product requirements aim to avoid.
+
+The linked Supabase schema also has `profiles.id` as UUID with a foreign key to `auth.users.id`, while Firebase UIDs are strings. RLS and membership helpers depend on `auth.uid()`. A client-only JWT callback change is unsafe without a reviewed identity-mapping/schema/RLS migration.
+
+Recommended fix: design and test a server-verified identity bridge while preserving existing Supabase UUID profiles and chat history. Do not match accounts by email alone. Do not apply an identity migration to production without explicit approval and a tested rollback plan.
+
+### P1 — Supabase message trigger mismatch
+
+Read-only inspection confirmed:
+- `public.messages` uses `conversation_id`, not `conv_id`.
+- `messages_reply_guard()` references `NEW.conv_id` and `m.conv_id`.
+- `touch_conv()` references `NEW.conv_id`.
+- The legacy `msg_touch` trigger duplicates the canonical `trg_touch_conversation_on_message` trigger.
+
+A review-only SQL draft is stored at:
+`docs/sql-review/20261215_fix_chat_message_trigger_columns.sql`
+
+It is intentionally outside `supabase/migrations/` so it cannot be picked up as an ordinary migration by mistake. It has NOT been applied. The legacy function itself is not dropped.
+
+### P2 — Additional hardening
+
+- `POST /api/community/media` accepts uploads without authentication and trusts a supplied userId for ban checks; this enables anonymous storage consumption.
+- `GET /api/connections` scopes results using a caller-supplied peerId.
+- `GET /api/rooms` uses a caller-supplied peerId to reveal non-public rooms.
+- Global JSON parser limit is 30 MB; media routes allow large base64 payloads. Add per-route limits, authenticated quotas, and file-content validation.
+- CORS accepts any subdomain ending in `.github.io` and several hosting suffixes. Review exact production origins and avoid broad origin trust unless required.
+- Public user-generated text/media and externally supplied media URLs need consistent moderation and URL safety review.
+
+## Existing controls observed
+
+- Firebase ID token verification is implemented in `requireAuth` and `resolveOptionalAuth`.
+- Admin moderation routes use a verified-email allowlist check.
+- The individual group challenge endpoints require Firebase authentication and verified group membership; challenge answers are rate-limited per account to five attempts and award points only once.
+- Private group task endpoints require verified authentication/membership.
+- Supabase browser config rejects service-role and secret keys.
+- V27 has a build-check workflow that builds, runs TypeScript, starts the local API, and runs the current project verification script. It does not deploy.
+
+## Test coverage limitation
+
+The package's `npm test` script currently runs only `scripts/verify-universities.mjs`. The workflow's build and TypeScript checks are useful but do not exercise the security cases above, real Supabase Realtime/RLS, Firebase/Supabase account linking, media uploads, or room/group authorization end-to-end.
+
+## Recommended next sequence
+
+1. Fix P0 authorization gaps first, with regression tests.
+2. Fix P1 identity-trust issues and add server-side rate limits.
+3. Complete the Firebase-to-Supabase identity design without altering production data.
+4. Review and test the chat-trigger SQL draft in a safe non-production environment when a free test environment is available; do not create paid resources.
+5. Expand tests to cover private-group/room read/write denial, ownership checks, admin controls, and chat realtime.
+6. Only after a clean audit and explicit approval, consider merging V27 to main and deploying.
+
+This document records code-review findings, not proof of exploitation. No live attack tests were performed.
