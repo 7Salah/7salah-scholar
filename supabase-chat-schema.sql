@@ -48,7 +48,7 @@ DECLARE
   jwt_role text := coalesce(current_setting('request.jwt.claim.role', true), '');
 BEGIN
   -- Allow server/service_role and SQL editor superuser/postgres migrations
-  IF jwt_role IN ('service_role', 'supabase_admin') OR current_user IN ('postgres', 'supabase_admin') THEN
+  IF jwt_role IN ('service_role', 'supabase_admin') OR session_user IN ('postgres', 'supabase_admin') THEN
     RETURN NEW;
   END IF;
 
