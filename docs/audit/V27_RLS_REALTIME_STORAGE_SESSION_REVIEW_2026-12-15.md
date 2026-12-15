@@ -117,4 +117,13 @@ However, these tables currently have zero RLS policies:
 
 The inspected `anon` and `authenticated` roles have broad table-level grants on these tables, but with RLS enabled and no applicable policies, ordinary API-role access is denied by default. This is not evidence of an anonymous data leak. It is nevertheless a configuration/maintainability risk: the tables may be intentionally server-only or abandoned, and broad grants could become effective if policies are later added without a matching privilege review. Inventory every live consumer (browser, Edge Function, Express/server route) and decide whether each table should be server-only, client-accessible under explicit policies, or retired through a separately approved migration. Do not add permissive policies just to make old clients work.
 
-The next audit pass must include these zero-policy tables and their RPC/server consumers before declaring database access coverage complete.
+The zero-policy inventory is not a single class of defect:
+- `mentor_requests` is intentionally accessed through SECURITY DEFINER RPCs (`request_mentor`, `my_mentor_requests`, `answer_mentor)); live grants observed for these RPCs are limited to authenticated plus postgres/service_role.
+- `push_subs` is intentionally accessed through SECURITY DEFINER RPCs (`save_push_sub`, `remove_push_sub)); live grants observed are limited to authenticated plus postgres/service_role, and the functions bind rows to `auth.uid()`.
+- `act_rules` and `daily_acts` are read/written inside the SECURITY DEFINER `report_acts` function, which rejects a null `auth.uid()`.
+- `allowed_domains` is read inside the SECURITY DEFINER `request_level` function, which rejects a null `auth.uid()`.
+- The `net_*` tables have no RLS policies and broad default API-role grants. The current `network.js` client uses authenticated Express endpoints, and the inspected `server.ts` stores connections/profiles in its server-side store rather than referencing these `net_*` tables. They appear legacy or unused by the inspected current path; verify all deployed consumers before deciding whether to revoke grants or retire them.
+
+Thus the absence of policies on the first four groups can be intentional because access is mediated by guarded RPCs. The `net_*` tables remain an unresolved inventory item, not a confirmed data leak. Keep RLS enabled and do not add permissive policies merely to make direct browser queries succeed.
+
+The next audit pass must include every zero-policy table's deployed RPC/server consumers and least-privilege grants before declaring database access coverage complete.
