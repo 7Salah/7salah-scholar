@@ -132,14 +132,23 @@
     this._wsFailures=0;
     this._reconDelay=1200;
     this.sendHello();
-    while(this._queue.length&&ws.readyState===WebSocket.OPEN){
-     ws.send(JSON.stringify(this._queue.shift()));
-    }
     emit("ws:open",{});
    };
    ws.onmessage=ev=>{
     let msg;try{msg=JSON.parse(ev.data)}catch(e){return}
     if(!msg||!msg.type)return;
+    if(msg.type==="hello:ack"){
+     while(this._queue.length&&ws.readyState===WebSocket.OPEN){
+      ws.send(JSON.stringify(this._queue.shift()));
+     }
+     emit("ws:auth",msg);
+     return;
+    }
+    if(msg.type==="auth:error"){
+     this._queue.length=0;
+     ws.close(1008,"Authentication failed");
+     return;
+    }
     if(msg.type==="online:peers"){this.onlinePeers=msg.peers||[]}
     if(msg.type==="connection:request"){
      this.refreshConnectionCount();
@@ -189,12 +198,22 @@
    return false;
   },
 
-  sendHello(){
+  async sendHello(){
    if(this.wsDisabled)return;
    const me=myIdentity();
+   let token=null;
+   try{
+    token=window.ScholarAuth&&typeof window.ScholarAuth.getFreshIdToken==="function"
+     ? await window.ScholarAuth.getFreshIdToken()
+     : null;
+   }catch(e){}
+   if(!token){
+    if(this.ws&&this.ws.readyState===WebSocket.OPEN)this.ws.close(1008,"Sign in required");
+    return;
+   }
    this.send({
     type:"hello",
-    peerId:me.id,
+    token,
     name:me.name,
     handle:me.username,
     field:me.field,
