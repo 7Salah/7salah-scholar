@@ -588,6 +588,8 @@ export function ProfilePage({
           major={displayedProfile.major}
           level={displayedProfile.level}
           bioLine={bioText}
+          accountType={displayedProfile.accountType}
+          institutionVerified={displayedProfile.institutionVerified}
           isVerified={displayedProfile.isVerified}
           isProfessor={displayedProfile.isProfessor}
           isInfluentialVerified={Boolean(displayedProfile.isInfluentialVerified)}
