@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../server.ts", import.meta.url), "utf8");
+const networkClient = await readFile(new URL("../network.js", import.meta.url), "utf8");
+assert.match(networkClient, /getFreshIdToken\(\)/);
+assert.match(networkClient, /type:"hello",\s*token/);
+assert.match(networkClient, /msg\.type==="hello:ack"/);
+
 
 function routeBlock(method, route, nextMarker) {
   const start = source.indexOf(`app.${method}("${route}"`);
@@ -89,6 +94,11 @@ const roomList = routeBlock("get", "/api/rooms", 'app.get("/api/rooms/:idOrCode"
 assert.match(roomList, /resolveOptionalAuth/);
 assert.match(roomList, /r\.hostId === viewerId/);
 assert.doesNotMatch(roomList, /req\.query\.peerId/);
+
+const postView = routeBlock("post", "/api/community/posts/:id/view", 'app.post("/api/community/posts/:id/like"');
+assert.match(postView, /resolveOptionalAuth/);
+assert.match(postView, /auth\.user\?\.uid/);
+assert.doesNotMatch(postView, /req\.body\?\.viewerId/);
 
 console.log("Security route guard checks passed.");
 
