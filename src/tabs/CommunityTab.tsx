@@ -1609,6 +1609,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                       </div>
                       <div className="mt-auto pt-3 w-full">
                         {person.id !== actor.id ? (
+                          <>
                           <button
                             type="button"
                             disabled={isSent || Boolean(connectingPeople[person.id])}
@@ -1634,6 +1635,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                               {connectionErrors[person.id]}
                             </p>
                           )}
+                          </>
                         ) : (
                           <span className="block min-h-[40px] pt-2 text-xs text-[var(--text-secondary)]">
                             {lang === "ar" ? "ملفك الشخصي" : lang === "fr" ? "Votre profil" : "Your profile"}
