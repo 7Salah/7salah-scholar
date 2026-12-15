@@ -51,7 +51,7 @@ export function ProfileActions({
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={onConnectRequest>
+          onClick={onConnectRequest}
           disabled={connectionStatus === "pending"}
           className={`min-h-[46px] px-3 sm:px-5 rounded-2xl font-extrabold text-[13.5px] sm:text-[15px] flex items-center justify-center gap-2 transition-transform duration-150 cursor-pointer whitespace-nowrap ${
             connectionStatus === "none"
