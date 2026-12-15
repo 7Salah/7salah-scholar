@@ -597,11 +597,13 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
 
   const handleToggleLike = async (postId: string) => {
     try {
+      const token = await getFreshIdToken();
+      if (!token) throw new Error("Authentication required.");
       const res = await fetchJsonWithTimeout<{ likes: string[] }>(
         `/api/community/posts/${encodeURIComponent(postId)}/like`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({ userId: actor.id })
         },
         8000
@@ -623,11 +625,13 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     if (!text) return;
     setCommentDrafts((prev) => ({ ...prev, [postId]: "" }));
     try {
+      const token = await getFreshIdToken();
+      if (!token) throw new Error("Authentication required.");
       const res = await fetchJsonWithTimeout<{ comments: CommunityComment[] }>(
         `/api/community/posts/${encodeURIComponent(postId)}/comments`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({
             userId: actor.id,
             authorName: actor.name,
@@ -655,11 +659,13 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     if (!postBody.trim() && !postTitle.trim()) return;
     setSubmittingPost(true);
     try {
+      const token = await getFreshIdToken();
+      if (!token) throw new Error("Authentication required.");
       const res = await fetchJsonWithTimeout<{ post: CommunityPost }>(
         "/api/community/posts",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({
             userId: actor.id,
             authorName: actor.name,
@@ -696,11 +702,13 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
     if (!roomTitle.trim()) return;
     setCreatingRoom(true);
     try {
+      const token = await getFreshIdToken();
+      if (!token) throw new Error("Authentication required.");
       const res = await fetchJsonWithTimeout<{ room: StudyRoom }>(
         "/api/rooms",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({
             title: roomTitle.trim(),
             field: roomField.trim() || "General",
@@ -751,7 +759,9 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         },
         8000
       );
-    } catch {}
+    } catch {
+      setSentConnections((prev) => ({ ...prev, [person.id]: false }));
+    }
   };
 
   const loadGroupTasks = async (groupId: string) => {
