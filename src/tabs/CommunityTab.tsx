@@ -192,6 +192,8 @@ const COPY: Record<
     tabResearchers: string;
     tabRooms: string;
     influencersTitle: string;
+    suggestedPeopleTitle: string;
+    suggestedPeopleSubtitle: string;
     newPostBtn: string;
     newRoomBtn: string;
     searchPlaceholder: string;
@@ -230,6 +232,8 @@ const COPY: Record<
     tabResearchers: "الباحثون والشبكة",
     tabRooms: "الغرف والمجموعات",
     influencersTitle: "طلبة وباحثون مؤثرون",
+    suggestedPeopleTitle: "أشخاص قد تعرفهم",
+    suggestedPeopleSubtitle: "اكتشف طلبة وباحثين يشاركونك الاهتمامات الأكاديمية وتواصل معهم.",
     newPostBtn: "مشاركة جديدة",
     newRoomBtn: "إنشاء غرفة",
     searchPlaceholder: "ابحث في المنشورات، التخصصات، أو الباحثين...",
@@ -273,6 +277,8 @@ const COPY: Record<
     tabResearchers: "Researchers",
     tabRooms: "Rooms & Groups",
     influencersTitle: "Influential Scholars",
+    suggestedPeopleTitle: "People you may know",
+    suggestedPeopleSubtitle: "Discover students and researchers with shared academic interests and connect.",
     newPostBtn: "New Post",
     newRoomBtn: "Create Room",
     searchPlaceholder: "Search posts, topics, or researchers...",
@@ -316,6 +322,8 @@ const COPY: Record<
     tabResearchers: "Chercheurs",
     tabRooms: "Salles & Groupes",
     influencersTitle: "Étudiants & Chercheurs actifs",
+    suggestedPeopleTitle: "Personnes que vous connaissez peut-être",
+    suggestedPeopleSubtitle: "Découvrez des étudiants et chercheurs aux intérêts académiques proches et échangez avec eux.",
     newPostBtn: "Publier",
     newRoomBtn: "Nouvelle salle",
     searchPlaceholder: "Rechercher publications, disciplines ou chercheurs...",
@@ -1511,85 +1519,108 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         </div>
       )}
 
-      {/* Subview 2: Researchers */}
+      {/* Subview 2: Suggested people and researcher directory */}
       {bundle && activeSubView === "researchers" && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <section className="space-y-3" aria-labelledby="suggested-people-title">
+          <div className="research-card p-4 sm:p-5">
+            <div className="flex items-center gap-2 mb-1">
+              <div className="w-9 h-9 rounded-xl bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--gold-text)] flex items-center justify-center shrink-0">
+                <Users className="w-4.5 h-4.5" aria-hidden="true" />
+              </div>
+              <h2 id="suggested-people-title" className="text-base font-extrabold text-[var(--text-primary)]">
+                {copy.suggestedPeopleTitle}
+              </h2>
+            </div>
+            <p className="text-xs leading-6 text-[var(--text-secondary)]">
+              {copy.suggestedPeopleSubtitle}
+            </p>
+          </div>
           {researchers.length === 0 ? (
-            <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)] col-span-full">
+            <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)]">
               {copy.emptyResearchers}
             </div>
           ) : (
-            researchers.map((person) => {
-              const initial = Array.from(person.name || "S")[0] || "S";
-              const isSent = Boolean(sentConnections[person.id]);
-              return (
-                <article
-                  key={person.id}
-                  className="research-card p-4 flex items-center justify-between gap-3"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onOpenProfile(person.username || person.id)}
-                    className="flex items-center gap-3 min-w-0 text-start cursor-pointer"
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
+              {researchers.map((person) => {
+                const initial = Array.from(person.name || "S")[0] || "S";
+                const isSent = Boolean(sentConnections[person.id]);
+                return (
+                  <article
+                    key={person.id}
+                    className="research-card overflow-hidden flex flex-col min-w-0"
                   >
-                    <div className="w-11 h-11 rounded-full overflow-hidden border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
-                      {person.avatarUrl && !brokenAvatars[person.avatarUrl] ? (
-                        <img
-                          src={resolveAppAssetUrl(person.avatarUrl)}
-                          alt={person.name}
-                          onError={() =>
-                            setBrokenAvatars((prev) => ({ ...prev, [person.avatarUrl!]: true }))
-                          }
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <span>{initial}</span>
-                      )}
+                    <div className="h-16 bg-[var(--tag-bg)] border-b border-[var(--tag-border)] relative">
+                      <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-[var(--gold)] to-transparent opacity-80" />
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1">
-                        <span className="text-sm font-extrabold text-[var(--text-primary)] truncate hover:underline">
-                          {person.name}
-                        </span>
-                        {person.verified && (
-                          <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
-                        )}
-                        {person.isProfessor && (
-                          <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" />
-                        )}
-                        {person.isInfluentialVerified && (
-                          <Award
-                            aria-label={influentialBadgeLabel}
-                            className="w-3.5 h-3.5 text-[#C99A5B] shrink-0"
+                    <div className="px-3 pb-3 -mt-10 flex flex-col items-center text-center flex-1">
+                      <button
+                        type="button"
+                        onClick={() => onOpenProfile(person.username || person.id)}
+                        aria-label={person.name}
+                        className="w-[76px] h-[76px] rounded-full overflow-hidden border-4 border-[var(--bg-surface)] bg-[#0E1546] text-white font-extrabold text-xl flex items-center justify-center shadow-md cursor-pointer"
+                      >
+                        {person.avatarUrl && !brokenAvatars[person.avatarUrl] ? (
+                          <img
+                            src={resolveAppAssetUrl(person.avatarUrl)}
+                            alt=""
+                            onError={() =>
+                              setBrokenAvatars((prev) => ({ ...prev, [person.avatarUrl!]: true }))
+                            }
+                            className="w-full h-full object-cover"
                           />
+                        ) : (
+                          <span>{initial}</span>
+                        )}
+                      </button>
+                      <div className="mt-2 min-w-0 w-full">
+                        <button
+                          type="button"
+                          onClick={() => onOpenProfile(person.username || person.id)}
+                          className="inline-flex max-w-full items-center justify-center gap-1 text-sm font-extrabold text-[var(--text-primary)] hover:underline cursor-pointer"
+                        >
+                          <span className="truncate">{person.name}</span>
+                          {person.verified && (
+                            <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" aria-label={lang === "ar" ? "حساب موثّق" : lang === "fr" ? "Compte vérifié" : "Verified account"} />
+                          )}
+                          {person.isProfessor && (
+                            <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" aria-label={lang === "ar" ? "أستاذ" : lang === "fr" ? "Enseignant" : "Professor"} />
+                          )}
+                          {person.isInfluentialVerified && (
+                            <Award className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" aria-label={influentialBadgeLabel} />
+                          )}
+                        </button>
+                        <p className="mt-1 min-h-10 text-xs leading-5 text-[var(--text-secondary)] line-clamp-2">
+                          {[person.field, person.university].filter(Boolean).join(" · ") || `@${person.username}`}
+                        </p>
+                      </div>
+                      <div className="mt-auto pt-3 w-full">
+                        {person.id !== actor.id ? (
+                          <button
+                            type="button"
+                            disabled={isSent}
+                            onClick={() => void handleConnect(person)}
+                            className={`w-full min-h-[40px] px-3 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                              isSent
+                                ? "bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)]"
+                                : "border border-[var(--gold)] text-[var(--text-primary)] bg-[var(--bg-surface)] hover:bg-[var(--tag-bg)]"
+                            }`}
+                          >
+                            <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{isSent ? copy.connectSent : copy.connectBtn}</span>
+                          </button>
+                        ) : (
+                          <span className="block min-h-[40px] pt-2 text-xs text-[var(--text-secondary)]">
+                            {lang === "ar" ? "ملفك الشخصي" : lang === "fr" ? "Votre profil" : "Your profile"}
+                          </span>
                         )}
                       </div>
-                      <div className="text-xs text-[var(--text-secondary)] truncate">
-                        {[person.field, person.university].filter(Boolean).join(" · ") ||
-                          `@${person.username}`}
-                      </div>
                     </div>
-                  </button>
-                  {person.id !== actor.id && (
-                    <button
-                      type="button"
-                      disabled={isSent}
-                      onClick={() => void handleConnect(person)}
-                      className={`min-h-[36px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
-                        isSent
-                          ? "bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)]"
-                          : "btn-gold-gradient"
-                      }`}
-                    >
-                      <UserPlus className="w-3.5 h-3.5" />
-                      <span>{isSent ? copy.connectSent : copy.connectBtn}</span>
-                    </button>
-                  )}
-                </article>
-              );
-            })
+                  </article>
+                );
+              })}
+            </div>
           )}
-        </div>
+        </section>
       )}
 
       {/* Subview 3: Rooms & Groups */}
