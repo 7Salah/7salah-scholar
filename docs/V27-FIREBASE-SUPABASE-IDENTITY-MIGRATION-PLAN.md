@@ -50,6 +50,28 @@ Do not choose either path until the live schema and existing data have been insp
 - Preserve legacy Supabase Auth users and their existing chat rows during rollout.
 - Add tests for unauthenticated access, mismatched UID/profile attempts, unlinked Firebase users, linked users, revoked users, private conversations, public groups, institution-only message types, and realtime subscriptions.
 
+
+## Live schema inspection (read-only, 2026-12-15)
+
+The linked Supabase project `7salah-scholar` was reachable and reported `ACTIVE_HEALTHY`. The following facts were verified directly from its live catalog; these are observations only, not schema changes:
+
+- `public.profiles.id` is a non-null UUID with default `auth.uid()`, and has a foreign key to `auth.users(id)` (`profiles_id_fkey`).
+- `public.conversation_members.user_id` is a non-null UUID referencing `public.profiles(id)`; its conversation reference is also UUID-based.
+- `public.messages.user_id` is a non-null UUID with default `auth.uid()`; `conversation_id` is UUID. Message rows therefore cannot simply switch their user IDs to Firebase UID strings.
+- `public.conversations.created_by` is UUID with default `auth.uid()`.
+- Live RLS policies for profiles, conversation membership, conversations, and messages use `auth.uid()` directly or call membership/admin helpers that operate within the current Supabase UUID identity. For example, message insert requires `user_id = auth.uid()` and conversation membership; member update/delete policies compare `user_id` to `auth.uid()`.
+- The existing profile table includes institution/account fields and academic profile fields. These must remain intact through any identity transition.
+
+This confirms the provisioning constraint described above: an independent Firebase UID cannot be used as `profiles.id` without redesigning the auth.users relationship and all dependent UUID authorization. The identity-map approach must preserve current profile UUIDs and adapt the authorization helper/policies carefully.
+
+## Additional staging requirements from live inspection
+
+- Capture the exact live DDL for `profiles`, `conversations`, `conversation_members`, and `messages`, including all foreign keys, indexes, triggers, and functions before drafting migration SQL.
+- Inventory every other public table that references `profiles.id`, not just chat tables; the initial schema listing showed additional profile-linked tables.
+- Export current RLS policies and function definitions for the membership/admin helpers before replacing any policy.
+- Validate existing account counts and mappings in a secure staging copy; do not infer ownership from email or display names.
+- Treat the live database's current policies and constraints as the source of truth; repository SQL alone is not sufficient.
+
 ## Rollout gates
 
 1. Read-only inspection of the live Supabase schema and project settings.
