@@ -163,9 +163,9 @@ async function run() {
   const frontendSrc = fs.readFileSync(path.join(ROOT, "universities.js"), "utf8");
   assert(!frontendSrc.includes("Université des Sciences et de la Technologie Houari Boumédiène"), "Frontend JS must not hardcode institutions directory");
 
-  // Verify index.html references universities.js
-  const indexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  assert(indexHtml.includes('src="universities.js"'), "index.html must load universities.js");
+  // Verify the React universities tab uses the live institutions API (not a legacy script tag)
+  const universitiesTabSrc = fs.readFileSync(path.join(ROOT, "src/tabs/UniversitiesTab.tsx"), "utf8");
+  assert(universitiesTabSrc.includes("/api/institutions"), "UniversitiesTab must load the directory through the institutions API");
 
   const summary = {
     totalDataset: dataset.length,
