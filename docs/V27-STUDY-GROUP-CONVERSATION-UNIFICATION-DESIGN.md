@@ -207,3 +207,21 @@ Before choosing the exact schema/RPC implementation:
 ### Updated release assessment
 
 The proposed Supabase conversation UUID canonicalization remains a design recommendation, not an implementation decision approved against all consumers. The Express group feature set has additional durable data (tasks, group messages, legacy member links, and linked rooms) that must be accounted for. No code or database migration should be attempted until this inventory is complete and the target data ownership for those records is explicitly settled.
+
+
+## 12. WebSocket and linked-room authorization dependency
+
+A further static review of the `room:join` WebSocket handler confirms:
+
+- The socket handler resolves a room from the process-local `store.rooms` collection (or a separate SQL-room lookup).
+- It finds the linked group by searching `store.groups` for `group.roomId === room.id`.
+- Private linked-room admission then calls `isVerifiedGroupMember(linkedGroup, peer.peerId)`; otherwise the user must be the room host or supply the room's invitation code.
+- The HTTP room-detail path has a corresponding lookup through `store.groups` and membership check.
+
+Consequences for canonicalization:
+- It is not sufficient to update REST group endpoints or chat creation. Both HTTP room-detail and WebSocket `room:join` must resolve the same canonical group ID and authoritative membership source.
+- The room-to-group relation must survive room ID translation and SQL-backed room resolution. A missing/ambiguous group link must fail closed for private rooms.
+- Tests must verify member access and non-member denial independently through HTTP and WebSocket, including after membership revocation and after server restart.
+- WebSocket tests must also verify that an authorized group member cannot gain access by submitting a client-supplied group ID or legacy peer ID; membership is resolved from the authenticated socket UID and server-owned room/group relation.
+
+This remains untested in a real browser/runtime environment. The current source review does not establish that WebSocket room admission is free of race conditions or that persisted store state is consistent across multiple server replicas.
