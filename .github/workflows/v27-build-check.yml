@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: v27-build-verification
+  group: v27-build-verification-v2
   cancel-in-progress: true
 
 jobs:
