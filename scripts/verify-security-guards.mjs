@@ -45,4 +45,49 @@ assert.match(roomRead, /resolveOptionalAuth/);
 assert.match(roomRead, /room\.visibility\s*===\s*"private"/);
 assert.match(roomRead, /key\s*!==\s*room\.code\.toUpperCase\(\)/);
 
+
+const directoryUpsert = routeBlock("post", "/api/directory/upsert", '// ---- Peer-to-Peer Academic Connection Requests ----');
+assert.match(directoryUpsert, /requireAuth/);
+assert.match(directoryUpsert, /const id = req\.user!\.uid/);
+assert.match(directoryUpsert, /PROFILE_ID_MISMATCH/);
+assert.doesNotMatch(directoryUpsert, /username\.toLowerCase\(\)\s*===\s*"208sportiv"/);
+
+const postCreate = routeBlock("post", "/api/community/posts", 'app.post("/api/community/posts/:id/view"');
+assert.match(postCreate, /requireAuth/);
+assert.match(postCreate, /const userId = req\.user!\.uid/);
+assert.doesNotMatch(postCreate, /req\.body\?\.userId/);
+
+const mediaUpload = routeBlock("post", "/api/community/media", 'app.post("/api/community/posts"');
+assert.match(mediaUpload, /requireAuth/);
+assert.match(mediaUpload, /const userId = req\.user!\.uid/);
+
+const postLike = routeBlock("post", "/api/community/posts/:id/like", 'app.post("/api/community/posts/:id/comments"');
+assert.match(postLike, /requireAuth/);
+assert.match(postLike, /const userId = req\.user!\.uid/);
+assert.doesNotMatch(postLike, /req\.body\?\.userId/);
+
+const postComment = routeBlock("post", "/api/community/posts/:id/comments", 'app.delete("/api/community/posts/:id"');
+assert.match(postComment, /requireAuth/);
+assert.match(postComment, /const userId = req\.user!\.uid/);
+assert.doesNotMatch(postComment, /req\.body\?\.userId/);
+
+const connectionRead = routeBlock("get", "/api/connections", 'app.post("/api/connections/request"');
+assert.match(connectionRead, /requireAuth/);
+assert.match(connectionRead, /const peerId = req\.user!\.uid/);
+assert.doesNotMatch(connectionRead, /req\.query\.peerId/);
+
+const connectionRequest = routeBlock("post", "/api/connections/request", 'app.post("/api/connections/respond"');
+assert.match(connectionRequest, /requireAuth/);
+assert.match(connectionRequest, /const fromId = req\.user!\.uid/);
+assert.match(connectionRequest, /store\.profiles\[toId\]/);
+
+const connectionRespond = routeBlock("post", "/api/connections/respond", '// ---- Study Rooms & Scheduling ----');
+assert.match(connectionRespond, /requireAuth/);
+assert.match(connectionRespond, /rec\.toId !== req\.user!\.uid/);
+
+const roomList = routeBlock("get", "/api/rooms", 'app.get("/api/rooms/:idOrCode"');
+assert.match(roomList, /resolveOptionalAuth/);
+assert.match(roomList, /r\.hostId === viewerId/);
+assert.doesNotMatch(roomList, /req\.query\.peerId/);
+
 console.log("Security route guard checks passed.");
