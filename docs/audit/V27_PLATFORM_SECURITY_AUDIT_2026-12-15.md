@@ -199,3 +199,18 @@ Direct 1:1 call invitations now have a per-verified-account process-local thrott
 Verification on commit 8f7967f8b2e47b4f5684c80f2af38f3253ed2f23: GitHub Actions run 49565471228 (V27 Build Verification — No Deploy) completed successfully. Production bundle build, TypeScript static check, local API startup, and project verification tests passed. The workflow did not deploy.
 
 Still not verified: real-browser tests of private group membership through Firebase/WebSocket, multi-replica rate-limit behavior, Supabase group/conversation identity linkage, Supabase RLS/Realtime behavior, production API health, and staging execution of the chat-trigger repair. The separate Supabase conversation and server-side group creation paths still require a deliberate identity/linkage design before release certification.
+
+
+## Newly confirmed release blocker — dual study-group creation paths (2026-12-15)
+
+A focused review of `groups.js`, `server.ts`, `99-repair-missing-features.sql`, and `src/lib/supabaseChat.ts` confirmed that group creation currently writes two independent records:
+
+- `SC.sb.rpc("create_study_group", ...)` creates a Supabase `conversations` row and a Supabase `members` membership row, returning the conversation UUID.
+- The same client then separately calls `POST /api/groups`; the Express handler independently generates a `grp_...` group ID and a separate room ID. The client ignores this API response and opens the Supabase conversation using the RPC UUID. The API request failure is swallowed with `.catch(() => {})`.
+- Server-side community tasks, verified membership, group messages, and linked-room access use the Express group ID, while the chat UI uses the Supabase conversation ID. No durable, authoritative mapping or atomic creation/join flow is established by these paths.
+
+This can leave a Supabase chat conversation without a corresponding API group, or create two records that the application cannot reliably associate. Membership changes can likewise diverge between Supabase `members`/`conversation_members` and the server's `store.groups[].members`.
+
+**Release status: NOT FIXED.** Do not attempt to repair this by matching group titles, emails, or client-supplied legacy IDs. A safe resolution requires an explicit canonical group/conversation identifier, a server-verified Firebase-to-Supabase identity bridge (or a documented separate membership bridge), idempotent creation/join semantics, and failure compensation/reconciliation. Existing group and chat history must be preserved. No Supabase schema or production data was changed during this review.
+
+CI run 49565823590 (run 154) passed on commit 854e0fe9f1bd2334a9779975136e8e56652a375f. That run verifies build, TypeScript, local API startup, and the current source-level/project tests; it does not exercise the dual-write failure or identity mismatch end-to-end.
