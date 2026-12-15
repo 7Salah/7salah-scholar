@@ -2320,7 +2320,7 @@ async function startServer() {
                 hostId: "sql_" + sqlRoom.hostUserId,
                 hostName: sqlRoom.hostName,
                 hostHandle: "scholar",
-                visibility: "public",
+                visibility: sqlRoom.visibility === "private" ? "private" : "public",
                 scheduledAt: null,
                 durationMin: 60,
                 venue: null,
