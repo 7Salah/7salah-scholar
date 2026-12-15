@@ -145,3 +145,5 @@ The legacy WebSocket client now sends a fresh Firebase token in its initial hell
 Community post view tracking now derives the viewer from a verified Firebase UID when available, or a server-generated hash of request IP and user-agent for anonymous reads. Client-supplied `viewerId` is ignored, preventing arbitrary identity spoofing in view counts.
 
 Private room WebSocket joins now carry the same invite code used for the HTTP room lookup, while the socket server checks that code against the room record. SQL-backed open rooms are resolved by their public room code, preserving their live-room join path.
+
+Public-group membership and task mutations were tightened as well: joining, reading task lists, creating tasks, and updating task progress now require Firebase authentication and verified membership. Client-supplied legacy user IDs are no longer accepted for those writes, and the React community UI no longer falls back to anonymous group joins.
