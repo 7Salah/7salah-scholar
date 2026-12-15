@@ -225,3 +225,67 @@ Consequences for canonicalization:
 - WebSocket tests must also verify that an authorized group member cannot gain access by submitting a client-supplied group ID or legacy peer ID; membership is resolved from the authenticated socket UID and server-owned room/group relation.
 
 This remains untested in a real browser/runtime environment. The current source review does not establish that WebSocket room admission is free of race conditions or that persisted store state is consistent across multiple server replicas.
+
+
+## 13. Persisted network-store and deployment durability inventory
+
+Reviewed the branch versions of `server.ts`, `src/usage-analytics.ts`, `render.yaml`, and `.gitignore`. This is static repository inspection only; the active Render service settings, mounted volumes, live files, and backup snapshots were not accessible or changed.
+
+### Network-store persistence
+
+- `server.ts` resolves `DATA_DIR` from the environment, falling back to `<server directory>/.data`.
+- `STORE_PATH` is `DATA_DIR/academic-network.json`; uploaded files are stored under `DATA_DIR/uploads`.
+- `loadStore()` reads and parses the JSON file at process startup. If the file is absent or reading/parsing throws, it silently starts from `emptyStore()`. There is no automatic restore or quarantine path in this loader.
+- `scheduleSave()` coalesces writes behind one process-local 150 ms timer, serializes the whole in-memory store to `academic-network.json.tmp`, then renames the temporary file over the target. Errors are logged; this does not provide a durable transaction, cross-process lock, replica coordination, or backup.
+- The network store contains profiles, connections, rooms, room messages/shared state, posts, groups, group messages, group tasks, and media-upload usage. Therefore group membership links, task progress/challenges, messages, and room relationships are part of the same persisted JSON snapshot and must be included in any export/restore rehearsal.
+- `.gitignore` excludes both `.data` and `.backups`. No committed backup/restore implementation or backup inventory was established by this review.
+
+### Other files under DATA_DIR
+
+- `src/usage-analytics.ts` independently persists `7salah-usage.json` under the same `DATA_DIR`, using its own process-local 150 ms debounce and temporary-file rename.
+- `render.yaml` sets the service plan to `free` and documents `DATA_DIR` as an optional environment variable pointing to a mounted Render Persistent Disk. It does not declare a persistent disk resource in the manifest. The actual deployed environment variable, disk mount, and any external backup policy remain **NOT VERIFIED**.
+- The repository therefore proves where the application expects durable data, but does not prove that the deployed service currently mounts persistent storage. Do not infer that existing production snapshots are safe to discard or migrate.
+
+### Migration and operational implications
+
+1. Obtain a read-only inventory of the active service's `DATA_DIR` value, mounted-volume configuration, file sizes/timestamps, and backup/restore points before any cutover. Do not expose file contents or secrets in chat.
+2. Produce a consistent export of `academic-network.json`, `7salah-usage.json`, and the uploads directory, with checksums and a tested restore destination. Preserve the original snapshot unchanged.
+3. Test malformed/missing-file startup behavior and interrupted-write recovery in an isolated environment; the current loader's empty-store fallback must not be mistaken for successful recovery.
+4. Decide explicitly whether the network store remains a temporary compatibility source, is imported into durable relational tables, or is retained read-only during rollout. Do not delete or rewrite the JSON snapshot as part of a database migration.
+5. The current file store is process-local and whole-file based. A multi-replica deployment would require a separate consistency design; the current implementation does not establish safe shared writes across replicas.
+
+## 14. RPC caller and SQL-generation inventory
+
+Reviewed the branch versions of `groups.js`, `universities.js`, `src/tabs/ChatTab.tsx`, `src/lib/supabaseChat.ts`, `supabase-chat-schema.sql`, `v19c-groups-mentors.sql`, and `99-repair-missing-features.sql`. This is source inspection, not a query of the live Supabase function catalog.
+
+### Client call paths found
+
+- `src/tabs/ChatTab.tsx` calls `createStudyGroupConversation()` for React chat-group creation and `joinPublicStudyGroup()` for joining a public group. This was the only caller found for those two exported helpers in the repository search.
+- `src/lib/supabaseChat.ts` calls `create_study_group_chat(group_title, is_public_group)`; if the error text looks like the function is missing, it falls back to `create_group(ttl, pub)`.
+- The same helper calls `join_public_group_chat(cid)`; if that function appears missing, it falls back to `join_group(cid)`.
+- The legacy `groups.js` UI calls `create_study_group(ttl, subj, lvl, univ, pub)`. On success it also makes a best-effort `POST /api/groups` whose failure is suppressed, then opens the Supabase UUID. If that RPC path fails, it creates/opens an Express group through `POST /api/groups`.
+- In `groups.js`, public Supabase group discovery joins through `join_group(cid)`; the Express discovery and private invite paths use `POST /api/groups/join`.
+- `universities.js` also joins Supabase-backed groups through `join_group(cid)`, while legacy groups use `POST /api/groups/join`.
+
+### SQL definitions found in the repository
+
+- `supabase-chat-schema.sql` defines `create_study_group_chat(text, boolean)` and `join_public_group_chat(uuid)`. These operate on `conversation_members(conversation_id, user_id, role)`.
+- `v19c-groups-mentors.sql` defines `create_study_group(text, text, text, text, boolean)` using `public.members(conv_id, user_id, role)`.
+- `99-repair-missing-features.sql` also defines `create_study_group` using the legacy `members.conv_id` relation.
+- The reviewed SQL files did not define the client fallback functions `create_group` or `join_group`. This does **not** prove those functions are absent from the live database or from every historical SQL file; it proves only that their definitions were not found in the specific schema files reviewed here.
+
+### Confirmed schema-generation mismatch
+
+The repository contains at least two group-RPC generations: the legacy `members.conv_id` implementation and the newer chat-schema `conversation_members.conversation_id` implementation. Their parameter names and membership relations differ. A successful source-level match of function names is therefore insufficient: the deployed RPC definitions, argument signatures, table relations, grants, RLS behavior, and dependent triggers must be inspected from the live catalog before consolidation.
+
+### Required next inventory gates
+
+1. Enumerate every SQL file and migration history that defines or replaces `create_study_group`, `create_study_group_chat`, `create_group`, `join_group`, and `join_public_group_chat`.
+2. Capture the live function signatures and definitions, plus the live table/column identities for both `members` and `conversation_members`, without modifying them.
+3. Verify which frontend entry points are active in the deployed application: legacy `groups.js`, React `ChatTab`, and university directory group joins.
+4. Map each RPC result ID to its downstream consumers and verify that no path can silently switch between Supabase conversation UUIDs and Express `grp_...` IDs.
+5. Keep migration SQL and application cutover blocked until the active function generation, Firebase/Supabase identity bridge, legacy data export, and rollback plan are all reconciled.
+
+### Updated status
+
+The persistence and RPC inventories are now documented from repository source. Live Render storage configuration, actual production JSON snapshots/backups, the live Supabase function catalog, and browser/runtime behavior remain **NOT VERIFIED**. No application code, SQL, production data, paid resource, merge, or deployment was changed by this review.
