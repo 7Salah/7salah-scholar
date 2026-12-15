@@ -39,7 +39,9 @@ Do not narrow the SELECT policy or revoke grants until these consumers are migra
 
 ## Public directory API observation
 
-The Express `GET /api/directory` route returns an explicit field projection rather than serializing full profile objects. It includes public identity/discovery fields and an integrity snapshot. That snapshot currently contributes `xp`, `dailyXp`, `dailyLimit`, and `isInfluentialVerified` to each directory row. The V27 `FollowPerson` type consumes `xp`, but not `dailyXp` or `dailyLimit`. Review whether daily progress/limit fields are necessary in a public directory response; prefer to return them only from an authenticated self-profile endpoint if not needed by directory UI.
+The Express `GET /api/directory` route returns an explicit field projection rather than serializing full profile objects. It includes public identity/discovery fields and an integrity snapshot. That snapshot currently contributes `xp`, `dailyXp`, `dailyLimit`, and `isInfluentialVerified` to each directory row. The V27 `FollowPerson` type consumes `xp`, but not `dailyXp` or `dailyLimit`.
+
+The public `GET /api/directory/:idOrHandle` route also returns `dailyXp` and `dailyLimit` in its profile payload, alongside the public profile projection. The inspected route has no authentication middleware at its declaration. Review whether daily progress/limit fields are necessary in either public response; prefer to return them only from an authenticated self-profile endpoint if not needed by profile UI.
 
 ## Schema and privacy context
 
