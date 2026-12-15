@@ -361,9 +361,14 @@ export async function fetchOwnerRemoteUpdates(
     () => ({ posts: [] })
   );
 
-  const connTask = fetchJsonWithTimeout<ConnectionsBundle>(
-    `/api/connections?peerId=${encodeURIComponent(viewerId)}`
-  ).catch(() => ({ connections: [], incoming: [], outgoing: [], accepted: [] }));
+  const connTask = (async () => {
+    const token = user ? await getFreshIdToken() : null;
+    if (!token) return { connections: [], incoming: [], outgoing: [], accepted: [] };
+    return fetchJsonWithTimeout<ConnectionsBundle>(
+      "/api/connections",
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+  })().catch(() => ({ connections: [], incoming: [], outgoing: [], accepted: [] }));
 
   const directoryTask = fetchJsonWithTimeout<{ profiles?: Array<Record<string, any>> }>(
     "/api/directory"
@@ -552,9 +557,16 @@ export async function fetchVisitorProfileBundle(
     fetchJsonWithTimeout<{ posts?: RawServerPost[] }>("/api/community/feed").catch(() => ({
       posts: []
     })),
-    fetchJsonWithTimeout<ConnectionsBundle>(
-      `/api/connections?peerId=${encodeURIComponent(targetId)}`
-    ).catch(() => ({ connections: [], incoming: [], outgoing: [], accepted: [] })),
+    targetId === viewerId
+      ? (async () => {
+          const token = await getFreshIdToken();
+          return token
+            ? fetchJsonWithTimeout<ConnectionsBundle>("/api/connections", {
+                headers: { Authorization: `Bearer ${token}` }
+              })
+            : { connections: [], incoming: [], outgoing: [], accepted: [] };
+        })().catch(() => ({ connections: [], incoming: [], outgoing: [], accepted: [] }))
+      : Promise.resolve({ connections: [], incoming: [], outgoing: [], accepted: [] }),
     fetchJsonWithTimeout<{ profiles?: Array<Record<string, any>> }>("/api/directory").catch(
       () => ({ profiles: [] })
     )
