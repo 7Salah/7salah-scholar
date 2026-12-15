@@ -111,6 +111,8 @@
   ws:null,
   wsConnected:false,
   wsDisabled:false,
+  _authChangeBound:false,
+  _authUnsubscribe:null,
   _wsFailures:0,
   _wsEverOpened:false,
   onlinePeers:[],
@@ -208,7 +210,15 @@
      : null;
    }catch(e){}
    if(!token){
-    if(this.ws&&this.ws.readyState===WebSocket.OPEN)this.ws.close(1008,"Sign in required");
+    this.wsDisabled=true;
+    if(this.ws&&this.ws.readyState===WebSocket.OPEN)this.ws.close(1000,"Sign in required");
+    if(!this._authChangeBound&&window.ScholarAuth&&typeof window.ScholarAuth.onChange==="function"){
+     this._authChangeBound=true;
+     this._authUnsubscribe=window.ScholarAuth.onChange(user=>{
+      if(user){this.wsDisabled=false;this._wsFailures=0;this.connect()}
+      else{this.wsDisabled=true;if(this.ws&&this.ws.readyState===WebSocket.OPEN)this.ws.close(1000,"Signed out")}
+     });
+    }
     return;
    }
    this.send({
