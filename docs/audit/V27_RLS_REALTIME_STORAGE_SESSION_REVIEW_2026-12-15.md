@@ -104,3 +104,17 @@ The global profile-settings sign-out handler calls `ScholarAuth.signOut()` (Fire
 ## Change and validation record
 
 This is a documentation-only audit report. No runtime source, Supabase rows, schema, RLS policies, function grants, Storage settings, Firebase settings, or deployment targets were changed. Production write tests were intentionally not run. CI status must be checked against the exact report commit; a passing build does not prove production database behavior.
+
+
+## 9. Full public-schema RLS coverage snapshot
+
+A separate read-only inventory found that every ordinary table in the live `public` schema has RLS enabled; the query returned no public table with RLS disabled.
+
+However, these tables currently have zero RLS policies:
+- `act_rules`, `allowed_domains`, `daily_acts`, `mentor_requests`;
+- `net_connections`, `net_group_messages`, `net_groups`, `net_posts`, `net_profiles`, `net_room_messages`, `net_rooms`;
+- `push_subs`.
+
+The inspected `anon` and `authenticated` roles have broad table-level grants on these tables, but with RLS enabled and no applicable policies, ordinary API-role access is denied by default. This is not evidence of an anonymous data leak. It is nevertheless a configuration/maintainability risk: the tables may be intentionally server-only or abandoned, and broad grants could become effective if policies are later added without a matching privilege review. Inventory every live consumer (browser, Edge Function, Express/server route) and decide whether each table should be server-only, client-accessible under explicit policies, or retired through a separately approved migration. Do not add permissive policies just to make old clients work.
+
+The next audit pass must include these zero-policy tables and their RPC/server consumers before declaring database access coverage complete.
