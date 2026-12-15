@@ -133,17 +133,21 @@ async function run() {
     assert(prof.ok && prof.json.institution?.slug === slug, `Profile endpoint failed for ${slug}`);
   }
 
-  const testPeer = "verify_peer_" + Date.now();
-  const joinRes = await fetchJson("/api/institutions/usthb/join", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ memberKey: testPeer, memberName: "Verify Scholar", faculty: "Informatique", academicLevel: "m1" })
-  });
-  assert(joinRes.ok && joinRes.json.institution?.joined === true, "Join institution failed");
-  const leaveRes = await fetchJson("/api/institutions/usthb/join?memberKey=" + encodeURIComponent(testPeer), {
-    method: "DELETE"
-  });
-  assert(leaveRes.ok && leaveRes.json.institution?.joined === false, "Leave institution failed");
+  if (process.env.DATABASE_URL?.trim() || process.env.SQL_HOST?.trim()) {
+    const testPeer = "verify_peer_" + Date.now();
+    const joinRes = await fetchJson("/api/institutions/usthb/join", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ memberKey: testPeer, memberName: "Verify Scholar", faculty: "Informatique", academicLevel: "m1" })
+    });
+    assert(joinRes.ok && joinRes.json.institution?.joined === true, "Join institution failed");
+    const leaveRes = await fetchJson("/api/institutions/usthb/join?memberKey=" + encodeURIComponent(testPeer), {
+      method: "DELETE"
+    });
+    assert(leaveRes.ok && leaveRes.json.institution?.joined === false, "Leave institution failed");
+  } else {
+    console.log("Skipped institution membership write checks: PostgreSQL is not configured.");
+  }
 
   // Security guard checks on Admin endpoints (must return 401 without Firebase auth)
   const adminStatus = await fetchJson("/api/admin/institutions/status");
