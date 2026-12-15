@@ -158,3 +158,24 @@ The latest V27 pass also:
 Validation completed on V27 head `d2e555db1ca17454ad948f16fd792bb434cf7201`: GitHub Actions run [49548044351](https://github.com/7Salah/7salah-scholar/actions/runs/49548044351) succeeded, including dependency installation, production build, TypeScript check, local API startup, and project verification tests.
 
 Still outstanding: distributed upload quotas/rate limits, tighter per-route request-body sizing, moderation and storage lifecycle controls, browser-level room/WebSocket tests, and a tested Firebase-to-Supabase identity bridge. No live database changes, merge, or deployment were performed.
+
+## Media upload hardening follow-up — 2026-12-15
+
+The V27 development branch now applies the following additional controls in server.ts:
+
+- API CORS/preflight handling runs before JSON parsing.
+- The general JSON request-body limit is reduced from 30 MB to 8 MB.
+- The media endpoint has an isolated 36 MB JSON parser so a 25 MB decoded video can fit its base64 envelope without granting the larger limit to every API route.
+- Firebase authentication runs before the larger media body parser, avoiding unauthenticated requests consuming the media parser's larger body budget.
+- Authenticated media uploads are capped at 20 files and 100 MiB per Firebase UID per UTC day. The per-user counters are stored in the existing server-side network store and persisted with its normal save mechanism.
+- Static regression checks now assert the parser order, authentication-before-large-body parsing, and quota enforcement.
+
+This is a source-level control and still requires a successful workflow run on the exact final commit plus deployment-environment verification. The quota is enforced by this server's persisted network store; it is not a distributed rate limiter for multiple independent API replicas.
+
+## Remaining release blockers
+
+1. Firebase-to-Supabase identity unification remains design-only. Chat still offers a separate Supabase Auth flow. The UUID profile schema and auth.uid()-based RLS mean a client-only token swap is unsafe.
+2. The reviewed chat-trigger SQL repair remains unapplied and untested in a staging project. Production database changes are explicitly out of scope without a backup, staging validation, rollback plan, and separate approval.
+3. Browser-level tests for private room invitations, WebSocket membership, Supabase RLS/Realtime, and chat account linking remain outstanding.
+4. Broader API abuse controls and storage lifecycle/moderation policies need a deployment-specific design; the media daily quota does not replace a distributed rate limiter.
+5. The latest V27 commits need a final CI result on their exact head SHA. The most recent successful full workflow observed before the final parser-order adjustment was on an earlier commit.
