@@ -501,7 +501,7 @@ async function startServer() {
   // Apply CORS before body parsing so API errors and preflight responses keep the same policy.
   app.use("/api", applyCorsHeaders);
   // Media data URLs are larger than their decoded files; isolate their larger parser limit.
-  app.use("/api/community/media", express.json({ limit: "36mb" }));
+  app.use("/api/community/media", requireAuth, express.json({ limit: "36mb" }));
   // Keep ordinary JSON endpoints on a much smaller request-body budget.
   app.use(express.json({ limit: "8mb" }));
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -1475,7 +1475,7 @@ async function startServer() {
     }
   }
 
-  app.post("/api/community/media", requireAuth, (req: AuthRequest, res) => {
+  app.post("/api/community/media", (req: AuthRequest, res) => {
     const userId = req.user!.uid;
     if (isUserBanned(userId)) {
       res.status(403).json({ code: "USER_BANNED", error: "تم تقييد هذا الحساب من رفع الوسائط أو النشر من قِبل الإدارة." });
