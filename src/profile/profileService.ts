@@ -37,6 +37,12 @@ const SAVED_POSTS_PREFIX = "7s_saved_posts_";
 
 export const DEFAULT_CAMPUS_COVER_URL = campusCoverDefault;
 
+async function requireFirebaseAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getFreshIdToken();
+  if (!token) throw new Error("يجب تسجيل الدخول لتنفيذ هذا الإجراء.");
+  return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+}
+
 let institutionsCache: AcademicInstitution[] | null = null;
 let institutionsPromise: Promise<AcademicInstitution[]> | null = null;
 
@@ -1072,9 +1078,10 @@ export async function uploadMomentMedia(
   }
   const timer = window.setTimeout(() => controller.abort(), 45000);
   try {
+    const headers = await requireFirebaseAuthHeaders();
     const res = await fetch(resolveApiUrl("/api/community/media"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         userId,
         fileName: file.name,
@@ -1156,7 +1163,7 @@ export async function createRealPost(params: {
   const { profile, title, body, subject, kind, doi, mediaUrl, mediaType, lang } = params;
   const res = await fetchJsonWithTimeout<{ post: RawServerPost }>("/api/community/posts", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: await requireFirebaseAuthHeaders(),
     body: JSON.stringify({
       userId: profile.id,
       authorName: profile.name,
@@ -1190,7 +1197,7 @@ export async function toggleRealPostLike(postId: string, actorId: string): Promi
     `/api/community/posts/${encodeURIComponent(postId)}/like`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await requireFirebaseAuthHeaders(),
       body: JSON.stringify({ userId: actorId })
     }
   );
@@ -1207,7 +1214,7 @@ export async function addRealPostComment(
     comments: ProfilePost["commentItems"];
   }>(`/api/community/posts/${encodeURIComponent(postId)}/comments`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: await requireFirebaseAuthHeaders(),
     body: JSON.stringify({
       userId: actor.id,
       authorName: actor.name,
@@ -1222,7 +1229,7 @@ export async function addRealPostComment(
 export async function deleteRealPost(postId: string, actorId: string): Promise<void> {
   await fetchJsonWithTimeout(
     `/api/community/posts/${encodeURIComponent(postId)}?userId=${encodeURIComponent(actorId)}`,
-    { method: "DELETE" }
+    { method: "DELETE", headers: await requireFirebaseAuthHeaders() }
   );
 }
 
@@ -1232,7 +1239,7 @@ export async function sendRealConnectionRequest(
 ) {
   return fetchJsonWithTimeout("/api/connections/request", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: await requireFirebaseAuthHeaders(),
     body: JSON.stringify({
       fromId: fromProfile.id,
       fromName: fromProfile.name,
@@ -1254,7 +1261,7 @@ export async function respondRealConnectionRequest(
 ) {
   return fetchJsonWithTimeout("/api/connections/respond", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: await requireFirebaseAuthHeaders(),
     body: JSON.stringify({
       id: connectionId,
       peerId,
