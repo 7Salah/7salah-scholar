@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
+import { getFreshIdToken } from "../lib/firebase";
 import {
   AlertCircle,
   ArrowLeft,
@@ -45,6 +46,12 @@ import {
 } from "../lib/swrFetch";
 import { resolveAppAssetUrl } from "../lib/mediaUrl";
 import { uploadMomentMedia } from "../profile/profileService";
+
+async function requireFirebaseAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getFreshIdToken();
+  if (!token) throw new Error("Authentication required.");
+  return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+}
 
 export interface ReelCommentItem {
   id: string;
@@ -612,7 +619,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
           `/api/community/posts/${encodeURIComponent(reel.id)}/like`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: await requireFirebaseAuthHeaders(),
             body: JSON.stringify({ userId: actor.id })
           },
           8000
@@ -651,7 +658,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
         `/api/community/posts/${encodeURIComponent(commentTargetReel.id)}/comments`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: await requireFirebaseAuthHeaders(),
           body: JSON.stringify({
             userId: actor.id,
             authorName: actor.name,
