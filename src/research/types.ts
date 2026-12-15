@@ -139,6 +139,8 @@ export interface ResearchBrief {
   providerCounts?: Record<string, number>;
   community: CommunitySectionData;
   qualityReport?: QualityReport;
+  fallbackMode?: "cache" | "no_api_key" | "direct_search";
+  fallbackNotice?: string;
 }
 
 export interface LevelVariant {

@@ -243,6 +243,17 @@ export const AcademicBriefView: React.FC<AcademicBriefViewProps> = ({
           </div>
         </div>
 
+        {/* Calm Fallback Notice (when server lacks GEMINI_API_KEY or AI synthesis is bypassed) */}
+        {brief.fallbackNotice && (
+          <div
+            role="status"
+            className="rounded-xl border border-[var(--gold)]/45 bg-[var(--tag-bg)] px-3.5 py-2.5 text-xs sm:text-sm text-[var(--text-primary)] flex items-start gap-2"
+          >
+            <Compass className="w-4 h-4 shrink-0 mt-0.5 text-[var(--gold-dark)]" />
+            <span className="leading-relaxed">{brief.fallbackNotice}</span>
+          </div>
+        )}
+
         {/* Disambiguation note & translated query info */}
         {brief.resolvedTopicNote && (
           <div className="rounded-xl border border-[var(--gold)]/45 bg-[var(--tag-bg)] px-3.5 py-2.5 text-xs sm:text-sm text-[var(--tag-text)] flex items-start gap-2">
@@ -311,6 +322,66 @@ export const AcademicBriefView: React.FC<AcademicBriefViewProps> = ({
             {displaySummary}
           </div>
         </div>
+
+        {/* Direct Scholarly & Video Search Shortcuts when in fallback mode or zero sources */}
+        {(brief.fallbackMode || brief.sources.length === 0) && (
+          <div className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] p-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-[var(--text-secondary)]">
+              {uiLang === "ar"
+                ? "بحث مباشر في المصادر الأكاديمية:"
+                : typeof document !== "undefined" && document.documentElement.lang === "fr"
+                  ? "Recherche directe dans les bases académiques :"
+                  : "Direct academic search:"}
+            </span>
+            {[
+              {
+                label: "Google Scholar",
+                url: `https://scholar.google.com/scholar?q=${encodeURIComponent(
+                  (brief.englishQueryUsed || brief.topic).trim()
+                )}`
+              },
+              {
+                label: "OpenAlex",
+                url: `https://openalex.org/works?search=${encodeURIComponent(
+                  (brief.englishQueryUsed || brief.topic).trim()
+                )}`
+              },
+              {
+                label: "Semantic Scholar",
+                url: `https://www.semanticscholar.org/search?q=${encodeURIComponent(
+                  (brief.englishQueryUsed || brief.topic).trim()
+                )}`
+              },
+              {
+                label: "arXiv",
+                url: `https://arxiv.org/search/?query=${encodeURIComponent(
+                  (brief.englishQueryUsed || brief.topic).trim()
+                )}&searchtype=all`
+              },
+              ...(!brief.community?.enabled
+                ? [
+                    {
+                      label: "YouTube",
+                      url: `https://www.youtube.com/results?search_query=${encodeURIComponent(
+                        brief.topic.trim()
+                      )}`
+                    }
+                  ]
+                : [])
+            ].map((entry) => (
+              <a
+                key={entry.label}
+                href={entry.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[30px] px-2.5 py-1 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] hover:border-[var(--gold)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1 transition-colors"
+              >
+                <span>{entry.label}</span>
+                <ExternalLink className="w-3 h-3 text-[var(--gold-dark)]" />
+              </a>
+            ))}
+          </div>
+        )}
       </article>
 
       {/* Key Findings Grouped by Theme */}

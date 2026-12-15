@@ -11,7 +11,7 @@ import {
   writeSwrCache
 } from "../lib/swrFetch";
 import { getStrings } from "./i18n";
-import { validateBriefQuality } from "./quality";
+import { loadHistory, validateBriefQuality } from "./quality";
 import {
   AcademicSource,
   AdminInstitutionItem,
@@ -361,9 +361,219 @@ async function fetchStaticYouTubeVideos(
   return { items: combined.slice(0, 6), reachedAnyMirror };
 }
 
+function isFrenchUi(): boolean {
+  return typeof document !== "undefined" && document.documentElement.lang === "fr";
+}
+
+function getFallbackNoticeText(
+  mode: "cache" | "no_api_key" | "direct_search",
+  lang: BriefLanguage
+): string {
+  if (mode === "cache") {
+    if (lang === "ar") {
+      return "تم عرض النتيجة المحفوظة مؤقتاً لعدم توفر التلخيص الآلي حالياً، مع إتاحة روابط البحث المباشرة أدناه.";
+    }
+    if (isFrenchUi()) {
+      return "Résultat en cache affiché car la synthèse IA est momentanément indisponible, avec liens de recherche directe.";
+    }
+    return "Showing cached brief while AI summarization is unavailable, with direct search links below.";
+  }
+  if (lang === "ar") {
+    return "التلخيص بالذكاء الاصطناعي غير متاح حالياً على الخادم؛ تم البحث في المصادر المفتوحة المتاحة وتوفير روابط البحث المباشرة للمنصات والفيديوهات.";
+  }
+  if (isFrenchUi()) {
+    return "La synthèse IA est momentanément indisponible ; résultats issus des bases ouvertes avec liens directs vers les plateformes et vidéos.";
+  }
+  return "AI summarization is currently unavailable on the server; showing retrieved open-database results alongside direct video and platform search links.";
+}
+
+function shouldFallbackFromResearchError(err: any): boolean {
+  const code = String(err?.code || "").toUpperCase();
+  const status = Number(err?.status || 0);
+  if (
+    code === "DAILY_LIMIT_REACHED" ||
+    code === "DISPOSABLE_EMAIL" ||
+    code === "INVALID_TOKEN" ||
+    code === "RATE_LIMIT" ||
+    code === "RATE_LIMIT_IP" ||
+    status === 429 ||
+    status === 401 ||
+    status === 403
+  ) {
+    return false;
+  }
+  if (
+    code === "MISSING_API_KEY" ||
+    code === "STATIC_HTML_RESPONSE" ||
+    code === "INVALID_JSON_RESPONSE" ||
+    code === "EMPTY_BRIEF_RESPONSE" ||
+    code === "TIMEOUT" ||
+    code === "NETWORK_ERROR" ||
+    status >= 500 ||
+    status === 404 ||
+    status === 405 ||
+    status === 408 ||
+    status === 0
+  ) {
+    return true;
+  }
+  return /MISSING_API_KEY|GEMINI_API_KEY/i.test(String(err?.message || ""));
+}
+
+function findHistoryBriefMatch(topic: string, uiLang: BriefLanguage): ResearchBrief | null {
+  const normalized = topic.trim().toLowerCase();
+  if (!normalized) return null;
+  const entries = loadHistory();
+  const match =
+    entries.find(
+      (e) =>
+        e.brief.topic.trim().toLowerCase() === normalized &&
+        e.brief.language === uiLang
+    ) ||
+    entries.find((e) => e.brief.topic.trim().toLowerCase() === normalized);
+  return match?.brief || null;
+}
+
+function buildClientFallbackFollowUp(
+  brief: ResearchBrief,
+  question: string,
+  uiLang: BriefLanguage
+) {
+  const tokens = question
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length >= 3);
+  const matches: Array<{ claim: string; explanation: string; sourceIds: string[] }> = [];
+  for (const th of brief.themes || []) {
+    for (const f of th.findings || []) {
+      const hay = `${f.claim} ${f.explanation}`.toLowerCase();
+      if (tokens.some((tok) => hay.includes(tok))) {
+        matches.push({
+          claim: f.claim,
+          explanation: f.explanation,
+          sourceIds: (f.sources || []).map((s) => s.id).filter(Boolean)
+        });
+      }
+    }
+  }
+  if (matches.length > 0) {
+    const top = matches.slice(0, 2);
+    const lines = top.map((m) => (m.explanation ? `• ${m.claim}: ${m.explanation}` : `• ${m.claim}`));
+    return {
+      answer:
+        (uiLang === "ar"
+          ? "نتائج مطابقة من المصادر المحفوظة:\n"
+          : "Matching points from your saved brief sources:\n") + lines.join("\n"),
+      foundInBrief: true,
+      suggestedNewSearchQuery: question,
+      citedSourceIds: Array.from(new Set(top.flatMap((m) => m.sourceIds))).slice(0, 5)
+    };
+  }
+  return {
+    answer:
+      uiLang === "ar"
+        ? "المحادثة الذكية غير متاحة حالياً لعدم ضبط خدمة الذكاء الاصطناعي؛ يمكنك مراجعة المصادر المرفقة أو تشغيل بحث جديد."
+        : isFrenchUi()
+          ? "Le chat IA est momentanément indisponible ; consultez les sources listées ci-dessus ou lancez une nouvelle recherche."
+          : "AI follow-up Q&A is currently unavailable; review the listed sources above or run a new search.",
+    foundInBrief: false,
+    suggestedNewSearchQuery: question,
+    citedSourceIds: [] as string[]
+  };
+}
+
+function buildClientFallbackStudyPlan(brief: ResearchBrief, uiLang: BriefLanguage): StudyPlan {
+  const sources = Array.isArray(brief.sources) ? brief.sources : [];
+  const themes = Array.isArray(brief.themes) ? brief.themes : [];
+  const steps: StudyPlan["steps"] = [];
+
+  if (sources.length > 0) {
+    const first = sources.slice(0, 2);
+    steps.push({
+      stepNumber: 1,
+      title:
+        uiLang === "ar"
+          ? "قراءة المراجع الأساسية الأولى"
+          : isFrenchUi()
+            ? "Lire les premières références clés"
+            : "Read top retrieved papers",
+      goal:
+        uiLang === "ar"
+          ? `فهم الإطار العام لموضوع "${brief.topic}" من أهم المصادر المسترجعة.`
+          : `Build a grounded foundation on "${brief.topic}" from the top retrieved sources.`,
+      readingFocus: first.map((s) => s.title).join(" · "),
+      estimatedMinutes: 25,
+      sourceIds: first.map((s) => s.id)
+    });
+  }
+
+  themes.slice(0, 2).forEach((th) => {
+    const ids = Array.from(
+      new Set(th.findings.flatMap((f) => f.sources.map((s) => s.id)).filter(Boolean))
+    ).slice(0, 4);
+    steps.push({
+      stepNumber: steps.length + 1,
+      title: th.themeTitle,
+      goal:
+        uiLang === "ar"
+          ? "مراجعة النتائج والروابط العلمية المرتبطة بهذا المحور."
+          : "Review the findings and verified links grouped under this theme.",
+      readingFocus:
+        th.findings
+          .slice(0, 2)
+          .map((f) => f.claim)
+          .join(" · ") || brief.topic,
+      estimatedMinutes: 30,
+      sourceIds: ids
+    });
+  });
+
+  if (sources.length > 2) {
+    const extra = sources.slice(2, 6);
+    steps.push({
+      stepNumber: steps.length + 1,
+      title:
+        uiLang === "ar"
+          ? "مقارنة المصادر الإضافية والاستشهادات"
+          : "Cross-check additional citations and dates",
+      goal:
+        uiLang === "ar"
+          ? "التحقق من حداثة الأبحاث وعدد الاستشهادات وحالة التحكيم."
+          : "Compare publication years, citation counts, and peer-review status.",
+      readingFocus: extra.map((s) => s.site).slice(0, 3).join(" · "),
+      estimatedMinutes: 20,
+      sourceIds: extra.map((s) => s.id)
+    });
+  }
+
+  if (steps.length === 0) {
+    steps.push({
+      stepNumber: 1,
+      title: uiLang === "ar" ? "البدء بروابط البحث المباشرة" : "Start with direct academic links",
+      goal:
+        uiLang === "ar"
+          ? `استخدم روابط البحث المباشرة لجمع الأوراق حول "${brief.topic}".`
+          : `Use the direct search links to gather primary papers on "${brief.topic}".`,
+      readingFocus: brief.topic,
+      estimatedMinutes: 20,
+      sourceIds: []
+    });
+  }
+
+  return {
+    overview:
+      uiLang === "ar"
+        ? `خطة دراسة مرتّبة مبنية على ${sources.length} مصدراً مسترجعاً لموضوع "${brief.topic}".`
+        : `Step-by-step reading plan built from ${sources.length} retrieved sources for "${brief.topic}".`,
+    steps
+  };
+}
+
 async function fetchStaticScholarlyFallback(
   payload: ResearchRequestPayload,
-  uiLang: BriefLanguage
+  uiLang: BriefLanguage,
+  fallbackMode: "no_api_key" | "direct_search" = "direct_search"
 ): Promise<{ brief: ResearchBrief; quota?: QuotaStatus }> {
   const topic = payload.topic.trim();
   const cutoff = computeCutoffIso(payload.timeWindow);
@@ -687,7 +897,9 @@ async function fetchStaticScholarlyFallback(
       qualityReport: {
         removedUnlinkedFindingsCount: 0,
         truncatedQuotesCount: 0
-      }
+      },
+      fallbackMode,
+      fallbackNotice: getFallbackNoticeText(fallbackMode, resolvedLang)
     };
     return { brief: validateBriefQuality(emptyBrief) };
   }
@@ -751,7 +963,9 @@ async function fetchStaticScholarlyFallback(
     qualityReport: {
       removedUnlinkedFindingsCount: 0,
       truncatedQuotesCount: 0
-    }
+    },
+    fallbackMode,
+    fallbackNotice: getFallbackNoticeText(fallbackMode, resolvedLang)
   };
 
   return { brief: validateBriefQuality(brief) };
@@ -763,7 +977,7 @@ export async function fetchResearchBrief(
 ): Promise<{ brief: ResearchBrief; quota?: QuotaStatus }> {
   const swrKey = buildBriefSwrKey(payload, uiLang);
   if (!hasConfiguredApiBackend()) {
-    const staticRes = await fetchStaticScholarlyFallback(payload, uiLang);
+    const staticRes = await fetchStaticScholarlyFallback(payload, uiLang, "direct_search");
     writeSwrCache(swrKey, staticRes.brief);
     return staticRes;
   }
@@ -802,9 +1016,53 @@ export async function fetchResearchBrief(
         err?.status === 405 ||
         (isStaticHostingEnv() && err?.status === 0));
 
-    if (isMissingStaticApi) {
-      const staticRes = await fetchStaticScholarlyFallback(payload, uiLang);
-      writeSwrCache(swrKey, staticRes.brief);
+    if (err?.code === "OFFLINE") {
+      const cachedBrief =
+        readCachedResearchBrief(payload, uiLang) ||
+        findHistoryBriefMatch(payload.topic, uiLang);
+      if (cachedBrief) {
+        return {
+          brief: {
+            ...cachedBrief,
+            fallbackMode: "cache",
+            fallbackNotice: getFallbackNoticeText("cache", cachedBrief.language)
+          }
+        };
+      }
+      throw err;
+    }
+
+    if (isMissingStaticApi || shouldFallbackFromResearchError(err)) {
+      const existingCached =
+        readCachedResearchBrief(payload, uiLang) ||
+        findHistoryBriefMatch(payload.topic, uiLang);
+      if (existingCached && existingCached.sources.length > 0 && !existingCached.fallbackMode) {
+        return {
+          brief: {
+            ...existingCached,
+            fallbackMode: "cache",
+            fallbackNotice: getFallbackNoticeText("cache", existingCached.language)
+          }
+        };
+      }
+      const mode: "no_api_key" | "direct_search" =
+        err?.code === "MISSING_API_KEY" || /MISSING_API_KEY|GEMINI_API_KEY/i.test(String(err?.message || ""))
+          ? "no_api_key"
+          : "direct_search";
+      const staticRes = await fetchStaticScholarlyFallback(payload, uiLang, mode);
+      if (staticRes.brief.sources.length > 0) {
+        writeSwrCache(swrKey, staticRes.brief);
+        return staticRes;
+      }
+      if (existingCached) {
+        return {
+          brief: {
+            ...existingCached,
+            fallbackMode: "cache",
+            fallbackNotice: getFallbackNoticeText("cache", existingCached.language)
+          }
+        };
+      }
       return staticRes;
     }
     throw err;
@@ -816,17 +1074,41 @@ export async function rewriteBriefLevel(
   targetLevel: ExplanationLevel,
   uiLang: BriefLanguage
 ): Promise<LevelVariant> {
-  return requestJson<LevelVariant>(
-    "/api/research/rewrite-level",
-    "POST",
-    {
-      brief,
-      targetLevel,
-      uiLang
-    },
-    uiLang,
-    RESEARCH_API_TIMEOUT_MS
-  );
+  if (!hasConfiguredApiBackend()) {
+    return {
+      level: targetLevel,
+      summary: brief.summary,
+      themes: brief.themes,
+      contradictions: brief.contradictions,
+      notFoundAndLimits: brief.notFoundAndLimits,
+      researchGaps: brief.researchGaps
+    };
+  }
+  try {
+    return await requestJson<LevelVariant>(
+      "/api/research/rewrite-level",
+      "POST",
+      {
+        brief,
+        targetLevel,
+        uiLang
+      },
+      uiLang,
+      RESEARCH_API_TIMEOUT_MS
+    );
+  } catch (err: any) {
+    if (shouldFallbackFromResearchError(err)) {
+      return {
+        level: targetLevel,
+        summary: brief.summary,
+        themes: brief.themes,
+        contradictions: brief.contradictions,
+        notFoundAndLimits: brief.notFoundAndLimits,
+        researchGaps: brief.researchGaps
+      };
+    }
+    throw err;
+  }
 }
 
 export async function askFollowUpQuestion(
@@ -840,31 +1122,55 @@ export async function askFollowUpQuestion(
   suggestedNewSearchQuery: string;
   citedSourceIds: string[];
 }> {
-  return requestJson(
-    "/api/research/followup",
-    "POST",
-    {
-      brief,
-      question,
-      history: history.map((m) => ({ role: m.role, text: m.text })),
-      uiLang
-    },
-    uiLang,
-    RESEARCH_API_TIMEOUT_MS
-  );
+  if (!hasConfiguredApiBackend()) {
+    return buildClientFallbackFollowUp(brief, question, uiLang);
+  }
+  try {
+    return await requestJson(
+      "/api/research/followup",
+      "POST",
+      {
+        brief,
+        question,
+        history: history.map((m) => ({ role: m.role, text: m.text })),
+        uiLang
+      },
+      uiLang,
+      RESEARCH_API_TIMEOUT_MS
+    );
+  } catch (err: any) {
+    if (shouldFallbackFromResearchError(err)) {
+      return buildClientFallbackFollowUp(brief, question, uiLang);
+    }
+    throw err;
+  }
 }
 
 export async function generateStudyPlan(
   brief: ResearchBrief,
   uiLang: BriefLanguage
 ): Promise<StudyPlan> {
-  return requestJson<StudyPlan>(
-    "/api/research/study-plan",
-    "POST",
-    { brief, uiLang },
-    uiLang,
-    RESEARCH_API_TIMEOUT_MS
-  );
+  if (!hasConfiguredApiBackend()) {
+    return buildClientFallbackStudyPlan(brief, uiLang);
+  }
+  try {
+    const res = await requestJson<{ plan?: StudyPlan } & Partial<StudyPlan>>(
+      "/api/research/study-plan",
+      "POST",
+      { brief, uiLang },
+      uiLang,
+      RESEARCH_API_TIMEOUT_MS
+    );
+    if (res && "plan" in res && res.plan) {
+      return res.plan;
+    }
+    return res as StudyPlan;
+  } catch (err: any) {
+    if (shouldFallbackFromResearchError(err)) {
+      return buildClientFallbackStudyPlan(brief, uiLang);
+    }
+    throw err;
+  }
 }
 
 export async function fetchQuotaStatus(

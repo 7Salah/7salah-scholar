@@ -120,7 +120,11 @@ export function validateBriefQuality(brief: ResearchBrief): ResearchBrief {
     qualityReport: {
       removedUnlinkedFindingsCount: removedUnlinked,
       truncatedQuotesCount: truncatedQuotes
-    }
+    },
+    ...(brief.fallbackMode ? { fallbackMode: brief.fallbackMode } : {}),
+    ...(typeof brief.fallbackNotice === "string" && brief.fallbackNotice.trim()
+      ? { fallbackNotice: brief.fallbackNotice.trim() }
+      : {})
   };
 }
 
