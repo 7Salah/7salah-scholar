@@ -1,0 +1,69 @@
+# V27 Firebase–Supabase Identity Unification Plan
+
+Status: design only — not applied to the live Supabase project.
+Target branch: `upgrade/v27-progressive-experience`
+Current verified V27 head at preparation time: `dc9621d179b02b8a24febfd6f59a21ae7acebeea`
+
+## Goal
+
+Let a student who is already signed in to 7Salah with Firebase use chat without a second email/password or magic-link sign-in, while preserving existing conversations, messages, institution profiles, and moderation state.
+
+## Current verified constraints
+
+- The app's primary browser identity is Firebase Auth. The existing Firebase client exposes `getCurrentFirebaseUser()` and `getFreshIdToken()`.
+- The Firebase project ID in the checked-in app configuration is `omega-fire-8c62s`.
+- The existing Supabase client persists an independent Supabase Auth session under `7s_supa_auth`; it does not currently pass a Firebase token using Supabase's `accessToken` callback.
+- `ChatTab` still imports and presents Supabase email/password, sign-up, and magic-link flows.
+- The chat schema uses UUID profile IDs and UUID foreign keys for conversation members, messages, institution IDs, and ownership. Policies/RPCs use `auth.uid()`.
+- Supabase's Firebase third-party-auth integration supplies the Firebase UID as JWT `sub`. Supabase documents that `auth.uid()` attempts a UUID cast and is not suitable for a non-UUID Firebase UID. Therefore simply adding an `accessToken` callback would break the current UUID-based authorization assumptions.
+- Existing chat SQL is in the repository but has not been applied or verified against the live Supabase database in this task.
+
+## Recommended architecture to validate
+
+Use Firebase as the only user-facing sign-in, Supabase third-party JWT validation for direct database/realtime access, and a server-controlled identity map to retain the existing UUID chat data model.
+
+1. Configure Firebase as a third-party auth provider in the correct Supabase project, after confirming the project and environment.
+2. Add the required Firebase custom claim `role: "authenticated"` using trusted Firebase Admin server code only. Never set this claim from browser code or user-editable profile fields.
+3. Add a private mapping table, conceptually `firebase_uid text PRIMARY KEY -> profile_id uuid UNIQUE REFERENCES public.profiles(id)`. The mapping must not be readable or writable by anon/authenticated clients.
+4. Add a narrowly scoped `SECURITY DEFINER` helper such as `current_chat_profile_id()` that reads the verified JWT `sub`, resolves it through the private mapping table, and returns the existing UUID profile ID. Pin `search_path`; revoke execution from PUBLIC/anon; grant only the required role.
+5. Replace chat authorization uses of `auth.uid()` with that helper in a reviewed migration. This includes RLS policies, RPCs, defaults, and any trigger/function logic that assumes a UUID caller. Keep database foreign keys and existing UUID message/conversation IDs unchanged.
+6. Provision mappings only on the server after verifying the Firebase ID token with Firebase Admin. The browser must never choose or submit an arbitrary `profile_id` to claim.
+7. Link existing chat accounts through an explicit proof-of-control flow that verifies both the active Firebase identity and the existing Supabase account session/re-authentication. Never link on matching email alone.
+8. Keep the old Supabase sign-in path available during a controlled transition, then remove the second sign-in UI only after account mapping, RLS, realtime, storage, and rollback tests pass.
+
+## Important unresolved provisioning question
+
+Before supporting students who have never had a Supabase chat profile, inspect the live `public.profiles` table constraints and its relationship to `auth.users`. If `profiles.id` is constrained to `auth.users.id`, a service-role insert into `profiles` alone will fail. Decide explicitly whether to:
+- create a server-managed shadow Supabase Auth identity (no second user-facing password/session), or
+- perform a carefully scoped schema migration that removes the auth.users coupling and provisions profile UUIDs independently.
+
+Do not choose either path until the live schema and existing data have been inspected and backed up. Do not create shadow accounts based only on email matching.
+
+## Required migration review
+
+- Inventory every `auth.uid()` use in chat SQL, policies, RPCs, defaults, and triggers.
+- Inventory grants, RLS policies, SECURITY DEFINER functions, and Realtime publication membership.
+- Confirm whether Storage policies or buckets are used for chat attachments; include them if present.
+- Confirm all foreign keys and indexes touching `profiles.id`.
+- Confirm profile provisioning and institution verification remain server/admin controlled.
+- Ensure no Firebase UID can map to more than one chat profile and no chat profile can map to more than one Firebase UID.
+- Preserve legacy Supabase Auth users and their existing chat rows during rollout.
+- Add tests for unauthenticated access, mismatched UID/profile attempts, unlinked Firebase users, linked users, revoked users, private conversations, public groups, institution-only message types, and realtime subscriptions.
+
+## Rollout gates
+
+1. Read-only inspection of the live Supabase schema and project settings.
+2. Backup/export and a staging Supabase project with representative legacy rows.
+3. Migration SQL reviewed and tested on staging only.
+4. Firebase custom-claim provisioning tested server-side.
+5. RLS/RPC/realtime/storage integration tests pass using real Firebase-issued tokens.
+6. A tested rollback plan exists.
+7. Only then request explicit approval before applying anything to production.
+
+## Not done
+
+- No SQL has been executed against Supabase.
+- No Firebase custom claims have been changed.
+- No Supabase project settings have been changed.
+- No chat accounts or messages have been linked, migrated, or deleted.
+- No changes have been made to `main`, and no deployment has been triggered.
