@@ -824,7 +824,7 @@ async function startServer() {
   app.get("/api/directory/:idOrHandle", (req, res) => {
     const rawKey = cleanStr(req.params.idOrHandle, 120);
     const key = rawKey.toLowerCase().replace(/^@+/, "");
-    let profile =
+    let profile: ScholarProfile | undefined =
       store.profiles[rawKey] ||
       Object.values(store.profiles).find(
         (p) => !p.banned && (p.id.toLowerCase() === key || p.username.toLowerCase() === key)
@@ -833,9 +833,7 @@ async function startServer() {
     if (!profile) {
       const fromPost = store.posts.find(
         (p) =>
-          p.userId.toLowerCase() === key &&
-          !store.profiles[p.userId]?.banned ||
-          cleanHandle(p.authorHandle).toLowerCase() === key &&
+          (p.userId.toLowerCase() === key || cleanHandle(p.authorHandle).toLowerCase() === key) &&
           !store.profiles[p.userId]?.banned
       );
       if (fromPost) {
