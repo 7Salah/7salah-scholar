@@ -1494,7 +1494,6 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                       }}
                       placeholder={copy.commentPlaceholder}
                        aria-label={copy.commentPlaceholder}
-                      aria-label={copy.commentPlaceholder}
                       className="flex-1 min-h-[36px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs text-[var(--text-primary)]"
                     />
                     <button
