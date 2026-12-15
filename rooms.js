@@ -1798,7 +1798,7 @@
   };
   S.tab="rooms";
   Net.sendHello();
-  Net.send({type:"room:join",roomId:detail.room.id,mic,cam,screen:false});
+  Net.send({type:"room:join",roomId:detail.room.id,inviteCode:detail.room.visibility==="private"?resolved:undefined,mic,cam,screen:false});
   render();
  }
  window.joinStudyRoom=joinStudyRoom;
