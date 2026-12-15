@@ -1404,7 +1404,6 @@ export const ResearchApp: React.FC = () => {
                 onOpenResearchEntry={handleOpenHistoryEntry}
                 onBackToResearch={() => navigateTab("research")}
                 onSelectProfileHandle={(handle) => navigateTab("profile", handle)}
-                onOpenChat={(targetUserId) => openChatWithTarget(targetUserId || null)}
                 onOpenTerms={() => navigateTab("terms")}
                 onOpenPrivacy={() => navigateTab("privacy")}
                 onAccountDeleted={() => {
