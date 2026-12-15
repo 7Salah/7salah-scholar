@@ -129,3 +129,15 @@ The next development-branch pass added Firebase-authenticated ownership checks t
 The legacy global network client now attaches a fresh Firebase ID token when available. React publishing, media upload, liking/commenting, and connection request paths also attach tokens. Guest publishing and social mutations now require sign-in.
 
 These changes are source-level changes only. They have not yet been confirmed by a full local build or end-to-end runtime test. No production database changes or deployment were performed.
+
+
+## WebSocket authorization review — 2026-12-15
+
+The legacy real-time WebSocket path was also hardened:
+- Initial `hello` must include a Firebase ID token verified by Firebase Admin.
+- The server derives peer identity from the verified UID and loads profile attributes from the server-side profile record; client-supplied peer IDs and profile claims are not trusted.
+- Unauthenticated sockets cannot send room, chat, signaling, or call messages.
+- Unknown rooms are rejected; private-room joining requires the host identity or the exact invite code.
+- Chat, study sync, timers, and WebRTC room signaling require active room membership.
+
+The legacy WebSocket client now sends a fresh Firebase token in its initial hello and only flushes queued messages after the server acknowledges authentication. These protections have source-level regression assertions; real browser/WebSocket integration tests remain outstanding.
