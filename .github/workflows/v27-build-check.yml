@@ -74,5 +74,21 @@ jobs:
       - name: TypeScript static check
         run: npm run lint
 
+      - name: Start local API for integration tests
+        env:
+          PORT: 3000
+        run: |
+          nohup npm run dev > /tmp/v27-api.log 2>&1 &
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:3000/api/health > /dev/null; then
+              echo "Local API is ready."
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/v27-api.log
+          echo "Local API did not become ready."
+          exit 1
+
       - name: Project verification tests
         run: npm test
