@@ -310,14 +310,14 @@ LANGUAGE sql
 SECURITY DEFINER
 STABLE
 SET search_path = public
-AS $
+AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.profiles p
     WHERE p.id = auth.uid()
       AND p.account_type = 'institution'
       AND p.institution_verified = true
   );
-$;
+$$;
 
 -- Only verified institution accounts may emit institution-only message types.
 DROP POLICY IF EXISTS "msg_insert_member" ON public.messages;
