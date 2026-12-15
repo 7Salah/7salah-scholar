@@ -693,7 +693,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
         `/api/community/posts/${encodeURIComponent(shareReel.id)}/comments`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: await requireFirebaseAuthHeaders(),
           body: JSON.stringify({
             userId: actor.id,
             authorName: actor.name,
