@@ -147,3 +147,14 @@ Community post view tracking now derives the viewer from a verified Firebase UID
 Private room WebSocket joins now carry the same invite code used for the HTTP room lookup, while the socket server checks that code against the room record. SQL-backed open rooms are resolved by their public room code, preserving their live-room join path.
 
 Public-group membership and task mutations were tightened as well: joining, reading task lists, creating tasks, and updating task progress now require Firebase authentication and verified membership. Client-supplied legacy user IDs are no longer accepted for those writes, and the React community UI no longer falls back to anonymous group joins.
+
+## Additional hardening — 2026-12-15 (V27)
+
+The latest V27 pass also:
+- Replaced broad hosting-suffix CORS acceptance with exact configured origins. The default is `https://7salah.github.io`; additional production origins must be explicitly listed in `CORS_ORIGINS`. HTTP localhost origins are accepted only outside production.
+- Added server-side file-signature checks for JPEG, PNG, WebP, GIF, MP4/QuickTime, and WebM uploads. A declared MIME type alone is no longer sufficient.
+- Extended `scripts/verify-security-guards.mjs` with regression checks for the exact-origin CORS policy and media-signature validation.
+
+Validation completed on V27 head `d2e555db1ca17454ad948f16fd792bb434cf7201`: GitHub Actions run [49548044351](https://github.com/7Salah/7salah-scholar/actions/runs/49548044351) succeeded, including dependency installation, production build, TypeScript check, local API startup, and project verification tests.
+
+Still outstanding: distributed upload quotas/rate limits, tighter per-route request-body sizing, moderation and storage lifecycle controls, browser-level room/WebSocket tests, and a tested Firebase-to-Supabase identity bridge. No live database changes, merge, or deployment were performed.
