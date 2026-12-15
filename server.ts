@@ -697,11 +697,16 @@ async function startServer() {
 
   app.get("/api/sql/rooms/:code", async (req, res) => {
     try {
+      const auth = await resolveOptionalAuth(req);
+      if (auth.invalidToken) {
+        res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+        return;
+      }
       let raw = cleanStr(req.params.code, 300);
       if (raw.includes("room=")) {
-        const m = raw.match(/(?:^|[#&?])(?:room|code)=([^&#\s]+)/i);
+        const m = raw.match(/(?:^|[#&?])(?:room|code)=([^&#\\s]+)/i);
         if (m && m[1]) raw = m[1];
-      } else if (/^https?:\/\//i.test(raw) || raw.includes("/")) {
+      } else if (/^https?:\\/\\//i.test(raw) || raw.includes("/")) {
         const segs = raw.split("/").filter(Boolean);
         if (segs.length) raw = segs[segs.length - 1];
       }
@@ -710,7 +715,29 @@ async function startServer() {
         res.status(404).json({ error: "Study room not found." });
         return;
       }
-      res.json({ room });
+      // A private room's code is an invitation credential, not a substitute for authentication.
+      if (room.visibility === "private" && !auth.user) {
+        res.status(401).json({ code: "AUTH_REQUIRED", error: "Sign in to access this private study room." });
+        return;
+      }
+      res.json({
+        room: {
+          id: room.id,
+          roomCode: room.roomCode,
+          title: room.title,
+          field: room.field,
+          university: room.university,
+          institutionId: room.institutionId,
+          description: room.description,
+          visibility: room.visibility,
+          status: room.status,
+          hostName: room.hostName,
+          focusDurationMin: room.focusDurationMin,
+          durationMin: room.durationMin,
+          scheduledAt: room.scheduledAt,
+          createdAt: room.createdAt
+        }
+      });
     } catch (err) {
       console.error("[sql/rooms:get]", err);
       res.status(500).json({ error: "Unable to look up study room." });
