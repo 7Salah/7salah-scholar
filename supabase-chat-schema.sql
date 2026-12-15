@@ -293,6 +293,37 @@ CREATE POLICY "msg_delete_own" ON public.messages
   FOR DELETE TO authenticated
   USING (user_id = auth.uid() AND public.is_conversation_member(conversation_id));
 
+-- 7A. Column-level write restrictions and protected message types
+-- Members may change only a conversation category; they cannot rewrite ownership,
+-- visibility, kind, creator, timestamps, or other members' roles.
+REVOKE UPDATE ON public.conversations FROM authenticated;
+GRANT UPDATE (category) ON public.conversations TO authenticated;
+
+-- Membership read timestamps are changed only through the SECURITY DEFINER RPC.
+-- In particular, members cannot promote themselves by updating their role.
+REVOKE UPDATE ON public.conversation_members FROM authenticated;
+
+-- Only verified institution accounts may emit institution-only message types.
+DROP POLICY IF EXISTS "msg_insert_member" ON public.messages;
+CREATE POLICY "msg_insert_member" ON public.messages
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND public.is_conversation_member(conversation_id)
+    AND (
+      msg_type IN ('text', 'quick_reply')
+      OR (
+        msg_type IN ('welcome', 'announcement')
+        AND EXISTS (
+          SELECT 1 FROM public.profiles p
+          WHERE p.id = auth.uid()
+            AND p.account_type = 'institution'
+            AND p.institution_verified = true
+        )
+      )
+    )
+  );
+
 -- 8. Triggers to maintain conversation timestamps and previews automatically
 CREATE OR REPLACE FUNCTION public.touch_conversation_on_message()
 RETURNS trigger
