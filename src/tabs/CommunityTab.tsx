@@ -432,7 +432,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
         fetchJsonWithTimeout<{ profiles: DirectoryProfile[] }>("/api/directory", { signal }, 8000),
         fetchJsonWithTimeout<{ rooms: StudyRoom[] }>(
           `/api/rooms?peerId=${encodeURIComponent(actor.id)}`,
-          { signal },
+          groupRequestOptions,
           8000
         ),
         fetchJsonWithTimeout<{ groups: AcademicGroup[] }>(
@@ -733,11 +733,13 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
   const handleConnect = async (person: DirectoryProfile) => {
     setSentConnections((prev) => ({ ...prev, [person.id]: true }));
     try {
+      const token = await getFreshIdToken();
+      if (!token) throw new Error("Authentication required.");
       await fetchJsonWithTimeout(
         "/api/connections/request",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({
             fromId: actor.id,
             fromName: actor.name,
