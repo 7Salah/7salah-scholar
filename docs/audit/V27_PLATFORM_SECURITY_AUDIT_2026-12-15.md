@@ -98,3 +98,22 @@ The package's `npm test` script currently runs only `scripts/verify-universities
 6. Only after a clean audit and explicit approval, consider merging V27 to main and deploying.
 
 This document records code-review findings, not proof of exploitation. No live attack tests were performed.
+
+## V27 remediation update — 2026-12-15
+
+The following route-level changes have now been committed to the V27 development branch (pending CI verification):
+
+1. `DELETE /api/rooms/:id` requires Firebase authentication and compares the verified UID to the stored host ID. The client-supplied `peerId` bypass is removed.
+2. `DELETE /api/community/posts/:id` requires Firebase authentication and compares the verified UID to the post author. The client-supplied `userId` bypass is removed.
+3. `GET /api/groups/:id/messages` rejects invalid tokens and requires verified membership for private groups.
+4. `POST /api/groups/:id/messages` requires Firebase authentication and verified group membership; sender identity and display fields come from the verified token rather than the request body.
+5. `GET /api/rooms/:idOrCode` requires a valid Firebase session for private rooms and the exact private invite code; direct access by internal room ID is rejected.
+6. `POST /api/rooms` and `POST /api/groups` require Firebase authentication and derive the room host/group creator ID from the verified UID.
+
+A static regression guard was added at `scripts/verify-security-guards.mjs` and included in `npm test`. It checks that these route-level guards remain present. These are source-level checks, not end-to-end authorization tests.
+
+Compatibility note: owners of legacy records whose stored IDs are not Firebase UIDs may need a safe account-linking path before they can delete old content. Do not weaken the new ownership checks to restore legacy behavior.
+
+Remaining P1 paths requiring review include directory upsert, community post/media creation, likes/comments, connection request/respond/list, and room listing. Real Firebase/Supabase integration, Realtime/RLS, media upload, and private-room/group end-to-end tests are still outstanding.
+
+These changes have not been deployed, and no production database changes were made.
