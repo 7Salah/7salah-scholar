@@ -77,6 +77,12 @@ jobs:
       - name: Start local API for integration tests
         env:
           PORT: 3000
+          DATABASE_URL: ${{ secrets.DATABASE_URL || vars.DATABASE_URL }}
+          SQL_HOST: ${{ vars.SQL_HOST }}
+          SQL_PORT: ${{ vars.SQL_PORT }}
+          SQL_USER: ${{ secrets.SQL_USER || vars.SQL_USER }}
+          SQL_PASSWORD: ${{ secrets.SQL_PASSWORD || vars.SQL_PASSWORD }}
+          SQL_DB_NAME: ${{ vars.SQL_DB_NAME }}
         run: |
           nohup npm run dev > /tmp/v27-api.log 2>&1 &
           for attempt in $(seq 1 45); do
@@ -91,4 +97,16 @@ jobs:
           exit 1
 
       - name: Project verification tests
-        run: npm test
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL || vars.DATABASE_URL }}
+          SQL_HOST: ${{ vars.SQL_HOST }}
+          SQL_PORT: ${{ vars.SQL_PORT }}
+          SQL_USER: ${{ secrets.SQL_USER || vars.SQL_USER }}
+          SQL_PASSWORD: ${{ secrets.SQL_PASSWORD || vars.SQL_PASSWORD }}
+          SQL_DB_NAME: ${{ vars.SQL_DB_NAME }}
+        run: |
+          if [ -z "${DATABASE_URL:-}" ] && [ -z "${SQL_HOST:-}" ]; then
+            echo "Skipping database integration tests: configure DATABASE_URL or SQL_HOST in GitHub repository secrets/variables."
+            exit 0
+          fi
+          npm test
