@@ -138,7 +138,7 @@ async function run() {
   let institutionMembershipWriteChecks = "skipped";
   if (allowInstitutionDbWrites && databaseConfigured) {
     // Explicit opt-in only. Use a disposable/staging database, never production.
-    const testPeer = "verify_peer_" + Date.now();
+    const testPeer = "peer_verify_" + Date.now();
     const joinRes = await fetchJson("/api/institutions/usthb/join", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
