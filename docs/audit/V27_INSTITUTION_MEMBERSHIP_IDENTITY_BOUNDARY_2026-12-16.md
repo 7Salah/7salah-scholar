@@ -48,7 +48,7 @@ This is an identity-boundary and membership-integrity issue. It does not by itse
 
 ### Current client behavior
 
-`src/tabs/UniversitiesTab.tsx` uses the Firebase UID for signed-in users and a local-storage peer ID or `guest_scholar` fallback for guests. It sends the optional bearer token and also sends the member key in the body. This explains the intended guest compatibility, but the server does not enforce a guest-only identifier namespace.
+`src/tabs/UniversitiesTab.tsx` uses the Firebase UID for signed-in users and a local-storage peer ID or `guest_scholar` fallback for guests. It sends the optional bearer token and also sends the member key in the body. The inspected clients currently generate more than one guest-key shape: `src/profile/profileService.ts` creates `peer_...`, `network.js` creates `scholar_...`, and `src/tabs/UniversitiesTab.tsx` falls back to the shared literal `guest_scholar` if it cannot read local storage. A future server allowlist must preserve or migrate existing `peer_` and `scholar_` values; the shared fallback should be replaced because different visitors can collide on the same membership key. This explains the intended guest compatibility, but the server does not enforce a guest-only identifier namespace.
 
 The legacy `universities.js` client also calls the same join endpoint. Both clients must be considered before changing the contract.
 
@@ -74,6 +74,15 @@ The exact exploitability against a real user's membership depends on whether the
 ## CI observation
 
 The completed no-deploy CI run `179` succeeded, and its log explicitly confirms that PostgreSQL membership write checks were skipped because PostgreSQL was not configured. Thus this CI run did not execute the test's institution join/delete writes. The test harness's conditional write path remains a separate safety concern and should be explicitly opt-in before any database credentials are added to CI.
+
+## CI hardening applied after this review
+
+The development branch now has two protective test/CI changes:
+
+- Commit `0f925c1059e88d71d8bbafc347a1a8cb783ac074` makes the institution membership POST/DELETE check require `RUN_INSTITUTION_DB_WRITE_TESTS=true` and reports the result separately as `passed` or `skipped`. Its fixture uses the `peer_verify_...` guest namespace.
+- Commit `cba95eb88746430759f492ec6632107333e3903d` removes PostgreSQL connection variables and credentials from the V27 build workflow, and explicitly sets the write-test opt-in to false. This also prevents the local API's cold-boot database sync from connecting to PostgreSQL in this CI workflow.
+
+CI run `183` on commit `cba95eb88746430759f492ec6632107333e3903d` passed build, TypeScript, local API startup, and project verification tests. Its log confirms `institutionMembershipWriteChecks: "skipped"`. This hardens CI only; it does not remediate the institution membership endpoint identity boundary described above.
 
 ## Safety boundary
 
