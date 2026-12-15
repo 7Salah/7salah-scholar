@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 const source = await readFile(new URL("../server.ts", import.meta.url), "utf8");
 const networkClient = await readFile(new URL("../network.js", import.meta.url), "utf8");
 const roomsClient = await readFile(new URL("../rooms.js", import.meta.url), "utf8");
+const communityClient = await readFile(new URL("../src/tabs/CommunityTab.tsx", import.meta.url), "utf8");
 assert.match(networkClient, /getFreshIdToken\(\)/);
 assert.match(networkClient, /type:"hello",\s*token/);
 assert.match(networkClient, /msg\.type==="hello:ack"/);
@@ -100,6 +101,26 @@ const postView = routeBlock("post", "/api/community/posts/:id/view", 'app.post("
 assert.match(postView, /resolveOptionalAuth/);
 assert.match(postView, /auth\.user\?\.uid/);
 assert.doesNotMatch(postView, /req\.body\?\.viewerId/);
+
+const groupJoin = routeBlock("post", "/api/groups/join", 'app.get("/api/groups/:id/tasks"');
+assert.match(groupJoin, /requireAuth/);
+assert.match(groupJoin, /const userId = req\.user!\.uid/);
+assert.doesNotMatch(groupJoin, /req\.body\?\.userId/);
+
+const groupTasksRead = routeBlock("get", "/api/groups/:id/tasks", 'app.post("/api/groups/:id/tasks"');
+assert.match(groupTasksRead, /requireAuth/);
+assert.match(groupTasksRead, /isVerifiedGroupMember\(group, uid\)/);
+
+const groupTasksWrite = routeBlock("post", "/api/groups/:id/tasks", 'app.post("/api/groups/:id/tasks/:taskId/progress"');
+assert.match(groupTasksWrite, /requireAuth/);
+assert.match(groupTasksWrite, /const userId = req\.user!\.uid/);
+assert.doesNotMatch(groupTasksWrite, /req\.body\?\.userId/);
+
+const groupTaskProgress = routeBlock("post", "/api/groups/:id/tasks/:taskId/progress", "// ---- Verified individual group competition");
+assert.match(groupTaskProgress, /requireAuth/);
+assert.match(groupTaskProgress, /const userId = req\.user!\.uid/);
+assert.doesNotMatch(groupTaskProgress, /req\.body\?\.userId/);
+assert.doesNotMatch(communityClient, /"\/api\/groups\/join"/);
 
 console.log("Security route guard checks passed.");
 
