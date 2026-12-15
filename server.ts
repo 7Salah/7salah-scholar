@@ -339,6 +339,7 @@ function genRoomCode() {
 
 interface LivePeer {
   ws: WebSocket;
+  authenticated: boolean;
   peerId: string;
   name: string;
   handle: string;
@@ -2199,6 +2200,7 @@ async function startServer() {
   wss.on("connection", (ws) => {
     const peer: LivePeer = {
       ws,
+      authenticated: false,
       peerId: "peer_" + crypto.randomUUID(),
       name: "Scholar",
       handle: "scholar",
@@ -2213,7 +2215,7 @@ async function startServer() {
       peer.alive = true;
     });
 
-    ws.on("message", (raw) => {
+    ws.on("message", async (raw) => {
       let msg: Record<string, any>;
       try {
         msg = JSON.parse(String(raw));
@@ -2222,8 +2224,39 @@ async function startServer() {
       }
       if (!msg || typeof msg.type !== "string") return;
 
+      const isInitialHello = !peer.authenticated;
+      if (isInitialHello) {
+        if (msg.type !== "hello") return;
+        const token = cleanStr(msg.token, 6000);
+        if (!token) {
+          sendWs(ws, { type: "auth:error", error: "Authentication required." });
+          ws.close(1008, "Authentication required");
+          return;
+        }
+        try {
+          const decoded = await adminAuth.verifyIdToken(token);
+          const uid = decoded.uid;
+          const stored = store.profiles[uid];
+          peer.authenticated = true;
+          peer.peerId = uid;
+          msg.peerId = uid;
+          msg.name = stored?.name || (decoded as any).name || decoded.email || "Scholar";
+          msg.handle = stored?.username || cleanHandle(decoded.email?.split("@")[0] || uid);
+          msg.field = stored?.field || "";
+          msg.university = stored?.university || "";
+          msg.level = stored?.level || "";
+          msg.avatar = stored?.avatar || "🎓";
+        } catch {
+          sendWs(ws, { type: "auth:error", error: "Invalid authentication token." });
+          ws.close(1008, "Invalid authentication token");
+          return;
+        }
+      }
+      if (!peer.authenticated) return;
+
       if (msg.type === "hello") {
-        const nextId = cleanStr(msg.peerId, 100);
+        if (!isInitialHello) return;
+        const nextId = peer.peerId;
         if (nextId && nextId !== peer.peerId) {
           const oldSet = onlinePeers.get(peer.peerId);
           if (oldSet) {
@@ -2269,8 +2302,13 @@ async function startServer() {
       if (msg.type === "room:join") {
         const roomId = cleanStr(msg.roomId, 100);
         if (!roomId) return;
-        const room = store.rooms.find((r) => r.id === roomId || r.code === roomId);
-        const targetRoomId = room ? room.id : roomId;
+        const room = store.rooms.find((r) => r.id === roomId || r.code === roomId.toUpperCase());
+        if (!room) return;
+        if (room.visibility === "private" && room.hostId !== peer.peerId && room.code.toUpperCase() !== roomId.toUpperCase()) {
+          sendWs(ws, { type: "room:error", roomId, error: "Private room invite code required." });
+          return;
+        }
+        const targetRoomId = room.id;
 
         peer.rooms.set(targetRoomId, {
           mic: msg.mic !== false,
@@ -2332,7 +2370,7 @@ async function startServer() {
         const toPeerId = cleanStr(msg.toPeerId, 100);
         const map = roomMembers.get(roomId);
         const target = map?.get(toPeerId);
-        if (target) {
+        if (peer.rooms.has(roomId) && target?.rooms.has(roomId)) {
           sendWs(target.ws, {
             type: msg.type,
             roomId,
@@ -2347,7 +2385,7 @@ async function startServer() {
         const roomId = cleanStr(msg.roomId, 100);
         const text = cleanStr(msg.text, 1500);
         const msgId = cleanStr(msg.id, 100) || "msg_" + crypto.randomUUID();
-        if (!roomId || (!text && !msg.attachment)) return;
+        if (!roomId || !peer.rooms.has(roomId) || (!text && !msg.attachment)) return;
         const list = (store.roomMessages[roomId] = store.roomMessages[roomId] || []);
         if (list.some((m) => m.id === msgId)) return;
         const entry: RoomChatMessage = {
@@ -2370,7 +2408,7 @@ async function startServer() {
 
       if (msg.type === "study:sync") {
         const roomId = cleanStr(msg.roomId, 100);
-        if (!roomId) return;
+        if (!roomId || !peer.rooms.has(roomId)) return;
         store.roomShared[roomId] =
           msg.item && typeof msg.item === "object" ? msg.item : null;
         scheduleSave();
@@ -2386,7 +2424,7 @@ async function startServer() {
 
       if (msg.type === "room:timer") {
         const roomId = cleanStr(msg.roomId, 100);
-        if (!roomId) return;
+        if (!roomId || !peer.rooms.has(roomId)) return;
         broadcastRoom(
           roomId,
           {
