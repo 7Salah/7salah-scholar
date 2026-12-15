@@ -91,3 +91,12 @@ assert.match(roomList, /r\.hostId === viewerId/);
 assert.doesNotMatch(roomList, /req\.query\.peerId/);
 
 console.log("Security route guard checks passed.");
+
+const websocket = source.slice(source.indexOf('wss.on("connection"'), source.indexOf("const heartbeat"));
+assert.match(websocket, /adminAuth\.verifyIdToken\(token\)/);
+assert.match(websocket, /peer\.authenticated = true/);
+assert.match(websocket, /msg\.peerId = uid/);
+assert.match(websocket, /if \(!room\) return/);
+assert.match(websocket, /room\.visibility === "private"/);
+assert.match(websocket, /peer\.rooms\.has\(roomId\)/);
+assert.doesNotMatch(websocket, /const nextId = cleanStr\(msg\.peerId/);
