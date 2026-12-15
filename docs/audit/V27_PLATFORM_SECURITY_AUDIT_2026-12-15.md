@@ -141,3 +141,5 @@ The legacy real-time WebSocket path was also hardened:
 - Chat, study sync, timers, and WebRTC room signaling require active room membership.
 
 The legacy WebSocket client now sends a fresh Firebase token in its initial hello and only flushes queued messages after the server acknowledges authentication. These protections have source-level regression assertions; real browser/WebSocket integration tests remain outstanding.
+
+Community post view tracking now derives the viewer from a verified Firebase UID when available, or a server-generated hash of request IP and user-agent for anonymous reads. Client-supplied `viewerId` is ignored, preventing arbitrary identity spoofing in view counts.
