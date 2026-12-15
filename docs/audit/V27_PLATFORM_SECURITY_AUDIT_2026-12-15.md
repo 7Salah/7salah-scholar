@@ -143,3 +143,5 @@ The legacy real-time WebSocket path was also hardened:
 The legacy WebSocket client now sends a fresh Firebase token in its initial hello and only flushes queued messages after the server acknowledges authentication. These protections have source-level regression assertions; real browser/WebSocket integration tests remain outstanding.
 
 Community post view tracking now derives the viewer from a verified Firebase UID when available, or a server-generated hash of request IP and user-agent for anonymous reads. Client-supplied `viewerId` is ignored, preventing arbitrary identity spoofing in view counts.
+
+Private room WebSocket joins now carry the same invite code used for the HTTP room lookup, while the socket server checks that code against the room record. SQL-backed open rooms are resolved by their public room code, preserving their live-room join path.
