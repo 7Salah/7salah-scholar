@@ -1628,7 +1628,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                           {person.accountType === "institution" && (
                             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]/70 text-[10px] font-extrabold shrink-0">
                               <Building2 className="w-3 h-3 shrink-0" aria-hidden="true" />
-                              <span>{person.institutionVerified ? copy.institutionLabel : copy.institutionLabel}</span>
+                              <span>{copy.institutionLabel}</span>
                             </span>
                           )}
                           {person.isInfluentialVerified && (
@@ -1642,7 +1642,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({ lang, user, onOpenPr
                       <div className="mt-auto pt-3 w-full">
                         {person.id !== actor.id ? (
                           <>
-                          <div className="grid grid-cols-2 gap-2 w-full">
+                          <div className={onOpenChat ? "grid grid-cols-2 gap-2 w-full" : "w-full"}>
                           {onOpenChat && (
                             <button
                               type="button"
