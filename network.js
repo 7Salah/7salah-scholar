@@ -72,6 +72,9 @@
   const targetUrl=(base&&typeof url==="string"&&url.startsWith("/"))?(base+url):url;
   const crossOrigin=/^https?:\/\//i.test(targetUrl)&&new URL(targetUrl,location.href).origin!==location.origin;
   const mergedHeaders=Object.assign({"Content-Type":"application/json","Accept":"application/json"},opts.headers||{});
+  if(!mergedHeaders.Authorization&&window.ScholarAuth&&typeof window.ScholarAuth.getFreshIdToken==="function"){
+   try{const token=await window.ScholarAuth.getFreshIdToken();if(token)mergedHeaders.Authorization="Bearer "+token}catch(e){}
+  }
   const res=await fetch(targetUrl,Object.assign({mode:"cors",cache:"no-store",credentials:crossOrigin?"omit":"same-origin"},opts,{headers:mergedHeaders}));
   const raw=await res.text().catch(()=>"");
   let data={};
