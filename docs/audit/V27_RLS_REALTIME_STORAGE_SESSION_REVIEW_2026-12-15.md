@@ -152,3 +152,34 @@ The repository migration history explains how the mismatch can arise:
 This is a migration-order/compatibility defect, not a speculative client-side issue. The modern touch function already updates `last_at` and `last_message_preview` from `conversation_id`, so a remediation should retain that behavior and remove the obsolete duplicate trigger. The reply guard must compare the referenced message's `conversation_id` with `NEW.conversation_id`.
 
 A candidate SQL migration can be drafted for review, but it must not be applied to production until tested against a restored/staging schema and checked for trigger ordering, reply inserts, ordinary inserts, rollback, and Realtime effects. The stopped experimental Supabase project remains off-limits; no paid staging resource should be started without explicit cost approval.
+
+
+## 12. SECURITY DEFINER function exposure review
+
+A read-only inventory of SECURITY DEFINER functions executable by `PUBLIC` or `anon` found two material privacy concerns and several lower-risk/public-intent helpers.
+
+### High priority: block-relationship oracle
+
+Live `public.x_blocked(a uuid, b uuid)` is SECURITY DEFINER, has no `auth.uid()` guard, accepts arbitrary user UUIDs, and is executable by PUBLIC, anon, and authenticated. It returns whether either user has blocked the other. This permits unauthenticated callers who know/guess UUIDs to probe private block relationships.
+
+The function is used internally by SECURITY DEFINER trigger functions for repost/quote validation and notifications. A likely least-privilege remediation is to revoke direct PUBLIC/anon/authenticated EXECUTE while retaining owner-level invocation through those SECURITY DEFINER callers; verify actual function ownership and test the trigger call paths before applying. Do not modify grants during this audit.
+
+### High priority: over-broad suggested profile payload
+
+Live `public.suggested_users()` is SECURITY DEFINER, returns `SETOF profiles` via `SELECT p.*`, and is executable by PUBLIC, anon, and authenticated. It checks `auth.uid() IS NOT NULL`, so anonymous calls should return no rows, but every authenticated caller receives full profile rows for up to six other users, bypassing ordinary profile-table RLS.
+
+The live `profiles` table includes operational fields such as `is_admin`, `invited_by`, `invited_at`, `welcome_message`, and `quick_replies`, in addition to public profile fields. These should not be exposed merely because a profile is suggested. Replace the broad row return with an explicit, minimal public-field return type and remove PUBLIC/anon execute; preserve only the fields required by the UI. Confirm all consumers before changing the function signature.
+
+### Medium / policy decision: arbitrary-user institution lookup
+
+Live `public.user_institutions(uid uuid)` is SECURITY DEFINER and executable by anon/authenticated. It returns institution names and verification state for any supplied user UUID, without binding `uid` to `auth.uid()`. This may be intended as public academic-profile information, but the product privacy expectation is not documented. Decide whether institution membership is public; otherwise restrict to self or an explicitly public profile. No direct source consumer was found in the inspected branch.
+
+### Lower-risk helpers and intentional public functions
+
+- `list_institutions`, `list_mentors`, and `leaderboard` return limited directory/ranking fields and appear intended for public discovery; verify that each returned field is approved for public display.
+- `inst_hidden` and `story_hidden` expose only moderation-threshold booleans. They are used as helper predicates; avoid direct public grants unless needed by a public policy path.
+- `is_member`, `is_conversation_member`, `is_conversation_admin`, `can_send`, and `mark_conversation_read` derive authorization from `auth.uid()`; unauthenticated callers should not gain membership from arbitrary supplied IDs, but their direct PUBLIC/anon grants are unnecessary and should be normalized with the rest of the helper grants.
+- `create_study_group_chat`, `join_public_group_chat`, and `start_direct_chat` explicitly reject null `auth.uid()`; their anon grants are unnecessary even though the function bodies contain guards.
+- `touch_conversation_on_message` is a trigger function and should not be directly callable through public RPC grants.
+
+No grants or function bodies were changed. These findings require a consumer/ownership review and staging tests before a least-privilege migration is prepared.
