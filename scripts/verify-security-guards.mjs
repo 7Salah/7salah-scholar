@@ -5,6 +5,7 @@ const source = await readFile(new URL("../server.ts", import.meta.url), "utf8");
 const networkClient = await readFile(new URL("../network.js", import.meta.url), "utf8");
 const roomsClient = await readFile(new URL("../rooms.js", import.meta.url), "utf8");
 const communityClient = await readFile(new URL("../src/tabs/CommunityTab.tsx", import.meta.url), "utf8");
+const institutionsApi = await readFile(new URL("../src/institutions-api.ts", import.meta.url), "utf8");
 assert.match(networkClient, /getFreshIdToken\(\)/);
 assert.match(networkClient, /type:"hello",\s*token/);
 assert.match(networkClient, /msg\.type==="hello:ack"/);
@@ -140,6 +141,15 @@ assert.match(groupTaskProgress, /requireAuth/);
 assert.match(groupTaskProgress, /const userId = req\.user!\.uid/);
 assert.doesNotMatch(groupTaskProgress, /req\.body\?\.userId/);
 assert.doesNotMatch(communityClient, /"\/api\/groups\/join"/);
+
+const adminClaimStart = institutionsApi.indexOf('app.post("/api/admin/institutions/claim"');
+const adminClaimEnd = institutionsApi.indexOf('app.post("/api/admin/institutions", requireAdmin', adminClaimStart);
+assert.ok(adminClaimStart >= 0 && adminClaimEnd > adminClaimStart, "Admin bootstrap route must exist and be isolatable");
+const adminClaim = institutionsApi.slice(adminClaimStart, adminClaimEnd);
+assert.match(institutionsApi, /import \{ isConfiguredAdminEmail \} from "\.\/account-routes\.ts"/);
+assert.match(adminClaim, /isConfiguredAdminEmail\(email, req\.user!\.email_verified\)/);
+assert.match(adminClaim, /ADMIN_BOOTSTRAP_DISABLED/);
+assert.match(adminClaim, /Initial admin has already been claimed/);
 
 console.log("Security route guard checks passed.");
 
