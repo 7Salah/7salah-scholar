@@ -75,7 +75,6 @@ export interface ProfilePageProps {
   onOpenResearchEntry?: (entry: HistoryEntry) => void;
   onBackToResearch?: () => void;
   onSelectProfileHandle?: (handle: string | null) => void;
-  onOpenChat?: (targetUserId?: string | null) => void;
   onOpenTerms?: () => void;
   onOpenPrivacy?: () => void;
   onAccountDeleted?: () => void;
@@ -102,7 +101,6 @@ export function ProfilePage({
   onOpenResearchEntry,
   onBackToResearch,
   onSelectProfileHandle,
-  onOpenChat,
   onOpenTerms,
   onOpenPrivacy,
   onAccountDeleted
@@ -619,7 +617,6 @@ export function ProfilePage({
           onEdit={() => setEditOpen(true)}
           onShare={() => void handleShareProfile()}
           onConnectRequest={() => void handleConnectDisplayedProfile()}
-          onMessage={!isOwner && onOpenChat ? () => onOpenChat(displayedProfile.id) : undefined}
           onBackToOwner={isOwner ? undefined : () => onSelectProfileHandle?.(null)}
         />
       </article>
