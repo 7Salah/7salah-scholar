@@ -114,7 +114,7 @@ A static regression guard was added at `scripts/verify-security-guards.mjs` and 
 
 Compatibility note: owners of legacy records whose stored IDs are not Firebase UIDs may need a safe account-linking path before they can delete old content. Do not weaken the new ownership checks to restore legacy behavior.
 
-Remaining P1 paths requiring review include directory upsert, community post/media creation, likes/comments, connection request/respond/list, and room listing. Real Firebase/Supabase integration, Realtime/RLS, media upload, and private-room/group end-to-end tests are still outstanding.
+Remaining work includes server-side media signature validation and upload quotas, narrowing the CORS origin allowlist, abuse/rate controls for direct calls, and dedicated browser-level tests for WebSocket, private-room invitations, and SQL-backed rooms. Real Firebase/Supabase account-linking, RLS, Realtime, and production trigger behavior remain unverified.
 
 These changes have not been deployed, and no production database changes were made.
 
@@ -128,7 +128,7 @@ The next development-branch pass added Firebase-authenticated ownership checks t
 
 The legacy global network client now attaches a fresh Firebase ID token when available. React publishing, media upload, liking/commenting, and connection request paths also attach tokens. Guest publishing and social mutations now require sign-in.
 
-These changes are source-level changes only. They have not yet been confirmed by a full local build or end-to-end runtime test. No production database changes or deployment were performed.
+Validation completed on development-branch head `7dd69fd3f7940a0060fc7fcb13520c8fe9478be5`: GitHub Actions `V27 Build Verification (No Deploy)` succeeded. The run completed the production bundle build, TypeScript check, local API startup, and `npm test` including `verify-security-guards.mjs`. The institution write checks were skipped because PostgreSQL was not configured in CI. This does not replace browser-level or live Firebase/Supabase authorization tests. No production database changes or deployment were performed.
 
 
 ## WebSocket authorization review — 2026-12-15
