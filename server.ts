@@ -2305,9 +2305,33 @@ async function startServer() {
       if (msg.type === "room:join") {
         const roomId = cleanStr(msg.roomId, 100);
         if (!roomId) return;
-        const room = store.rooms.find((r) => r.id === roomId || r.code === roomId.toUpperCase());
+        let room = store.rooms.find((r) => r.id === roomId || r.code === roomId.toUpperCase());
+        if (!room) {
+          try {
+            const sqlRoom = await findOpenSqlRoomByCode(roomId.toUpperCase());
+            if (sqlRoom) {
+              room = {
+                id: "room_sql_" + sqlRoom.id,
+                code: sqlRoom.roomCode,
+                title: sqlRoom.title,
+                field: sqlRoom.field || "General",
+                description: sqlRoom.description || "",
+                hostId: "sql_" + sqlRoom.hostUserId,
+                hostName: sqlRoom.hostName,
+                hostHandle: "scholar",
+                visibility: "public",
+                scheduledAt: null,
+                durationMin: 60,
+                venue: null,
+                linkedItem: null,
+                createdAt: Date.now()
+              };
+            }
+          } catch {}
+        }
         if (!room) return;
-        if (room.visibility === "private" && room.hostId !== peer.peerId && room.code.toUpperCase() !== roomId.toUpperCase()) {
+        const inviteCode = cleanStr(msg.inviteCode, 32).toUpperCase();
+        if (room.visibility === "private" && room.hostId !== peer.peerId && room.code.toUpperCase() !== inviteCode) {
           sendWs(ws, { type: "room:error", roomId, error: "Private room invite code required." });
           return;
         }
