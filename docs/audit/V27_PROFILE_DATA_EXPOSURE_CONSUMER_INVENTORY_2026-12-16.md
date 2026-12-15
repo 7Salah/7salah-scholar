@@ -1,0 +1,66 @@
+# V27 Profile Data Exposure & Consumer Inventory
+
+Date: 2026-12-16
+Branch: `upgrade/v27-progressive-experience`
+Audited commit: `14b732dfefe01c26d3d64e78366ee016fc6b5448`
+
+Status: source review only. No runtime files, Supabase policies, grants, or production data were changed.
+
+## Executive finding
+
+The live database review identified broad public SELECT access on `public.profiles`, while the V27 source still contains multiple direct profile-table consumers. This source review confirms that the exposure is not merely theoretical: at least one public discovery path reads complete profile rows, and the chat directory requests institution-specific messaging configuration for many profiles.
+
+Do not narrow the SELECT policy or revoke grants until these consumers are migrated to a documented public projection and tested. Conversely, do not preserve unrestricted row reads merely to avoid breaking these consumers.
+
+## Confirmed source consumers
+
+### Broad row reads
+
+- `discover.js` — `searchView()` queries `profiles.select("*")` for researcher search. Its filter fields include username, name, field, university, and conditionally `researcher_uid`. This can return every column permitted by the table policy for matching users.
+- `social.js` — `setUser()` reads `profiles.select("*")` for the currently authenticated user. This is a self-profile read, but it unnecessarily couples the client to every column in the table.
+- `rank.js` — `rankView()` and the post-verification refresh read `profiles.select("*")` for the current user. The rank privacy toggle separately updates `hide_rank`.
+
+### Explicit but over-broad projections
+
+- `src/lib/supabaseChat.ts` defines `PROFILE_SELECT_COLS` as:
+  `id,username,name,field,university,avatar_url,verified,account_type,institution_category,institution_verified,welcome_message,quick_replies,is_professor`.
+- `fetchChatDirectory()` uses that projection to fetch up to 80 profiles. It therefore retrieves `welcome_message` and `quick_replies` for directory entries, not just for an institution peer in a conversation.
+- Conversation member hydration also uses the same projection for related profiles. Some institution chat flows do need a welcome message and quick replies, but that does not justify returning those fields in the general directory.
+- `fetchMyChatProfile()` uses the same projection for the signed-in user's own profile, with a fallback projection for older schemas.
+
+### Narrower consumers already present
+
+- `universities.js` queries `id,username,name,field,university,academic_level,verified` for institution members.
+- `x.js` uses targeted projections for profile lookups and social-card hydration.
+- `calls.js` reads only `name,username` for incoming call display.
+- `platform.js` uses `id` for username resolution and a narrow joined projection for notification actors.
+- `welcome.js` updates only the signed-in user's university.
+- The newer `src/profile/profileService.ts` builds its profile from authenticated Express endpoints rather than directly querying Supabase `profiles` in the inspected paths.
+
+## Public directory API observation
+
+The Express `GET /api/directory` route returns an explicit field projection rather than serializing full profile objects. It includes public identity/discovery fields and an integrity snapshot. That snapshot currently contributes `xp`, `dailyXp`, `dailyLimit`, and `isInfluentialVerified` to each directory row. The V27 `FollowPerson` type consumes `xp`, but not `dailyXp` or `dailyLimit`. Review whether daily progress/limit fields are necessary in a public directory response; prefer to return them only from an authenticated self-profile endpoint if not needed by directory UI.
+
+## Schema and privacy context
+
+- The checked-in `schema.sql` creates a `profiles` SELECT policy with `USING (true)`.
+- The live catalog review separately found overlapping public SELECT policies on `profiles`, and the table contains both public-facing identity fields and operational/account fields.
+- RLS is row-level, not column-level. A broad SELECT policy does not become column-safe merely because the UI only displays a few properties.
+- Existing source consumers are not yet compatible with a blanket policy replacement.
+
+## Recommended remediation sequence (not executed)
+
+1. Define a reviewed public profile projection/view/RPC. Include only fields needed by public search, profile cards, institution member lists, notifications, and calls.
+2. Separate private/self profile reads from public directory reads. Use owner-scoped access for operational fields such as `hide_rank`, `is_admin`, invitation metadata, verification workflow state, and other account-control fields.
+3. Split chat projections:
+   - general directory: public identity fields only;
+   - conversation peer details: only fields needed for that authorized conversation;
+   - institution welcome message and quick replies: fetch only for an authorized institution conversation or a separately permissioned institution profile.
+4. Replace `select("*")` in `discover.js`, `social.js`, and `rank.js` with explicit projections or the approved view/RPC.
+5. Review `dailyXp` and `dailyLimit` in the public Express directory response.
+6. Add regression tests for public search, own profile editing, ranking/privacy toggle, chat directory, institution welcome/quick replies, notifications, calls, and university member lists.
+7. Only after consumer migration and tests, replace broad profile SELECT policies and explicitly grant the minimum required access. Preserve unrelated authenticated/service-role access.
+
+## Safety boundary
+
+This document is an audit artifact only. No SQL was executed. No grants, RLS policies, triggers, or production settings were changed. Do not apply a blanket revoke or policy replacement from this review alone.
