@@ -263,6 +263,7 @@ interface NetworkStore {
   groups: AcademicGroupRecord[];
   groupMessages: Record<string, GroupMessageRecord[]>;
   groupTasks: Record<string, GroupTaskRecord[]>;
+  mediaUploadUsage: Record<string, { day: string; count: number; bytes: number }>;
 }
 
 function emptyStore(): NetworkStore {
@@ -275,7 +276,8 @@ function emptyStore(): NetworkStore {
     posts: [],
     groups: [],
     groupMessages: {},
-    groupTasks: {}
+    groupTasks: {},
+    mediaUploadUsage: {}
   };
 }
 
@@ -496,7 +498,12 @@ async function startServer() {
     next();
   };
 
-  app.use(express.json({ limit: "30mb" }));
+  // Apply CORS before body parsing so API errors and preflight responses keep the same policy.
+  app.use("/api", applyCorsHeaders);
+  // Media data URLs are larger than their decoded files; isolate their larger parser limit.
+  app.use("/api/community/media", express.json({ limit: "36mb" }));
+  // Keep ordinary JSON endpoints on a much smaller request-body budget.
+  app.use(express.json({ limit: "8mb" }));
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   app.use("/uploads", applyCorsHeaders, express.static(UPLOADS_DIR, { maxAge: "7d" }));
   app.use("/7salah-scholar/uploads", applyCorsHeaders, express.static(UPLOADS_DIR, { maxAge: "7d" }));
@@ -510,8 +517,6 @@ async function startServer() {
     applyCorsHeaders,
     express.static(path.join(__dirname, "public", "institution-media"), { maxAge: "1d" })
   );
-  app.use("/api", applyCorsHeaders);
-
   app.get("/api/health", (_req, res) => {
     res.json({
       ok: true,
@@ -1504,6 +1509,22 @@ async function startServer() {
       res.status(400).json({ error: "محتوى الملف لا يطابق نوع الوسائط المعلن." });
       return;
     }
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    const previousUsage = store.mediaUploadUsage[userId];
+    const dailyUsage = previousUsage?.day === todayUtc
+      ? previousUsage
+      : { day: todayUtc, count: 0, bytes: 0 };
+    const dailyUploadLimit = 20;
+    const dailyByteLimit = 100 * 1024 * 1024;
+    if (dailyUsage.count >= dailyUploadLimit || dailyUsage.bytes + buf.length > dailyByteLimit) {
+      res.status(429).json({
+        code: "MEDIA_DAILY_QUOTA_EXCEEDED",
+        error: "تم بلوغ الحد اليومي لرفع الوسائط. حاول مجدداً غداً.",
+        uploadsRemaining: Math.max(0, dailyUploadLimit - dailyUsage.count),
+        bytesRemaining: Math.max(0, dailyByteLimit - dailyUsage.bytes)
+      });
+      return;
+    }
     try {
       fs.mkdirSync(UPLOADS_DIR, { recursive: true });
       const filename = `moment_${crypto.randomUUID()}.${ext}`;
@@ -1514,6 +1535,12 @@ async function startServer() {
         return;
       }
       fs.writeFileSync(targetPath, buf);
+      store.mediaUploadUsage[userId] = {
+        day: todayUtc,
+        count: dailyUsage.count + 1,
+        bytes: dailyUsage.bytes + buf.length
+      };
+      scheduleSave();
       res.json({ mediaUrl: `/uploads/${filename}`, mediaType: isVideo ? "video" : "image", sizeBytes: buf.length });
     } catch (err) {
       console.error("[community:media]", err);
