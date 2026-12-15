@@ -2542,6 +2542,25 @@ async function startServer() {
         msg.type === "call:bye"
       ) {
         const toPeerId = cleanStr(msg.toPeerId, 100);
+        if (!toPeerId || toPeerId === peer.peerId) return;
+        if (msg.type === "call:invite") {
+          const now = Date.now();
+          const windowState = directCallInviteWindows.get(peer.peerId);
+          if (!windowState || now >= windowState.resetAt) {
+            directCallInviteWindows.set(peer.peerId, { count: 1, resetAt: now + DIRECT_CALL_INVITE_WINDOW_MS });
+          } else if (windowState.count >= DIRECT_CALL_INVITE_LIMIT) {
+            sendWs(ws, { type: "call:rate-limited", retryAfterMs: Math.max(0, windowState.resetAt - now) });
+            return;
+          } else {
+            windowState.count += 1;
+          }
+        }
+        if (directCallInviteWindows.size > 10000) {
+          const now = Date.now();
+          for (const [uid, state] of directCallInviteWindows) {
+            if (now >= state.resetAt) directCallInviteWindows.delete(uid);
+          }
+        }
         const targets = onlinePeers.get(toPeerId);
         if (!targets || targets.size === 0) {
           if (msg.type === "call:invite" || msg.type === "call:offer") {
