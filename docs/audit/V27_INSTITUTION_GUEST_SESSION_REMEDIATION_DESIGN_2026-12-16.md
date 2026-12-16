@@ -146,6 +146,16 @@ Do not treat encryption of a token in localStorage with a key available to the s
 - Confirm the API deployment has a stable high-entropy signing secret or a durable guest-session store, plus rotation/backup procedures. Do not add such secrets to the Vite frontend environment.
 - Ensure logs, error reports, analytics, and request tracing redact Authorization values.
 
+
+## Abuse-control and token-generation feasibility review
+
+- `src/institutions-api.ts` already imports Node's `crypto` module, so cryptographically secure random token generation and cryptographic hashing can be implemented without adding a package.
+- `server.ts` sets Express `trust proxy` to `1`; any IP-based throttling must be validated against the actual hosting proxy topology before relying on `req.ip`.
+- The inspected server currently has a process-local throttle for direct-call invitations, explicitly documented as not distributed across multiple production replicas. This is not sufficient protection for guest-session issuance or institution membership mutations if the API can run on multiple instances or restart frequently.
+- The guest-session design must therefore use an atomic, shared rate-limit mechanism appropriate to the deployed architecture (for example, database-backed counters with bounded retention or a supported shared rate-limit service). Do not copy the process-local Map pattern and call it production protection.
+- Rate limits should separately cover session issuance by source IP, per-session join/leave mutations, and repeated failed credential validation. Use idempotency/unique constraints to prevent duplicate membership rows. Avoid rate-limiting public GET browsing so guests can still explore institutions.
+- Token hashes should be compared/queried without exposing raw tokens. Use a keyed hash/HMAC only if a separate server secret is managed and rotated correctly; otherwise a cryptographically random high-entropy token with a one-way hash at rest is an appropriate baseline. Never reuse Firebase secrets or expose a signing key through `VITE_*` variables.
+
 ## Additional acceptance tests for transport and credential parsing
 
 - GitHub Pages origin can preflight the exact guest-session and membership methods/headers; an unlisted origin is denied.
