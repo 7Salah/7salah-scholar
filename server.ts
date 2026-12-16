@@ -859,8 +859,6 @@ async function startServer() {
           isProfessor: p.isProfessor,
           bio: p.bio,
           xp: snap.xp,
-          dailyXp: snap.dailyXp,
-          dailyLimit: snap.dailyLimit,
           isInfluentialVerified: snap.isInfluentialVerified,
           online: onlinePeers.has(p.id)
         };
@@ -868,7 +866,7 @@ async function startServer() {
     });
   });
 
-  app.get("/api/directory/:idOrHandle", (req, res) => {
+  app.get("/api/directory/:idOrHandle", async (req, res) => {
     const rawKey = cleanStr(req.params.idOrHandle, 120);
     const key = rawKey.toLowerCase().replace(/^@+/, "");
     let profile: ScholarProfile | undefined =
@@ -902,6 +900,8 @@ async function startServer() {
       return;
     }
     const snap = buildUserIntegritySnapshot(profile);
+    const auth = await resolveOptionalAuth(req);
+    const isOwner = auth.user?.uid === profile.id;
     res.json({
       profile: {
         id: profile.id,
@@ -925,10 +925,9 @@ async function startServer() {
         verified: profile.verified,
         isProfessor: profile.isProfessor,
         xp: snap.xp,
-        dailyXp: snap.dailyXp,
-        dailyLimit: snap.dailyLimit,
         isInfluentialVerified: snap.isInfluentialVerified,
-        online: onlinePeers.has(profile.id)
+        online: onlinePeers.has(profile.id),
+        ...(isOwner ? { dailyXp: snap.dailyXp, dailyLimit: snap.dailyLimit } : {})
       }
     });
   });
@@ -973,8 +972,6 @@ async function startServer() {
           ...u,
           handle: u.username,
           xp: snap.xp,
-          dailyXp: snap.dailyXp,
-          dailyLimit: snap.dailyLimit,
           isInfluentialVerified: snap.isInfluentialVerified,
           online: onlinePeers.has(u.id)
         };
