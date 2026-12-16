@@ -2,9 +2,10 @@
 
 Date: 2026-12-16
 Branch: `upgrade/v27-progressive-experience`
-Audited commit: `14b732dfefe01c26d3d64e78366ee016fc6b5448`
+Baseline audit commit: `14b732dfefe01c26d3d64e78366ee016fc6b5448`
+Latest reviewed remediation commit: `c47e2a2f95dca486562970a5457e528ed0987da6`
 
-Status: source review only. No runtime files, Supabase policies, grants, or production data were changed.
+Status: source audit plus development-branch remediation. No Supabase policies, grants, migrations, or production data were changed.
 
 ## Executive finding
 
@@ -24,9 +25,10 @@ Do not narrow the SELECT policy or revoke grants until these consumers are migra
 
 - `src/lib/supabaseChat.ts` defines `PROFILE_SELECT_COLS` as:
   `id,username,name,field,university,avatar_url,verified,account_type,institution_category,institution_verified,welcome_message,quick_replies,is_professor`.
-- `fetchChatDirectory()` uses that projection to fetch up to 80 profiles. It therefore retrieves `welcome_message` and `quick_replies` for directory entries, not just for an institution peer in a conversation.
-- Conversation member hydration also uses the same projection for related profiles. Some institution chat flows do need a welcome message and quick replies, but that does not justify returning those fields in the general directory.
-- `fetchMyChatProfile()` uses the same projection for the signed-in user's own profile, with a fallback projection for older schemas.
+- `fetchChatDirectory()` previously used that projection to fetch up to 80 profiles, including `welcome_message` and `quick_replies` for every directory entry.
+- This has been narrowed on the development branch: `PROFILE_DIRECTORY_COLS` now omits both fields, and `fetchChatDirectory()` uses that projection. A regression assertion verifies the directory projection excludes them.
+- Conversation member hydration still uses `PROFILE_SELECT_COLS`, which includes the institution settings for participants in conversations. This must be preserved only for authorized conversation members when the underlying public profile policy is replaced.
+- `fetchMyChatProfile()` uses the full projection for the signed-in user's own profile, with a fallback projection for older schemas.
 
 ### Narrower consumers already present
 
@@ -54,6 +56,15 @@ The following source changes have been made on `upgrade/v27-progressive-experien
 
 These changes address only the public daily-progress fields. They do **not** resolve the broader Supabase `profiles` table column exposure or the wide `select("*")` consumers listed above. They require CI verification and browser-level testing before being considered complete.
 
+## SECURITY DEFINER helper exposure
+
+The source review also confirms two helper functions requiring least-privilege treatment:
+
+- `public.suggested_users()` in `discover.sql` is `SECURITY DEFINER` and returns `SETOF profiles` via `SELECT p.*`. It is consumed by `discover.js` for suggestion cards, which need only a small public projection (ID, username, name, field, university, avatar, and verification). Returning the whole row bypasses the intended column boundary.
+- `public.x_blocked(uuid,uuid)` in `v20-interactive.sql` is `SECURITY DEFINER` and accepts arbitrary user IDs. It is used internally by SECURITY DEFINER triggers `posts_x_before()` and `comments_parent_guard()` for repost/quote/comment validation. Direct public execution is not needed for the trigger paths and can expose whether arbitrary users have blocked each other.
+
+A draft-only SQL remediation is now present at `docs/audit/DRAFT_V27_PROFILE_HELPER_PRIVILEGE_REMEDIATION.sql`. It replaces `suggested_users()` with an explicit eight-column projection and revokes direct execution of `x_blocked` from PUBLIC/anon/authenticated while preserving owner-level trigger calls. **It has not been applied or tested against staging or production.** Function ownership, dependent objects, grants, PostgREST behavior, and trigger paths must be verified on an isolated restored database first.
+
 ## Schema and privacy context
 
 - The checked-in `schema.sql` creates a `profiles` SELECT policy with `USING (true)`.
@@ -76,16 +87,17 @@ The completed no-deploy CI run `179` passed build, TypeScript, local API verific
 
 Subsequent test/CI hardening corrected this: commit `0f925c1059e88d71d8bbafc347a1a8cb783ac074` now reports `profileEndpointsPassed` separately from `institutionMembershipWriteChecks` (`passed` or `skipped`), and commit `cba95eb88746430759f492ec6632107333e3903d` removes PostgreSQL connection variables from the V27 build workflow and disables database write checks by default. CI run `183` passed on the isolated workflow, and CI run `185` passed with the corrected guest fixture; its log confirms `institutionMembershipWriteChecks: "skipped"`. The profile-table data-exposure issue itself remains unresolved and is not covered by these checks.
 
-These tests do not currently establish that profile-table RLS prevents public reads of operational columns, nor do they provide browser-level regression coverage for the profile/chat flows. A passing CI result must not be treated as proof that the profile data-exposure issue is resolved.
+CI run `192` passed the owner-only daily-progress regression checks, and CI run `196` passed the chat-directory projection regression checks, along with build, TypeScript, local API, and project verification. Both runs kept institution database writes skipped by default. These checks do not establish that profile-table RLS prevents direct public reads of operational columns, nor do they provide browser-level regression coverage for profile/chat flows. A passing CI result must not be treated as proof that the Supabase profile data-exposure issue is resolved.
 
 ## Recommended remediation sequence (not executed)
 
 1. Define a reviewed public profile projection/view/RPC. Include only fields needed by public search, profile cards, institution member lists, notifications, and calls.
 2. Separate private/self profile reads from public directory reads. Use owner-scoped access for operational fields such as `hide_rank`, `is_admin`, invitation metadata, verification workflow state, and other account-control fields.
-3. Split chat projections:
-   - general directory: public identity fields only;
-   - conversation peer details: only fields needed for that authorized conversation;
+3. Complete the chat projection split:
+   - general directory: the development branch now omits `welcome_message` and `quick_replies`;
+   - conversation peer details: keep only fields needed for an authorized conversation;
    - institution welcome message and quick replies: fetch only for an authorized institution conversation or a separately permissioned institution profile.
+   - Replace direct public table access with a reviewed public view/RPC before tightening RLS.
 4. Replace `select("*")` in `discover.js`, `social.js`, and `rank.js` with explicit projections or the approved view/RPC.
 5. Review `dailyXp` and `dailyLimit` in the public Express directory response.
 6. Add regression tests for public search, own profile editing, ranking/privacy toggle, chat directory, institution welcome/quick replies, notifications, calls, and university member lists.
