@@ -167,8 +167,9 @@ export function formatChatError(err: unknown, lang: AppLanguage): string {
   );
 }
 
-const PROFILE_SELECT_COLS =
-  "id,username,name,field,university,avatar_url,verified,account_type,institution_category,institution_verified,welcome_message,quick_replies,is_professor";
+const PROFILE_DIRECTORY_COLS =
+  "id,username,name,field,university,avatar_url,verified,account_type,institution_category,institution_verified,is_professor";
+const PROFILE_SELECT_COLS = `${PROFILE_DIRECTORY_COLS},welcome_message,quick_replies`;
 const PROFILE_FALLBACK_COLS = "id,username,name,field,university,avatar_url,verified";
 
 function normalizeProfileRow(row: Record<string, unknown> | null | undefined): ChatProfile | null {
@@ -416,7 +417,7 @@ export async function fetchChatDirectory(myUserId?: string | null): Promise<Chat
   let res = await withChatTimeout(
     client
       .from("profiles")
-      .select(PROFILE_SELECT_COLS)
+      .select(PROFILE_DIRECTORY_COLS)
       .order("institution_verified", { ascending: false })
       .order("verified", { ascending: false })
       .limit(80)
