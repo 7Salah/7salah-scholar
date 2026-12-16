@@ -1820,8 +1820,6 @@ async function startServer() {
         return {
           ...item,
           xp: snap.xp,
-          dailyXp: snap.dailyXp,
-          dailyLimit: snap.dailyLimit,
           isInfluentialVerified: snap.isInfluentialVerified,
           score,
           badge
