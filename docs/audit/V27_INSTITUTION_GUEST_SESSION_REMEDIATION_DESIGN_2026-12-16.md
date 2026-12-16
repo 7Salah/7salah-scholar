@@ -99,6 +99,64 @@ Required client changes:
 
 This is an important compatibility gate: implementing only the server route changes would break the current guest join flow and could leave a hidden profile-sync path still sending untrusted member IDs.
 
+
+## API origin, CORS, and browser transport review (2026-12-16)
+
+Reviewed current branch source in `server.ts`, `src/lib/swrFetch.ts`, `src/lib/firebase.ts`, and `src/tabs/UniversitiesTab.tsx`.
+
+### Confirmed compatible transport behavior
+
+- Static frontend API origin is configured through `VITE_API_BASE`; `resolveApiUrl()` prefixes relative `/api/...` requests with this base.
+- `fetchWithTimeout()` preserves the supplied `RequestInit` headers while resolving the API URL. It does not force cookie credentials.
+- The API CORS allowlist always includes `https://7salah.github.io` and can include additional exact origins through `CORS_ORIGINS`.
+- The API currently allows the `Authorization` request header and handles preflight `OPTIONS` requests before body parsing.
+- Therefore a server-issued guest bearer credential can use the existing cross-origin Authorization-header transport from the GitHub Pages frontend; it does not require enabling cross-origin cookies or `Access-Control-Allow-Credentials`.
+- Keep credentialed cross-origin cookies disabled unless a separate same-site/domain and browser privacy review proves they are needed. Do not use wildcard origins with credentials.
+
+### Authentication downgrade issue
+
+`resolveOptionalFirebaseUser()` currently returns `null` both when there is no bearer token and when a supplied Firebase token fails verification. Join and leave then fall back to client-supplied `memberKey`. This makes invalid credentials indistinguishable from an anonymous guest.
+
+The target resolver must distinguish at least:
+
+- no Authorization credential: anonymous browsing; membership mutation requires a guest session;
+- valid Firebase bearer token: authenticated principal from verified UID;
+- valid guest credential (separate, explicitly typed scheme or dedicated header): guest principal from server-side verification;
+- malformed, expired, revoked, or invalid supplied credential: fail closed with 401; never downgrade to guest or accept a body/query identity.
+
+If both Firebase and guest credentials are supplied, define and test deterministic precedence; safest initial contract is to reject ambiguous dual credentials rather than silently choose one.
+
+### Guest token storage trade-off
+
+Because the frontend is GitHub Pages and the API may be hosted on another origin, cross-origin HttpOnly cookies are not the default design. A guest bearer token stored in browser storage is exposed to same-origin script execution and therefore increases the impact of any XSS.
+
+Before implementation, choose and document one of these explicit policies:
+
+1. **Tab-scoped guest session:** keep the guest token in `sessionStorage`; it survives reloads in the same tab but not a new browser session/tab.
+2. **Persistent guest session:** keep a narrowly scoped, short-lived, revocable guest token in `localStorage`; accept the XSS exposure, add strict CSP and dependency/script review, avoid logging or analytics capture, rotate/revoke tokens, and require a new session after expiry.
+3. **Cookie-based session:** only if frontend/API hosting can be placed on a compatible same-site domain and the deployment can safely set Secure, HttpOnly, SameSite cookies with strict origin/CSRF protections. This requires a separate deployment and browser-compatibility review.
+
+Do not treat encryption of a token in localStorage with a key available to the same JavaScript as meaningful protection.
+
+### Deployment configuration gates
+
+- Confirm the deployed `VITE_API_BASE` value and actual API origin from the deployment configuration before enabling guest sessions; repository `.env.example` is illustrative and does not prove live values.
+- Confirm every legitimate frontend origin is explicitly present in `CORS_ORIGINS`; do not broaden the allowlist to arbitrary origins.
+- Verify preflight for the chosen guest credential header from the production frontend origin in staging.
+- Confirm the API deployment has a stable high-entropy signing secret or a durable guest-session store, plus rotation/backup procedures. Do not add such secrets to the Vite frontend environment.
+- Ensure logs, error reports, analytics, and request tracing redact Authorization values.
+
+## Additional acceptance tests for transport and credential parsing
+
+- GitHub Pages origin can preflight the exact guest-session and membership methods/headers; an unlisted origin is denied.
+- Guest credential is sent only in the intended Authorization scheme/header and is never placed in URL query strings or JSON bodies.
+- Firebase bearer token and guest credential cannot be confused or silently downgraded.
+- Invalid/expired Firebase token returns 401 rather than being treated as an anonymous guest.
+- Invalid/expired/revoked guest credential returns 401 and cannot fall back to a client-selected member key.
+- No CORS credential mode or wildcard-origin policy is introduced as a shortcut.
+- Browser reload behavior matches the explicitly chosen sessionStorage/localStorage/cookie policy.
+- Authorization headers are redacted from application logs and telemetry.
+
 ## Rollout sequence and gates
 
 1. Inventory every frontend call site for institution list/detail/join/leave and document current request/response contracts.
