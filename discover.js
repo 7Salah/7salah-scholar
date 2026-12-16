@@ -22,7 +22,7 @@ async function searchView(v){const q=SC.q;v.append(searchBar());const pb=h("div"
  }
  if(SC.sb){
   try{
-   const w="*"+q+"*",pr=await SC.sb.from("profiles").select("*").or("username.ilike."+w+",name.ilike."+w+",field.ilike."+w+",university.ilike."+w+(/^\d{6,12}$/.test(q)?",researcher_uid.eq."+q:"")).limit(20);
+   const w="*"+q+"*",pr=await SC.sb.from("profiles").select("id,username,name,field,university,avatar_url,verified,researcher_uid").or("username.ilike."+w+",name.ilike."+w+",field.ilike."+w+",university.ilike."+w+(/^\d{6,12}$/.test(q)?",researcher_uid.eq."+q:"")).limit(20);
    (pr.data||[]).filter(p=>!SC.blocked.has(p.id)).forEach(p=>{if(!seen.has(p.id)){seen.add(p.id);rows.push(p)}});
   }catch(e){}
  }

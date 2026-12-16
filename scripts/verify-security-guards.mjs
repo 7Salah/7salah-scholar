@@ -7,6 +7,7 @@ const roomsClient = await readFile(new URL("../rooms.js", import.meta.url), "utf
 const communityClient = await readFile(new URL("../src/tabs/CommunityTab.tsx", import.meta.url), "utf8");
 const groupsClient = await readFile(new URL("../groups.js", import.meta.url), "utf8");
 const institutionsApi = await readFile(new URL("../src/institutions-api.ts", import.meta.url), "utf8");
+const discoverClient = await readFile(new URL("../discover.js", import.meta.url), "utf8");
 const chatService = await readFile(new URL("../src/lib/supabaseChat.ts", import.meta.url), "utf8");
 assert.match(networkClient, /getFreshIdToken\(\)/);
 assert.match(networkClient, /type:"hello",\s*token/);
@@ -69,6 +70,9 @@ assert.doesNotMatch(publicInfluencers, /dailyXp|dailyLimit/);
 const visitorProfileClient = await readFile(new URL("../src/profile/profileService.ts", import.meta.url), "utf8");
 assert.match(visitorProfileClient, /const token = await getFreshIdToken\(\)\.catch\(\(\) => null\)/);
 assert.match(visitorProfileClient, /headers\.Authorization = `Bearer \$\{token\}`/);
+
+assert.match(discoverClient, /from\("profiles"\)\.select\("id,username,name,field,university,avatar_url,verified,researcher_uid"\)/);
+assert.doesNotMatch(discoverClient, /from\("profiles"\)\.select\("\*"\)/);
 
 const chatDirectoryStart = chatService.indexOf("export async function fetchChatDirectory");
 const chatDirectoryEnd = chatService.indexOf("export async function", chatDirectoryStart + 20);
