@@ -869,7 +869,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         return;
       }
       if (!fbUser) {
-        res.status(401).json({ error: "A verified account or server-issued guest session is required" });
+        res.status(401).json({ error: "Verified account required. Guest membership is temporarily unavailable until secure guest sessions are implemented." });
         return;
       }
       const memberKey = fbUser.uid;
@@ -976,7 +976,7 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         return;
       }
       if (!fbUser) {
-        res.status(401).json({ error: "A verified account or server-issued guest session is required" });
+        res.status(401).json({ error: "Verified account required. Guest membership is temporarily unavailable until secure guest sessions are implemented." });
         return;
       }
       const memberKey = fbUser.uid;
