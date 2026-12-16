@@ -39,9 +39,20 @@ Do not narrow the SELECT policy or revoke grants until these consumers are migra
 
 ## Public directory API observation
 
-The Express `GET /api/directory` route returns an explicit field projection rather than serializing full profile objects. It includes public identity/discovery fields and an integrity snapshot. That snapshot currently contributes `xp`, `dailyXp`, `dailyLimit`, and `isInfluentialVerified` to each directory row. The V27 `FollowPerson` type consumes `xp`, but not `dailyXp` or `dailyLimit`.
+The Express `GET /api/directory` route returns an explicit public field projection. It includes public identity/discovery fields and total XP. Previously, the integrity snapshot also contributed `dailyXp` and `dailyLimit`, although the V27 `FollowPerson` consumer only needs total `xp`.
 
-The public `GET /api/directory/:idOrHandle` route also returns `dailyXp` and `dailyLimit` in its profile payload, alongside the public profile projection. The inspected route has no authentication middleware at its declaration. Review whether daily progress/limit fields are necessary in either public response; prefer to return them only from an authenticated self-profile endpoint if not needed by profile UI.
+The public `GET /api/directory/:idOrHandle` route previously returned `dailyXp` and `dailyLimit` without checking the viewer. This has now been corrected on the development branch: the public projection omits both fields, and the route adds them only when `resolveOptionalAuth(req)` verifies a Firebase user whose UID matches the profile owner. `fetchVisitorProfileBundle()` now sends the current Firebase ID token when available; the server still releases daily progress only for the matching owner.
+
+## Development-branch remediation applied
+
+The following source changes have been made on `upgrade/v27-progressive-experience`:
+
+- `server.ts`: remove `dailyXp` and `dailyLimit` from public `GET /api/directory` rows and `GET /api/community/influencers` results.
+- `server.ts`: make `GET /api/directory/:idOrHandle` return daily progress only when a verified Firebase token belongs to the requested profile owner.
+- `src/profile/profileService.ts`: send the current Firebase token when loading a profile; server-side UID comparison controls whether private daily progress is returned.
+- `scripts/verify-security-guards.mjs`: add static regression assertions for public directory, public influencer, and owner-only profile progress behavior.
+
+These changes address only the public daily-progress fields. They do **not** resolve the broader Supabase `profiles` table column exposure or the wide `select("*")` consumers listed above. They require CI verification and browser-level testing before being considered complete.
 
 ## Schema and privacy context
 
@@ -52,7 +63,7 @@ The public `GET /api/directory/:idOrHandle` route also returns `dailyXp` and `da
 
 ## Additional public integrity fields
 
-The public `GET /api/community/influencers` route also returns `dailyXp` and `dailyLimit` in each influencer record. The inspected `CommunityTab.tsx` type declares `dailyXp`, but the inspected client source does not read either field for rendering. These values should be omitted from public influencer and directory payloads unless a documented public product requirement is established. Keep personal daily progress in an authenticated self-profile response.
+The public `GET /api/community/influencers` route also previously returned `dailyXp` and `dailyLimit` in each influencer record. The inspected `CommunityTab.tsx` type declared `dailyXp`, but the client did not read either field for rendering. Both values have now been removed from the public influencer response.
 
 ## CI coverage and reporting limitation
 
