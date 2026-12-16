@@ -3,13 +3,13 @@
 Date: 2026-12-16
 Branch: `upgrade/v27-progressive-experience`
 Baseline audit commit: `14b732dfefe01c26d3d64e78366ee016fc6b5448`
-Latest reviewed remediation commit: `c47e2a2f95dca486562970a5457e528ed0987da6`
+Latest reviewed remediation commit: `039fc9a073f8f76c3f694cdb81a3480325b8a721`
 
 Status: source audit plus development-branch remediation. No Supabase policies, grants, migrations, or production data were changed.
 
 ## Executive finding
 
-The live database review identified broad public SELECT access on `public.profiles`, while the V27 source still contains multiple direct profile-table consumers. This source review confirms that the exposure is not merely theoretical: at least one public discovery path reads complete profile rows, and the chat directory requests institution-specific messaging configuration for many profiles.
+The live database review identified broad public SELECT access on `public.profiles`, while the V27 source still contains multiple direct profile-table consumers. This source review confirms that the exposure is not merely theoretical: the SECURITY DEFINER `suggested_users()` RPC still returns complete profile rows, and direct public table SELECT remains enabled. The regular researcher search and chat directory have since been narrowed in source, but source projections do not replace database column-level access control.
 
 Do not narrow the SELECT policy or revoke grants until these consumers are migrated to a documented public projection and tested. Conversely, do not preserve unrestricted row reads merely to avoid breaking these consumers.
 
@@ -17,9 +17,10 @@ Do not narrow the SELECT policy or revoke grants until these consumers are migra
 
 ### Broad row reads
 
-- `discover.js` — `searchView()` queries `profiles.select("*")` for researcher search. Its filter fields include username, name, field, university, and conditionally `researcher_uid`. This can return every column permitted by the table policy for matching users.
+- `discover.js` — `searchView()` previously queried `profiles.select("*")` for researcher search. This has now been narrowed to `id,username,name,field,university,avatar_url,verified,researcher_uid`; a regression assertion prevents `select("*")` from returning to this public search path.
 - `social.js` — `setUser()` reads `profiles.select("*")` for the currently authenticated user. This is a self-profile read, but it unnecessarily couples the client to every column in the table.
 - `rank.js` — `rankView()` and the post-verification refresh read `profiles.select("*")` for the current user. The rank privacy toggle separately updates `hide_rank`.
+- The remaining `select("*")` reads in `social.js` and `rank.js` are owner/self-profile reads. They should still be narrowed for maintainability, but are distinct from public directory reads.
 
 ### Explicit but over-broad projections
 
@@ -55,6 +56,12 @@ The following source changes have been made on `upgrade/v27-progressive-experien
 - `scripts/verify-security-guards.mjs`: add static regression assertions for public directory, public influencer, and owner-only profile progress behavior.
 
 These changes address only the public daily-progress fields. They do **not** resolve the broader Supabase `profiles` table column exposure or the wide `select("*")` consumers listed above. They require CI verification and browser-level testing before being considered complete.
+
+## Researcher search projection applied
+
+The public researcher search in `discover.js` now selects only `id,username,name,field,university,avatar_url,verified,researcher_uid`. This avoids loading operational profile columns into the search client. It does not prevent a caller from querying the underlying `profiles` table directly while the public SELECT policies remain in place.
+
+CI run `198` passed the explicit-projection regression assertion, build, TypeScript, local API checks, and security route guards. Its institution membership database-write check remained skipped by design.
 
 ## SECURITY DEFINER helper exposure
 
