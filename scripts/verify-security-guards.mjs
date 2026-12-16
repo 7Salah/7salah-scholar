@@ -55,6 +55,20 @@ assert.match(roomRead, /room\.visibility\s*===\s*"private"/);
 assert.match(roomRead, /key\s*!==\s*room\.code\.toUpperCase\(\)/);
 
 
+const publicDirectory = routeBlock("get", "/api/directory", 'app.get("/api/directory/:idOrHandle"');
+assert.doesNotMatch(publicDirectory, /dailyXp|dailyLimit/);
+
+const publicProfile = routeBlock("get", "/api/directory/:idOrHandle", '// ---- Verified Admin Moderation & Overview APIs ----');
+assert.match(publicProfile, /resolveOptionalAuth\(req\)/);
+assert.match(publicProfile, /const isOwner = auth\.user\?\.uid === profile\.id/);
+assert.match(publicProfile, /\.\.\.\(isOwner \? \{ dailyXp: snap\.dailyXp, dailyLimit: snap\.dailyLimit \} : \{\}\)/);
+
+const publicInfluencers = routeBlock("get", "/api/community/influencers", '// ---- Public & Private Academic Groups ----');
+assert.doesNotMatch(publicInfluencers, /dailyXp|dailyLimit/);
+const visitorProfileClient = await readFile(new URL("../src/profile/profileService.ts", import.meta.url), "utf8");
+assert.match(visitorProfileClient, /const token = await getFreshIdToken\(\)\.catch\(\(\) => null\)/);
+assert.match(visitorProfileClient, /headers\.Authorization = `Bearer \$\{token\}`/);
+
 const directoryUpsert = routeBlock("post", "/api/directory/upsert", '// ---- Peer-to-Peer Academic Connection Requests ----');
 assert.match(directoryUpsert, /requireAuth/);
 assert.match(directoryUpsert, /const id = req\.user!\.uid/);
