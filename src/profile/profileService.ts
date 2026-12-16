@@ -534,8 +534,13 @@ export async function fetchVisitorProfileBundle(
   const savedSet = getSavedPostIds(viewerId);
   let target: Record<string, any> | null = null;
   try {
+    // The API returns daily progress only when this verified token belongs to the profile owner.
+    const token = await getFreshIdToken().catch(() => null);
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
     const res = await fetchJsonWithTimeout<{ profile?: Record<string, any> }>(
-      `/api/directory/${encodeURIComponent(handleOrId)}`
+      `/api/directory/${encodeURIComponent(handleOrId)}`,
+      { headers }
     );
     target = res.profile || null;
   } catch {
