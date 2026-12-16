@@ -190,6 +190,45 @@ assert.match(adminClaim, /isConfiguredAdminEmail\(email, req\.user!\.email_verif
 assert.match(adminClaim, /ADMIN_BOOTSTRAP_DISABLED/);
 assert.match(adminClaim, /Initial admin has already been claimed/);
 
+
+const institutionListRoute = institutionsApi.slice(
+  institutionsApi.indexOf('app.get("/api/institutions"'),
+  institutionsApi.indexOf('app.get("/api/institutions/facets"')
+);
+assert.match(institutionListRoute, /resolveOptionalFirebaseUser\(req\)/);
+assert.match(institutionListRoute, /req\.headers\.authorization && !fbUser/);
+assert.doesNotMatch(institutionListRoute, /req\.query\.memberKey/);
+
+const institutionDetailRoute = institutionsApi.slice(
+  institutionsApi.indexOf('app.get("/api/institutions/:idOrSlug"'),
+  institutionsApi.indexOf('app.post("/api/institutions/:idOrSlug/join"')
+);
+assert.match(institutionDetailRoute, /memberName: institutionMembers\.memberName/);
+assert.doesNotMatch(institutionDetailRoute, /\.select\(\)\s*\.from\(institutionMembers\)/);
+assert.match(institutionDetailRoute, /fbUser\.uid/);
+assert.doesNotMatch(institutionDetailRoute, /req\.query\.memberKey/);
+
+const institutionJoinRoute = institutionsApi.slice(
+  institutionsApi.indexOf('app.post("/api/institutions/:idOrSlug/join"'),
+  institutionsApi.indexOf('app.delete("/api/institutions/:idOrSlug/join"')
+);
+assert.match(institutionJoinRoute, /if \(!fbUser\)/);
+assert.match(institutionJoinRoute, /const memberKey = fbUser\.uid/);
+assert.doesNotMatch(institutionJoinRoute, /req\.body\?\.memberKey/);
+
+const institutionLeaveRoute = institutionsApi.slice(
+  institutionsApi.indexOf('app.delete("/api/institutions/:idOrSlug/join"'),
+  institutionsApi.indexOf('app.get("/api/admin/institutions/status"')
+);
+assert.match(institutionLeaveRoute, /if \(!fbUser\)/);
+assert.match(institutionLeaveRoute, /const memberKey = fbUser\.uid/);
+assert.doesNotMatch(institutionLeaveRoute, /req\.query\.memberKey|req\.body\?\.memberKey/);
+
+const universitiesClient = await readFile(new URL("../src/tabs/UniversitiesTab.tsx", import.meta.url), "utf8");
+assert.doesNotMatch(universitiesClient, /actor\.memberKey|memberKey:\s*actor\.memberKey/);
+assert.match(universitiesClient, /"\/api\/institutions"/);
+assert.doesNotMatch(visitorProfileClient, /\/api\/institutions\/.*\/join/);
+
 console.log("Security route guard checks passed.");
 
 const websocket = source.slice(source.indexOf('wss.on("connection"'), source.indexOf("const heartbeat"));
