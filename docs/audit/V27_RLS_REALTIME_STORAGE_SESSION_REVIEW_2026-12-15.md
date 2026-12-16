@@ -220,3 +220,6 @@ Recommended remediation design:
 5. Preserve authenticated and service_role behavior and validate every public discovery/auth flow after the change.
 
 Do not apply a blanket revoke without an allowlist: some public directory/catalog features may intentionally be readable without sign-in. No default privileges or object grants were changed.
+
+A separate draft-only script now records the future-object hardening statements:
+`docs/audit/DRAFT_V27_DEFAULT_PRIVILEGE_HARDENING.sql`. It revokes anon defaults for future tables, sequences, and functions created by both `supabase_admin` and `postgres`; it does not alter existing object grants. **This draft has not been applied or tested on staging or production.** Review public-resource allowlists and verify both object owners in an isolated restored database before any execution.
