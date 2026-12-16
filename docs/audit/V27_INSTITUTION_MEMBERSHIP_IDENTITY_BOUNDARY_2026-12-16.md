@@ -42,9 +42,15 @@ This is an identity-boundary and membership-integrity issue. It does not by itse
 - The route is not mounted with `requireAuth`.
 - It deletes the matching membership row by institution ID and selected member key.
 
+### Public institution detail leaks membership keys
+
+`GET /api/institutions/:idOrSlug` is public and currently loads up to 100 full `institution_members` rows with `select().from(institutionMembers)`, then returns them as `members: sqlMembers`. This includes each row's `memberKey`. The client `universities.js` consumes `memberKey` as the member's profile ID, so the identifier is directly exposed to any visitor of the institution page.
+
+The exposed keys can include both Firebase UIDs and guest peer identifiers. Combined with the unauthenticated join/leave routes trusting caller-supplied keys, this makes membership impersonation and deletion substantially easier than guessing a key: the keys are available from the public institution detail response itself.
+
 ### Directory joined-state query
 
-`GET /api/institutions` reads `req.query.memberKey` and uses it to query `institution_members`, then returns a `joined` boolean per institution. This key is not derived from a verified Firebase identity in the route.
+`GET /api/institutions` reads `req.query.memberKey` and uses it to query `institution_members`, then returns a `joined` boolean per institution. This key is not derived from a verified Firebase identity in the route, allowing callers to probe institution membership for any known key.
 
 ### Current client behavior
 
@@ -56,20 +62,22 @@ The legacy `universities.js` client also calls the same join endpoint. Both clie
 
 - **Membership integrity:** a caller can create or remove a membership row for an arbitrary supplied key when no valid Firebase identity is established.
 - **Identity confusion:** an invalid bearer token silently falls back to guest behavior, hiding authentication failures and allowing the request body/query to become the effective identity.
-- **Membership privacy:** the public institution list can disclose whether a supplied key has joined particular institutions.
+- **Membership privacy:** public institution detail responses disclose every returned member key, and the directory list can disclose whether any supplied key has joined particular institutions.
+- **Membership integrity:** because the leaked key is also accepted by unauthenticated leave requests, another visitor can target and remove an exposed membership row.
 - **Data quality:** unauthenticated callers can create many synthetic membership keys and inflate institution member counts.
 
 The exact exploitability against a real user's membership depends on whether the attacker knows that user's UID and whether other product controls rely on this membership record. No live mutation or adversarial production test was performed.
 
 ## Recommended remediation (not executed)
 
-1. Make token resolution tri-state: no bearer token means guest candidate; a valid bearer token means authenticated user; an invalid/expired bearer token returns 401 and must never downgrade to guest.
-2. For authenticated requests, always use the verified Firebase UID. Ignore client-supplied `memberKey` for identity selection.
-3. Preserve guest joining only through a clearly namespaced guest identifier, e.g. a generated `peer_...` key. Reject arbitrary values that could be Firebase UIDs or account IDs. Remove the shared `guest_scholar` fallback or replace it with a per-browser generated identifier.
-4. Apply the same identity resolver to join, leave, and joined-state reads. Do not let an authenticated request query or mutate another member key.
-5. Consider requiring a verified Firebase identity for leave operations; if guest leave remains supported, constrain it to that guest's namespaced key.
-6. Add tests for missing token, invalid token, valid token with spoofed body key, guest-prefixed key, arbitrary UID key, leave spoofing, and joined-state enumeration.
-7. Keep membership writes out of default CI. If a database integration test is ever enabled, require an explicit opt-in and a disposable/staging-only database.
+1. Change token resolution to tri-state: no bearer token is a guest candidate; a valid bearer token is an authenticated user; an invalid/expired bearer token returns 401 and never downgrades to guest.
+2. For authenticated requests, always use the verified Firebase UID and ignore caller-supplied `memberKey` for identity selection.
+3. Preserve guest joining only through a server-issued, integrity-protected guest credential (for example, a signed short-lived token backed by a deployment secret or a persisted guest-session record). A client-generated `peer_` or `scholar_` prefix alone is not proof of ownership. Do not silently break existing guest memberships; design a one-time migration or require re-enrollment with a clear UI.
+4. Remove `memberKey` from public institution detail responses. Return only a non-authoritative public member/profile reference and display fields. Update `universities.js` so it no longer depends on the secret/internal membership key for profile navigation or deduplication.
+5. Stop using arbitrary `memberKey` query parameters for `joined` state. Derive the state from the verified UID or validated guest credential. Apply the same resolver to list, detail, join, and leave operations.
+6. For guest leave operations, validate the same server-issued guest credential that created the membership. Authenticated leave operations must use the verified UID.
+7. Add tests for missing token, invalid token, valid token with spoofed body/query key, guest token ownership, expired/forged guest token, public response omitting memberKey, leave spoofing, and joined-state enumeration.
+8. Keep membership writes out of default CI. If a database integration test is enabled, require explicit opt-in and a disposable/staging-only database.
 
 ## CI observation
 
