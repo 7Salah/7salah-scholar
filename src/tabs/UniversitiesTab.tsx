@@ -662,7 +662,19 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
         },
         8000
       );
+      if (res.status === 401 && !token) {
+        setRefreshError(
+          lang === "ar"
+            ? "يتطلب الانضمام إلى المؤسسة تسجيل الدخول. يمكنك تصفح المؤسسات كضيف."
+            : lang === "fr"
+              ? "Connectez-vous pour rejoindre un établissement. La consultation reste disponible en invité."
+              : "Sign in to join an institution. Browsing remains available as a guest."
+        );
+        return;
+      }
+      if (!res.ok) throw new Error(`Institution membership request failed (${res.status})`);
       if (res.ok) {
+        setRefreshError(null);
         const payload = await res.json();
         const nextJoined = !inst.joined;
         const nextCount =
