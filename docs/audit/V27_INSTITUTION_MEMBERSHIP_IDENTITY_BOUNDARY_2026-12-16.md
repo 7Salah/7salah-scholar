@@ -58,6 +58,21 @@ The exposed keys can include both Firebase UIDs and guest peer identifiers. Comb
 
 The legacy `universities.js` client also calls the same join endpoint. Both clients must be considered before changing the contract.
 
+
+## Additional frontend contract review (2026-12-16)
+
+A deeper review of the current development branch found a second client-side membership mutation path:
+
+- `src/profile/profileService.ts` calls `POST /api/institutions/:slug/join` from profile synchronization whenever `profile.institutionSlug` is present.
+- That request sends `memberKey: profile.id` in the JSON body and does not attach a Firebase Authorization bearer token.
+- Therefore, institution membership can be created or updated as a side effect of saving/synchronizing a profile, rather than only after an explicit user action in the institution UI.
+- `src/tabs/UniversitiesTab.tsx` separately creates `actor.memberKey` from Firebase UID, `localStorage["7s_peer_id"]`, or the shared `guest_scholar` fallback; it sends this value in both the institution-list query and join/leave bodies.
+- `network.js` uses the shared `7s_peer_id` for broader network identity. It must not be repurposed as proof of institution membership ownership.
+
+This changes the remediation scope: server-side route hardening alone is insufficient. The profile-sync side effect must be removed, the UniversitiesTab list request must stop sending a client-selected key, and the explicit join/leave UI must use a verified Firebase identity or server-issued guest credential. The general profile's primary institution field should remain independent from institution membership.
+
+The complete phased target design and acceptance gates are recorded in `V27_INSTITUTION_GUEST_SESSION_REMEDIATION_DESIGN_2026-12-16.md`.
+
 ## Risk and severity
 
 - **Membership integrity:** a caller can create or remove a membership row for an arbitrary supplied key when no valid Firebase identity is established.
