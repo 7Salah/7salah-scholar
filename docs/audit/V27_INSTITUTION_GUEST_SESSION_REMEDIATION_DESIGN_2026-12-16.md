@@ -80,6 +80,25 @@ The resolver must not fall back to any request-body, query-string, or local-stor
 - A legacy guest who wants account/session continuity may need an explicit, independently verified recovery or re-join flow. Do not infer ownership from browser storage, display name, handle, or a client-provided key.
 - Do not alter academic group IDs, legacy group member records, or membership-link approval behavior as part of this institution-only remediation.
 
+
+## Frontend compatibility findings
+
+The current client contract has additional dependencies that must be included in the cutover:
+
+- `src/tabs/UniversitiesTab.tsx` builds `actor.memberKey` from the Firebase UID, `localStorage["7s_peer_id"]`, or the shared fallback `guest_scholar`. It sends that value in the institution list query and in join/leave request bodies.
+- `src/profile/profileService.ts` has a second institution join path inside profile synchronization. When `profile.institutionSlug` is present, it sends a POST to the join endpoint with `memberKey: profile.id`, but without adding the Firebase bearer token. This means profile synchronization can create or update institution membership as a side effect, including for guests.
+- `network.js` uses the shared `7s_peer_id` for broader academic-network identity. Do not replace or repurpose that global ID as part of this institution-specific security fix.
+
+Required client changes:
+
+1. Remove `memberKey` from the UniversitiesTab list query. Anonymous browsing should not require any identity parameter.
+2. Replace the UniversitiesTab join/leave request body identity with the server-issued guest token in the Authorization header, or the verified Firebase token. Keep display metadata as non-authoritative fields only.
+3. Remove the implicit institution join POST from profile synchronization. Saving a profile's primary university/institution must not silently create a membership. Membership must be an explicit action from the institution UI.
+4. Keep the global `7s_peer_id` behavior unchanged for unrelated network/group compatibility until those systems have their own separately reviewed identity migration.
+5. Add client regression tests proving profile sync does not call the join endpoint and that institution list requests work with no identity query parameter.
+
+This is an important compatibility gate: implementing only the server route changes would break the current guest join flow and could leave a hidden profile-sync path still sending untrusted member IDs.
+
 ## Rollout sequence and gates
 
 1. Inventory every frontend call site for institution list/detail/join/leave and document current request/response contracts.
