@@ -472,7 +472,12 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const communeFilter = cleanText(req.query.commune, 80);
       const communeNorm = normalizeSearchText(communeFilter);
       const featuredParam = cleanText(req.query.featured, 10);
-      const memberKey = cleanText(req.query.memberKey, 120);
+      const fbUser = await resolveOptionalFirebaseUser(req);
+      if (req.headers.authorization && !fbUser) {
+        res.status(401).json({ error: "Invalid or expired authentication token" });
+        return;
+      }
+      const memberKey = fbUser?.uid || "";
 
       let usedFallback = false;
       let allRowsRaw: Array<typeof institutions.$inferSelect | (typeof COMPILED_INSTITUTIONS)[number]> = [];
@@ -740,9 +745,20 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         return;
       }
 
-      const memberKey = cleanText(req.query.memberKey, 120);
+      const fbUser = await resolveOptionalFirebaseUser(req);
+      if (req.headers.authorization && !fbUser) {
+        res.status(401).json({ error: "Invalid or expired authentication token" });
+        return;
+      }
 
-      let sqlMembers: Array<typeof institutionMembers.$inferSelect> = [];
+      let sqlMembers: Array<{
+        memberName: string;
+        memberHandle: string;
+        academicLevel: string | null;
+        faculty: string | null;
+        role: string;
+        createdAt: Date | null;
+      }> = [];
       let sqlProfiles: Array<{
         id: number;
         name: string;
@@ -758,7 +774,14 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         try {
           [sqlMembers, sqlProfiles, sqlRooms] = await Promise.all([
             db
-              .select()
+              .select({
+                memberName: institutionMembers.memberName,
+                memberHandle: institutionMembers.memberHandle,
+                academicLevel: institutionMembers.academicLevel,
+                faculty: institutionMembers.faculty,
+                role: institutionMembers.role,
+                createdAt: institutionMembers.createdAt
+              })
               .from(institutionMembers)
               .where(eq(institutionMembers.institutionId, inst.id))
               .orderBy(desc(institutionMembers.createdAt))
@@ -802,7 +825,15 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const netRooms = networkBridge ? networkBridge.getRooms().filter((r) => r.visibility === "public" && (matchInstName(r.field) || matchInstName(r.description) || matchInstName(r.title))) : [];
       const netPosts = networkBridge ? networkBridge.getPosts().filter((p) => matchInstName(p.authorUniversity)) : [];
 
-      const joined = Boolean(memberKey && sqlMembers.some((m) => m.memberKey === memberKey));
+      const joined = Boolean(fbUser && !usedFallback && isDatabaseConfigured() && await db
+        .select({ id: institutionMembers.id })
+        .from(institutionMembers)
+        .where(and(
+          eq(institutionMembers.institutionId, inst.id),
+          eq(institutionMembers.memberKey, fbUser.uid)
+        ))
+        .limit(1)
+        .then((rows) => rows.length > 0));
 
       if (usedFallback) {
         res.setHeader("X-Directory-Source", "local-fallback");
@@ -833,11 +864,15 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       }
 
       const fbUser = await resolveOptionalFirebaseUser(req);
-      const memberKey = cleanText(fbUser?.uid || req.body?.memberKey, 120);
-      if (!memberKey) {
-        res.status(400).json({ error: "memberKey or authenticated session is required" });
+      if (req.headers.authorization && !fbUser) {
+        res.status(401).json({ error: "Invalid or expired authentication token" });
         return;
       }
+      if (!fbUser) {
+        res.status(401).json({ error: "A verified account or server-issued guest session is required" });
+        return;
+      }
+      const memberKey = fbUser.uid;
 
       const memberName = cleanText(req.body?.memberName || (fbUser as any)?.name || "Scholar", 80);
       const memberHandle = cleanText(req.body?.memberHandle || "scholar", 40).toLowerCase() || "scholar";
@@ -936,11 +971,15 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         return;
       }
       const fbUser = await resolveOptionalFirebaseUser(req);
-      const memberKey = cleanText(fbUser?.uid || req.query.memberKey || req.body?.memberKey, 120);
-      if (!memberKey) {
-        res.status(400).json({ error: "memberKey is required" });
+      if (req.headers.authorization && !fbUser) {
+        res.status(401).json({ error: "Invalid or expired authentication token" });
         return;
       }
+      if (!fbUser) {
+        res.status(401).json({ error: "A verified account or server-issued guest session is required" });
+        return;
+      }
+      const memberKey = fbUser.uid;
 
       await db
         .delete(institutionMembers)
