@@ -100,6 +100,26 @@ Required client changes:
 This is an important compatibility gate: implementing only the server route changes would break the current guest join flow and could leave a hidden profile-sync path still sending untrusted member IDs.
 
 
+
+## Legacy institution UI and public member-card compatibility review
+
+The current active application entry point is `src/main.tsx`, which mounts `ResearchApp`; the root `index.html` currently loads that Vite module and does not include `universities.js` or `welcome.js` as script tags. The active institution directory UI is the React `src/tabs/UniversitiesTab.tsx`.
+
+However, the repository still contains legacy institution UI code:
+
+- `universities.js` sends `memberKey` in list/detail requests and in join/leave bodies, and can call Supabase `join_institution` / `leave_institution` RPCs in addition to the Express API.
+- Its institution profile view consumes `members[].memberKey` as the scholar profile ID and passes that ID to `openProf()`. Removing `memberKey` from the detail response without replacing this profile-navigation contract would break that legacy view.
+- `welcome.js` also calls the Supabase `join_institution` RPC directly.
+- The current React `UniversitiesTab` consumes the institution list and join/leave endpoints, but its present code does not consume the detail endpoint's `members[]` projection. Its membership action still sends `memberKey` in the body and its list request still sends `memberKey` in the query.
+
+Compatibility decision before implementation:
+
+1. Treat `src/tabs/UniversitiesTab.tsx` as the active UI contract for the current app shell.
+2. Confirm through a repository-wide reference scan and deployed HTML/assets that the legacy scripts are not dynamically loaded or served as an independently supported client before sunsetting their API contract.
+3. If legacy UI must remain supported, introduce a separate non-authoritative public profile reference for member-card navigation (or resolve a public profile by a safe handle); never expose or reuse the internal membership ownership key as a public profile ID.
+4. Review and explicitly retire or migrate the legacy Supabase RPC path separately. Do not assume the Express institution-members table and Supabase institution-membership functions are the same data store or transaction boundary.
+5. Add regression tests for both the active React contract and any legacy client that remains supported. A server-only removal of `memberKey` would otherwise break the legacy scholar-card navigation even while improving confidentiality.
+
 ## API origin, CORS, and browser transport review (2026-12-16)
 
 Reviewed current branch source in `server.ts`, `src/lib/swrFetch.ts`, `src/lib/firebase.ts`, and `src/tabs/UniversitiesTab.tsx`.
