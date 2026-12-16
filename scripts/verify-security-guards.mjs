@@ -74,6 +74,11 @@ const chatDirectoryStart = chatService.indexOf("export async function fetchChatD
 const chatDirectoryEnd = chatService.indexOf("export async function", chatDirectoryStart + 20);
 assert.ok(chatDirectoryStart >= 0 && chatDirectoryEnd > chatDirectoryStart, "Chat directory fetch must be isolatable");
 const chatDirectory = chatService.slice(chatDirectoryStart, chatDirectoryEnd);
+const chatDirectoryProjection = chatService.slice(
+  chatService.indexOf("const PROFILE_DIRECTORY_COLS"),
+  chatService.indexOf("const PROFILE_SELECT_COLS")
+);
+assert.doesNotMatch(chatDirectoryProjection, /welcome_message|quick_replies/);
 assert.match(chatDirectory, /\.select\(PROFILE_DIRECTORY_COLS\)/);
 assert.doesNotMatch(chatDirectory, /\.select\(PROFILE_SELECT_COLS\)/);
 const chatProfileFetch = chatService.slice(
