@@ -7,6 +7,7 @@ const roomsClient = await readFile(new URL("../rooms.js", import.meta.url), "utf
 const communityClient = await readFile(new URL("../src/tabs/CommunityTab.tsx", import.meta.url), "utf8");
 const groupsClient = await readFile(new URL("../groups.js", import.meta.url), "utf8");
 const institutionsApi = await readFile(new URL("../src/institutions-api.ts", import.meta.url), "utf8");
+const chatService = await readFile(new URL("../src/lib/supabaseChat.ts", import.meta.url), "utf8");
 assert.match(networkClient, /getFreshIdToken\(\)/);
 assert.match(networkClient, /type:"hello",\s*token/);
 assert.match(networkClient, /msg\.type==="hello:ack"/);
@@ -68,6 +69,20 @@ assert.doesNotMatch(publicInfluencers, /dailyXp|dailyLimit/);
 const visitorProfileClient = await readFile(new URL("../src/profile/profileService.ts", import.meta.url), "utf8");
 assert.match(visitorProfileClient, /const token = await getFreshIdToken\(\)\.catch\(\(\) => null\)/);
 assert.match(visitorProfileClient, /headers\.Authorization = `Bearer \$\{token\}`/);
+
+const chatDirectoryStart = chatService.indexOf("export async function fetchChatDirectory");
+const chatDirectoryEnd = chatService.indexOf("export async function", chatDirectoryStart + 20);
+assert.ok(chatDirectoryStart >= 0 && chatDirectoryEnd > chatDirectoryStart, "Chat directory fetch must be isolatable");
+const chatDirectory = chatService.slice(chatDirectoryStart, chatDirectoryEnd);
+assert.match(chatDirectory, /\.select\(PROFILE_DIRECTORY_COLS\)/);
+assert.doesNotMatch(chatDirectory, /\.select\(PROFILE_SELECT_COLS\)/);
+const chatProfileFetch = chatService.slice(
+  chatService.indexOf("export async function fetchMyChatProfile"),
+  chatDirectoryStart
+);
+assert.match(chatProfileFetch, /\.select\(PROFILE_SELECT_COLS\)/);
+const chatPeerHydration = chatService.slice(chatService.indexOf("const memberTable ="), chatService.indexOf("if (!peerRes.error && peerRes.data)"));
+assert.match(chatPeerHydration, /profiles\(\$\{PROFILE_SELECT_COLS\}\)/);
 
 const directoryUpsert = routeBlock("post", "/api/directory/upsert", '// ---- Peer-to-Peer Academic Connection Requests ----');
 assert.match(directoryUpsert, /requireAuth/);
