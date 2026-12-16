@@ -739,26 +739,6 @@ export async function saveRealProfile(
     }
   }
 
-  if (profile.institutionSlug) {
-    try {
-      await fetchJsonWithTimeout(
-        `/api/institutions/${encodeURIComponent(profile.institutionSlug)}/join`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            memberKey: profile.id,
-            displayName: profile.name,
-            handle: profile.username,
-            faculty: profile.faculty || "",
-            level: profile.level || ""
-          })
-        }
-      );
-    } catch {
-      // Non-fatal
-    }
-  }
 
   return { syncedToServer: dirOk && sqlOk };
 }
