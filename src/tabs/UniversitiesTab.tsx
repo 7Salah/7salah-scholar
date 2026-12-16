@@ -138,15 +138,7 @@ function buildMapsDestination(name: string, parts: Array<string | undefined | nu
 }
 
 function getActorMeta(user: User | null) {
-  let memberKey = user?.uid || "";
-  if (!memberKey) {
-    try {
-      memberKey = localStorage.getItem("7s_peer_id") || "";
-    } catch {}
-  }
-  if (!memberKey) memberKey = "guest_scholar";
   return {
-    memberKey,
     memberName: user?.displayName || "Scholar",
     memberHandle: (user?.email?.split("@")[0] || "scholar").toLowerCase()
   };
@@ -442,7 +434,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
         try {
           const [instSettled, facetsSettled] = await Promise.allSettled([
             fetchJsonWithTimeout<{ institutions: NationalInstitution[] }>(
-              `/api/institutions?memberKey=${encodeURIComponent(actor.memberKey)}`,
+              "/api/institutions",
               { signal },
               8000
             ),
@@ -663,7 +655,6 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
           method: inst.joined ? "DELETE" : "POST",
           headers,
           body: JSON.stringify({
-            memberKey: actor.memberKey,
             memberName: actor.memberName,
             memberHandle: actor.memberHandle,
             setAsPrimary: true
