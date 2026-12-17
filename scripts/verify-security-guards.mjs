@@ -185,6 +185,9 @@ const groupTaskProgress = routeBlock("post", "/api/groups/:id/tasks/:taskId/prog
 assert.match(groupTaskProgress, /requireAuth/);
 assert.match(groupTaskProgress, /const userId = req\.user!\.uid/);
 assert.doesNotMatch(groupTaskProgress, /req\.body\?\.userId/);
+assert.match(groupTaskProgress, /verifiedProgress:\s*_progress,\s*challenge:\s*_challenge,\s*\.\.\.publicTask/);
+assert.match(groupTaskProgress, /correctOptionIndex:\s*_answer,\s*createdBy:\s*_author,\s*attemptsBy:\s*_attempts/);
+assert.doesNotMatch(groupTaskProgress, /res\.json\(\{\s*task\s*\}\)/);
 assert.doesNotMatch(communityClient, /"\/api\/groups\/join"/);
 
 const adminClaimStart = institutionsApi.indexOf('app.post("/api/admin/institutions/claim"');
