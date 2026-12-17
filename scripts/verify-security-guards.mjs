@@ -272,6 +272,7 @@ assert.doesNotMatch(researchApi, /VITE_GEMINI_API_KEY/);
 const aiResearch = await readFile(new URL("../ai-research.ts", import.meta.url), "utf8");
 const aiQuota = await readFile(new URL("../src/ai-quota.ts", import.meta.url), "utf8");
 const aiQuotaMigration = await readFile(new URL("../supabase/migrations/20261217000100_ai_authenticated_trial_and_quota.sql", import.meta.url), "utf8");
+const edgeAi = await readFile(new URL("../supabase/functions/ai-api/index.ts", import.meta.url), "utf8");
 const aiClient = await readFile(new URL("../ai.js", import.meta.url), "utf8");
 assert.match(aiResearch, /import \{ requireAuth \} from "\.\/src\/middleware\/auth\.ts"/);
 for (const route of [
@@ -308,6 +309,12 @@ for (const feature of ["web_grounding", "research", "analyze", "flashcards", "ma
 assert.match(source, /app\.post\("\/api\/sql\/companion", requireAuth, requireAiQuota\("companion"\), async/);
 assert.match(liveVoice, /reserveAiRequest\(uid, "live_voice"\)/);
 assert.match(liveVoice, /settleAiRequest/);
+assert.match(edgeAi, /SUPABASE_SERVICE_ROLE_KEY/);
+assert.match(edgeAi, /reserve_ai_request/);
+assert.match(edgeAi, /settle_ai_request/);
+assert.doesNotMatch(edgeAi, /auth\.getUser\(\)/);
+assert.doesNotMatch(edgeAi, /return "sb:"/);
+assert.match(aiQuotaMigration, /duplicate_request/);
 
 assert.doesNotMatch(source, /process\.env\.API_KEY\s*\|\|\s*process\.env\.VITE_GEMINI_API_KEY/);
 assert.match(source, /const altKey = process\.env\.API_KEY/);
