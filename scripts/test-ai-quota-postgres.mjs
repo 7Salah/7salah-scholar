@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { Client } from "pg";
+import { randomUUID } from "node:crypto";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 assert.ok(connectionString, "TEST_DATABASE_URL is required for the isolated PostgreSQL test");
@@ -44,8 +45,8 @@ try {
     );
     return result.rows[0].settled;
   };
-  const uid = (label) => `ci-${label}-${crypto.randomUUID()}`;
-  const id = () => crypto.randomUUID();
+  const uid = (label) => `ci-${label}-${randomUUID()}`;
+  const id = () => randomUUID();
 
   // One free trial per Firebase UID, followed by five daily units.
   const quotaUid = uid("quota");
@@ -68,8 +69,6 @@ try {
 
   // A failed daily request refunds its unit and permits the same key to retry.
   const refundUid = uid("daily-refund");
-  const refundTrial = await reserve(service, refundUid, id());
-  await settle(service, refundUid, refundTrial.request_id ?? "", true).catch(() => {});
   const refundTrialId = id();
   const trial2 = await reserve(service, refundUid, refundTrialId);
   assert.equal(trial2.allocation, "trial");
@@ -98,10 +97,17 @@ try {
   assert.equal((await reserve(service, deadlockUid, deadlockId)).allocation, "trial");
   const raceSettlement = settle(service, deadlockUid, deadlockId, false);
   const raceRetry = reserve(concurrent, deadlockUid, deadlockId);
-  await Promise.race([
-    Promise.all([raceSettlement, raceRetry]),
-    new Promise((_, reject) => setTimeout(() => reject(new Error("trial release/retry lock-order test timed out")), 8000))
-  ]);
+  let timeout;
+  try {
+    await Promise.race([
+      Promise.all([raceSettlement, raceRetry]),
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("trial release/retry lock-order test timed out")), 8000);
+      })
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
   await settle(service, deadlockUid, deadlockId, false);
   const afterRelease = await reserve(service, deadlockUid, deadlockId);
   assert.equal(afterRelease.allowed, true);
