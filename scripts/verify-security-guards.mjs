@@ -300,6 +300,8 @@ assert.match(aiResearch, /import \{ requireAiQuota \} from "\.\/src\/ai-quota\.t
 assert.match(aiQuota, /reserve_ai_request/);
 assert.match(aiQuota, /AI_QUOTA_UNAVAILABLE/);
 assert.match(aiQuotaMigration, /trial_consumed_at/);
+assert.match(aiQuotaMigration, /length\(trim\(p_feature\)\) < 1/);
+assert.match(aiQuotaMigration, /Keep the same per-account lock order as reserve_ai_request/);
 assert.match(aiQuotaMigration, /used_units >= 0/);
 assert.match(aiQuotaMigration, /for update/i);
 assert.match(aiQuotaMigration, /grant execute on function public\.reserve_ai_request.*service_role/i);
