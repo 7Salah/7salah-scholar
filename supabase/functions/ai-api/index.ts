@@ -12,7 +12,7 @@ const DEEP = Deno.env.get("GEMINI_MODEL_DEEP") || MODEL;
 const FB_PROJECT = Deno.env.get("FIREBASE_PROJECT_ID");
 const cors = {
   "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") || "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, accept",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, accept, x-idempotency-key",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const J = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "content-type": "application/json" } });
@@ -237,7 +237,10 @@ Deno.serve(async (req) => {
     if (!feature) throw new HttpErr(404, "bad");
     if (!rateOk(uid)) throw new HttpErr(429, "rate");
     if (!SERVICE_ROLE) throw new HttpErr(503, "quota");
-    const requestId = crypto.randomUUID();
+    const suppliedKey = req.headers.get("x-idempotency-key")?.trim() || "";
+    const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(suppliedKey)
+      ? suppliedKey
+      : crypto.randomUUID();
     const headers = { apikey: SERVICE_ROLE, Authorization: "Bearer " + SERVICE_ROLE, "content-type": "application/json" };
     const reserveRes = await fetch(URL_ + "/rest/v1/rpc/reserve_ai_request", {
       method: "POST", headers,
