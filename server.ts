@@ -2086,7 +2086,22 @@ async function startServer() {
     task.updatedAt = Date.now();
     group.lastAt = Date.now();
     scheduleSave();
-    res.json({ task });
+    // Match the read endpoint's public task contract: never return the private
+    // answer key, challenge author internals, attempt counters, or verified UID map.
+    const { verifiedProgress: _progress, challenge: _challenge, ...publicTask } = task;
+    const publicChallenge = task.challenge
+      ? (({ correctOptionIndex: _answer, createdBy: _author, attemptsBy: _attempts, ...safe }) => safe)(task.challenge)
+      : undefined;
+    return res.json({
+      task: {
+        ...publicTask,
+        ...(publicChallenge ? { challenge: publicChallenge } : {}),
+        verifiedCompletedByMe: Boolean(task.verifiedProgress?.[userId]),
+        verifiedCompletedCount: Object.keys(task.verifiedProgress || {}).length,
+        isTaskCreator: Boolean(task.createdBy === userId || task.createdBy === getVerifiedLegacyMemberId(group, userId)),
+        challengeCreatedByMe: Boolean(task.challenge?.createdBy === userId)
+      }
+    });
   });
 
     // ---- Verified individual group competition (Firebase UID + peer challenge) ----
