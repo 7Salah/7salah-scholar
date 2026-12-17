@@ -269,6 +269,8 @@ assert.match(liveVoice, /MAX_LIVE_STARTS_PER_WINDOW/);
 assert.match(liveVoice, /GEMINI_API_KEY \|\| ""/);
 assert.doesNotMatch(liveVoice, /VITE_GEMINI_API_KEY/);
 assert.doesNotMatch(researchApi, /VITE_GEMINI_API_KEY/);
+const aiResearch = await readFile(new URL("../ai-research.ts", import.meta.url), "utf8");
+assert.doesNotMatch(aiResearch, /VITE_GEMINI_API_KEY/);
 assert.doesNotMatch(source, /process\.env\.API_KEY\s*\|\|\s*process\.env\.VITE_GEMINI_API_KEY/);
 assert.match(source, /const altKey = process\.env\.API_KEY/);
 assert.match(source, /new WebSocketServer\(\{ noServer: true, maxPayload: 256 \* 1024 \}\)/);
