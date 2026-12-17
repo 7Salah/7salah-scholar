@@ -82,3 +82,28 @@ The five AI route handlers in `ai-research.ts` do not visibly enforce either tok
 **Decision required before remediation:** explicitly choose whether AI features are available to guests. If guests are not intended, require and verify the canonical Firebase identity on the server and align the client flow. If guests are intended, use a bounded guest capability/session with abuse-resistant shared quotas and provider budget controls; do not rely on CORS or a client-side check. Avoid accepting a Supabase access token as interchangeable with a Firebase ID token unless a deliberate trusted identity bridge is implemented and verified.
 
 No authentication policy, rate limit, provider setting, database, or deployment configuration was changed during this review.
+
+
+## Guest AI trial policy decision — 2026-12-17
+
+The product owner confirmed the intended policy for the AI assistant:
+
+- An unauthenticated guest receives **one trial use**.
+- Further use requires signing in to 7Salah Scholar.
+- Signed-in usage remains subject to explicit per-account quotas and provider-cost controls.
+
+This is a product-policy decision, not an implemented control. The current reviewed code still defines `GUEST_DAILY_LIMIT = 2` in `src/usage-analytics.ts` for the separate search quota, and the five provider-backed `/api/ai/*` handlers still have no visible authentication or guest-trial enforcement. Do not assume this existing search quota implements the new one-time AI trial.
+
+### Enforcement requirements before enabling the guest trial
+
+1. Enforce the trial on the server before any provider call; never rely on UI state, localStorage, CORS, or a client-supplied counter.
+2. Issue a short-lived, signed, server-verifiable guest capability and consume its single-use allowance atomically. Bind it to a server-controlled identifier and apply IP-based abuse throttling as a secondary signal, not as the sole identity.
+3. Do not claim person-level one-time enforcement for anonymous users: without account identity or a durable trusted identity mechanism, a guest can potentially obtain another trial by changing browser/device/network state. Document the actual scope as one trial per issued guest capability/browser session unless a stronger identity mechanism is approved.
+4. Use a shared durable store with atomic consume semantics across server instances. The current `src/usage-analytics.ts` quota store is process-local/file-backed and is not a safe distributed single-use ledger.
+5. Require canonical Firebase ID-token verification for signed-in requests. Do not treat a Supabase access token as a Firebase ID token without a verified identity bridge.
+6. Return a clear sign-in-required response after the guest allowance is consumed; add regression tests for first guest use, second guest use, tampered/expired capability, concurrent requests, signed-in access, and provider-call suppression on denied requests.
+7. Keep per-account daily/short-window limits and provider budget controls separate from the one-time guest allowance.
+
+### Current implementation status
+
+No route, auth policy, quota, database, provider setting, or deployment configuration was changed for this decision. A production-grade single-use ledger requires a confirmed shared persistence mechanism; none has been validated in the current no-live-DB/no-paid-resources constraints. The implementation remains blocked pending that infrastructure decision and integration tests.
