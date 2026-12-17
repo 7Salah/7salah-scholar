@@ -4,18 +4,21 @@
 Read-only review of the branch AI quota wiring after the PostgreSQL CI run, plus branch-only settlement retry hardening. No production database, secrets, provider billing, Edge deployment, or public deployment was accessed or changed.
 
 ## Confirmed implementation paths
-- Express AI routes use `src/ai-quota.ts`, which obtains a PostgreSQL pool through `src/db/index.ts` and calls `public.reserve_ai_request` / `public.settle_ai_request`.
-- The pool connects using server-side `DATABASE_URL` or `SQL_HOST`.
-- The quota migration is under `supabase/migrations/`.
-- The branch Edge Function uses `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to call the same RPC names through Supabase REST.
+- Express AI routes use `src/ai-quota.ts`, which now calls the quota RPCs through Supabase REST using server-only `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+- The branch Edge Function uses the same environment variable names and Supabase REST RPC endpoints.
+- Both paths therefore target the same Supabase project when their server-side `SUPABASE_URL` values match.
+- The migration is under `supabase/migrations/`.
 - The CI test applies the migration to a temporary PostgreSQL 17 service container only.
 
-## Release blocker — shared database target is not established
-The checked-in `.env.example` describes the server PostgreSQL database as separate from the client Supabase project. Therefore, the migration being present in the Supabase migrations directory does not establish that the database reached by the Express `DATABASE_URL` contains these tables and RPCs.
+## Resolved in branch — shared database client wiring
+The initial Express implementation used the general `DATABASE_URL` pool, while the Edge Function used Supabase REST. The repository example configuration identifies the server PostgreSQL database as separate from the client Supabase project, so that design did not establish one shared quota ledger.
 
-The Edge Function and Express server may consequently reach different PostgreSQL databases. If so, they do not share one entitlement/usage ledger, and Express requests may fail closed with 503 if its configured database lacks the migration or the required RPC privileges. The actual production `DATABASE_URL` and Edge secrets were not inspected, so the exact runtime target remains unverified.
+The branch now routes Express quota reservation and settlement through the same Supabase REST RPC interface as the Edge Function. This removes dependence on the separate application `DATABASE_URL` for quota accounting.
 
-**Required before release:** choose one canonical quota database and prove that Express and the deployed Edge Function call that same database with least-privilege server-side credentials. Then run integration tests through both paths against a disposable/staging database using the same Firebase UID. Do not configure or reveal secrets in source control.
+## Remaining release blocker — server-side credentials are not verified
+The Express backend must have `SUPABASE_URL` set to the exact same Supabase project used by the Edge Function, and `SUPABASE_SERVICE_ROLE_KEY` configured as a server-only secret. These values were not inspected or changed. If either value is missing or points to another project, quota-protected Express routes fail closed with 503 or account usage becomes inconsistent.
+
+**Required before release:** configure/verify those two server-side values in the existing backend environment, without placing the service-role key in source control or any `VITE_*` variable. Then run integration tests through both Express and Edge paths against a disposable/staging database using the same Firebase UID.
 
 ## Settlement resilience
 - Added three bounded retries for transient PostgreSQL settlement failures in the Express quota helper.
@@ -32,7 +35,7 @@ A process crash or prolonged database outage between reservation and settlement 
 - Previous CI run 294: passed on commit `477bbc1e099b1294936b2c41385767b69db6f42c`.
 - Temporary PostgreSQL 17 migration/integration tests passed on that earlier commit.
 - Settlement retry hardening commits: `6a57daf02d71722f187eb0d75a6f1d2ede3a71fb`, `1b8b57c4f4a626279b96779ed865be1c2130c0d9`, `e67a3c4e1a4e91f41de25ce55036c2a21fa33ed3`, `a4a96b249518c47892f80d0aac61e5999ad2cd23`.
-- No new CI run is currently visible for those latest commits.
+- No new CI run is currently visible for the settlement and shared-database wiring commits through `0ebc6f6e2c847f27f7063317f150aef4dca8241a`.
 - No production migration, secrets change, Edge deployment, merge to `main`, or public deployment occurred.
 
 ## Release decision
