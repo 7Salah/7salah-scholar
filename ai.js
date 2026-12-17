@@ -405,17 +405,12 @@
 
  async function getAiHeaders(){
   const headers={"Content-Type":"application/json","Accept":"application/json"};
-  try{
-   if(window.ScholarAuth&&typeof window.ScholarAuth.getFreshIdToken==="function"){
-    const fbToken=await window.ScholarAuth.getFreshIdToken();
-    if(fbToken){headers["Authorization"]="Bearer "+fbToken;return headers}
-   }
-   if(window.SC&&SC.sb&&SC.sb.auth){
-    const sRes=await SC.sb.auth.getSession();
-    const token=sRes&&sRes.data&&sRes.data.session&&sRes.data.session.access_token;
-    if(token)headers["Authorization"]="Bearer "+token;
-   }
-  }catch(e){}
+  if(!window.ScholarAuth||typeof window.ScholarAuth.getFreshIdToken!=="function"){
+   throw new Error("AUTH_REQUIRED");
+  }
+  const fbToken=await window.ScholarAuth.getFreshIdToken();
+  if(!fbToken)throw new Error("AUTH_REQUIRED");
+  headers["Authorization"]="Bearer "+fbToken;
   return headers;
  }
 
