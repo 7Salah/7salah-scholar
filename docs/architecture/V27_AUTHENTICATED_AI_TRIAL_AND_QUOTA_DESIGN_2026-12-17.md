@@ -155,3 +155,25 @@ This follow-up was a read-only branch source review. No code, migration, databas
 - End-to-end tests with real Firebase tokens, concurrent requests, provider-call spies, staging database, and browser flows.
 
 This slice closes the identified missing Firebase middleware on the five Express research endpoints, but it is not a complete quota implementation and must not be described as release-ready. CI and the full test suite must pass before further rollout.
+
+
+## Second implementation slice — branch only (2026-12-17)
+
+The approved policy is now concrete: one introductory request per Firebase account, then five completed AI requests per UTC calendar day. A live voice session start counts as one request; audio turns within that session are not separately counted.
+
+Branch-only artifacts and source changes:
+- Added a PostgreSQL migration defining entitlement, daily usage, and idempotency/request ledger tables, plus atomic reservation and settlement RPCs.
+- Added a fail-closed Express quota middleware that uses the verified Firebase UID and the shared database RPC.
+- Mounted the quota middleware on the five Express AI research routes and the SQL companion route.
+- Added reservation/settlement around authenticated live voice session startup.
+- Added a branch copy of the deployed `ai-api` Edge Function source. The copy accepts Firebase ID tokens only, uses the raw verified Firebase UID as the shared quota subject, and reserves/settles against the same RPCs. Supabase access tokens are no longer accepted by this branch copy.
+- Extended static security assertions to check route coverage and quota source artifacts.
+
+Important validation and rollout limits:
+- The migration has **not** been applied to any database.
+- The Edge Function source has **not** been deployed; the active hosted function remains unchanged.
+- The Edge source requires `SUPABASE_SERVICE_ROLE_KEY` as a server-side Edge secret for the privileged RPC calls. Confirm secret availability and least-privilege setup in staging before testing; never expose it to the client.
+- Express uses the configured server-side PostgreSQL connection. If it cannot reach the quota schema/RPC, it fails closed with 503.
+- Provider failure releases the reservation. A crash between provider completion and settlement may leave a reservation counted; operational reconciliation and stronger idempotency/caching remain required before production.
+- Static CI does not prove database atomicity, multi-instance behavior, provider failure recovery, or browser UX. Staging integration tests are still a release gate.
+- No production database, secrets, deployed Edge Function, `main`, or public deployment was changed.
