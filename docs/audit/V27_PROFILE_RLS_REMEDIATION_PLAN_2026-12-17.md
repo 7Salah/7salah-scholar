@@ -17,8 +17,8 @@ Fields requiring owner-only or narrowly authorized treatment include operational
 ## Source consumer inventory
 
 - `discover.js`: public researcher search now selects an explicit public-card projection: `id,username,name,field,university,avatar_url,verified,researcher_uid`.
-- `social.js`: `setUser()` still loads the signed-in user's own profile using `select("*")`; a separate social-card lookup uses a narrow projection.
-- `rank.js`: two owner/self-profile reads still use `select("*")`; the owner updates `hide_rank` separately.
+- `social.js`: `setUser()` now loads the signed-in user's own profile through an explicit owner projection covering the `SC.me` fields referenced across the inspected client modules; a separate social-card lookup also uses a narrow projection.
+- `rank.js`: both owner/self-profile reads now use an explicit projection; the owner updates `hide_rank` separately.
 - `src/lib/supabaseChat.ts`: public chat directory uses `PROFILE_DIRECTORY_COLS`, which excludes `welcome_message` and `quick_replies`. Self-profile and conversation-member hydration still use `PROFILE_SELECT_COLS`, which includes those institution settings.
 - `universities.js`, `x.js`, `calls.js`, `platform.js`, and `welcome.js`: use targeted projections or owner updates in the inspected paths; these still need a final field-by-field consumer review before revoking table-wide SELECT.
 
