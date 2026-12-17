@@ -420,11 +420,16 @@
   const url=resolveAiEndpoint(normEp);
   const crossOrigin=isCrossOriginUrl(url);
   let lastErr=null;
+  // Keep one key across the built-in retry loop so the same logical operation
+  // cannot reserve a second quota unit if the first response is lost.
+  const idempotencyKey=(typeof crypto!=="undefined"&&typeof crypto.randomUUID==="function")
+   ?crypto.randomUUID():uid();
   for(let attempt=0;attempt<2;attempt++){
    const ctrl=typeof AbortController!=="undefined"?new AbortController():null;
    const tm=ctrl?setTimeout(()=>ctrl.abort(),timeoutMs||120000):null;
    try{
     const headers=await getAiHeaders();
+    headers["X-Idempotency-Key"]=idempotencyKey;
     const res=await fetch(url,{
      method:"POST",
      mode:"cors",
