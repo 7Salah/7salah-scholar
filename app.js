@@ -355,13 +355,10 @@ async function fetchWebGrounding(q,seq){
   const ctrl=typeof AbortController!=="undefined"?new AbortController():null;
   const tm=ctrl?setTimeout(()=>ctrl.abort(),45000):null;
   const headers={"Content-Type":"application/json","Accept":"application/json"};
-  try{
-   if(window.SC&&SC.sb&&SC.sb.auth){
-    const sRes=await SC.sb.auth.getSession();
-    const tok=sRes&&sRes.data&&sRes.data.session&&sRes.data.session.access_token;
-    if(tok)headers["Authorization"]="Bearer "+tok;
-   }
-  }catch(_){}
+  if(!window.ScholarAuth||typeof window.ScholarAuth.getFreshIdToken!=="function")throw new Error("AUTH_REQUIRED");
+  const firebaseToken=await window.ScholarAuth.getFreshIdToken();
+  if(!firebaseToken)throw new Error("AUTH_REQUIRED");
+  headers["Authorization"]="Bearer "+firebaseToken;
   const apiBase=(window.APP&&typeof window.APP.apiBase==="string")?window.APP.apiBase.trim().replace(/\/+$/,""):"";
   const wgUrl=apiBase?(apiBase+"/api/ai/web-grounding"):"/api/ai/web-grounding";
   const crossOrigin=/^https?:\/\//i.test(wgUrl)&&new URL(wgUrl,location.href).origin!==location.origin;
