@@ -71,16 +71,24 @@ begin
    where r.firebase_uid = p_firebase_uid and r.request_id = p_request_id;
 
   if found then
-    select coalesce(u.used_units, 0) into v_used
-      from public.ai_usage_periods u
-     where u.firebase_uid = p_firebase_uid and u.period_date = v_today;
-    return query select
-      false,
-      v_existing.allocation,
-      greatest(0, 5 - coalesce(v_used, 0)),
-      (select e.trial_consumed_at is null from public.ai_account_entitlements e where e.firebase_uid = p_firebase_uid),
-      'duplicate_request'::text;
-    return;
+    -- A failed attempt may be retried with the same idempotency key after its
+    -- reservation was explicitly released. Completed or in-flight requests
+    -- remain blocked so they can never consume a second unit.
+    if v_existing.status = 'released' then
+      delete from public.ai_usage_requests
+       where firebase_uid = p_firebase_uid and request_id = p_request_id;
+    else
+      select coalesce(u.used_units, 0) into v_used
+        from public.ai_usage_periods u
+       where u.firebase_uid = p_firebase_uid and u.period_date = v_today;
+      return query select
+        false,
+        v_existing.allocation,
+        greatest(0, 5 - coalesce(v_used, 0)),
+        (select e.trial_consumed_at is null from public.ai_account_entitlements e where e.firebase_uid = p_firebase_uid),
+        'duplicate_request'::text;
+      return;
+    end if;
   end if;
 
   select e.trial_consumed_at into v_trial_at
