@@ -52,5 +52,5 @@ These client changes reduce unnecessary column reads but do **not** replace the 
 - No SQL was executed.
 - No live database catalog was queried in this step.
 - No Supabase project was started or billed.
-- The branch push automatically started GitHub Actions run #203 (V27 Build Verification, no deploy); this was not a manual workflow dispatch. Its result is tracked separately and must be reviewed before treating the code as validated.
+- The branch push automatically started GitHub Actions run #203 (V27 Build Verification, no deploy) on commit `5569cca5e386a2b20d504b3923ded4922f8cc5f8`; it completed successfully. Build, TypeScript static check, project verification tests, and security route guard checks passed. This does not replace staging database or browser end-to-end verification.
 - No merge, deployment, or change to `main` was performed.
