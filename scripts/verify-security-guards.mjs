@@ -270,6 +270,30 @@ assert.match(liveVoice, /GEMINI_API_KEY \|\| ""/);
 assert.doesNotMatch(liveVoice, /VITE_GEMINI_API_KEY/);
 assert.doesNotMatch(researchApi, /VITE_GEMINI_API_KEY/);
 const aiResearch = await readFile(new URL("../ai-research.ts", import.meta.url), "utf8");
+const aiClient = await readFile(new URL("../ai.js", import.meta.url), "utf8");
+assert.match(aiResearch, /import \{ requireAuth \} from "\.\/src\/middleware\/auth\.ts"/);
+for (const route of [
+  "/api/ai/web-grounding",
+  "/api/ai/research",
+  "/api/ai/analyze",
+  "/api/ai/flashcards",
+  "/api/ai/maps-grounding"
+]) {
+  const escaped = route.replace(/[.*+?^${}()|[\]\\]/g, "\\const aiResearch = await readFile(new URL("../ai-research.ts", import.meta.url), "utf8");
+");
+  assert.match(
+    aiResearch,
+    new RegExp('app\\.post\\("' + escaped + '",\\s*requireAuth\\s*,\\s*async')
+  );
+}
+const aiHeaderBlock = aiClient.slice(
+  aiClient.indexOf("async function getAiHeaders"),
+  aiClient.indexOf("async function postAiJson")
+);
+assert.match(aiHeaderBlock, /ScholarAuth\.getFreshIdToken\(\)/);
+assert.match(aiHeaderBlock, /AUTH_REQUIRED/);
+assert.doesNotMatch(aiHeaderBlock, /SC\.sb\.auth\.getSession/);
+assert.doesNotMatch(aiHeaderBlock, /access_token/);
 assert.doesNotMatch(aiResearch, /VITE_GEMINI_API_KEY/);
 assert.doesNotMatch(source, /process\.env\.API_KEY\s*\|\|\s*process\.env\.VITE_GEMINI_API_KEY/);
 assert.match(source, /const altKey = process\.env\.API_KEY/);
