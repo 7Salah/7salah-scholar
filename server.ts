@@ -12,6 +12,7 @@ import { isConfiguredAdminEmail, registerAccountRoutes, resolveOptionalAuth } fr
 import { createLiveVoiceWss } from "./live-voice.js";
 import { registerInstitutionsRoutes } from "./src/institutions-api.ts";
 import { requireAuth, type AuthRequest } from "./src/middleware/auth.ts";
+import { requireAiQuota } from "./src/ai-quota.ts";
 import { adminAuth } from "./src/lib/firebase-admin.ts";
 import { isDatabaseConfigured } from "./src/db/index.ts";
 import {
@@ -630,7 +631,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/sql/companion", requireAuth, async (req: AuthRequest, res) => {
+  app.post("/api/sql/companion", requireAuth, requireAiQuota("companion"), async (req: AuthRequest, res) => {
     const lang = cleanStr(req.body?.lang || "ar", 8);
     try {
       const uid = req.user!.uid;
