@@ -61,3 +61,14 @@ The current `scripts/verify-security-guards.mjs` contains regression assertions 
 **Impact:** the current green CI run does not detect regressions in these specific areas. The build and existing tests passed, but those results should not be interpreted as proof that the AI route access policy, companion quota, Maps key restrictions, or PDF upload behavior are safe.
 
 **Recommended decision:** once the product owner confirms guest-versus-authenticated access for each AI feature, add focused tests that verify the chosen access policy and rate/quota behavior. Add request-boundary tests that demonstrate how an oversized base64 PDF is rejected and confirm the intended maximum supported document size. Add a test for the Maps config response contract that ensures no unrestricted server credential is returned to the browser.
+
+## CI verification evidence — 2026-12-17
+
+After this review was committed, GitHub Actions workflow **V27 Build Verification (No Deploy)** completed successfully:
+
+- Run: [50151869663](https://github.com/7Salah/7salah-scholar/actions/runs/50151869663)
+- Run number: 254
+- Commit: `55a30a08d0cac75180228f8d51cc451ff22e6301`
+- Successful steps: dependency installation, Supabase build-variable validation, production bundle build (without deployment), TypeScript static check, local API startup, and project verification tests.
+
+This confirms the branch passed the listed CI checks only. It does **not** add assertions for the AI routes, companion quota enforcement, Maps browser-key restrictions, or PDF/body-size boundary described above, and it does not replace staging, live-database, deployment-configuration, or browser integration checks.
