@@ -80,7 +80,37 @@ GRANT EXECUTE ON FUNCTION public.suggested_users() TO authenticated;
 --
 --    The owning role retains implicit privileges. Trigger callers must be
 --    SECURITY DEFINER and owned by a role that can execute this helper.
+--    Preflight fails closed unless both known trigger functions exist and share
+--    the helper owner. Do not proceed on staging if this check fails.
 -- ---------------------------------------------------------------------------
+
+DO $preflight$
+DECLARE
+  helper_owner oid;
+  posts_owner oid;
+  comments_owner oid;
+BEGIN
+  SELECT p.proowner INTO helper_owner
+  FROM pg_catalog.pg_proc p
+  WHERE p.oid = 'public.x_blocked(uuid,uuid)'::pg_catalog.regprocedure;
+
+  SELECT p.proowner INTO posts_owner
+  FROM pg_catalog.pg_proc p
+  WHERE p.oid = 'public.posts_x_before()'::pg_catalog.regprocedure;
+
+  SELECT p.proowner INTO comments_owner
+  FROM pg_catalog.pg_proc p
+  WHERE p.oid = 'public.comments_parent_guard()'::pg_catalog.regprocedure;
+
+  IF helper_owner IS NULL OR posts_owner IS NULL OR comments_owner IS NULL THEN
+    RAISE EXCEPTION 'x_blocked preflight failed: helper or trigger function missing';
+  END IF;
+
+  IF helper_owner <> posts_owner OR helper_owner <> comments_owner THEN
+    RAISE EXCEPTION 'x_blocked preflight failed: helper and trigger functions have different owners; inspect staging ACLs before revoking';
+  END IF;
+END
+$preflight$;
 
 REVOKE ALL ON FUNCTION public.x_blocked(uuid, uuid) FROM PUBLIC, anon, authenticated;
 
