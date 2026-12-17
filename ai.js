@@ -414,6 +414,17 @@
   return headers;
  }
 
+ function createAiIdempotencyKey(){
+  if(typeof crypto!=="undefined"&&typeof crypto.randomUUID==="function")return crypto.randomUUID();
+  const bytes=new Uint8Array(16);
+  if(typeof crypto!=="undefined"&&typeof crypto.getRandomValues==="function")crypto.getRandomValues(bytes);
+  else for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);
+  bytes[6]=(bytes[6]&0x0f)|0x40;
+  bytes[8]=(bytes[8]&0x3f)|0x80;
+  const hex=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+  return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
+ }
+
  async function postAiJson(endpoint,payload,timeoutMs){
   const cleanEp=String(endpoint||"").trim();
   const normEp=cleanEp.startsWith("/")?cleanEp:("/"+cleanEp.replace(/^\/+/,""));
@@ -422,8 +433,7 @@
   let lastErr=null;
   // Keep one key across the built-in retry loop so the same logical operation
   // cannot reserve a second quota unit if the first response is lost.
-  const idempotencyKey=(typeof crypto!=="undefined"&&typeof crypto.randomUUID==="function")
-   ?crypto.randomUUID():uid();
+  const idempotencyKey=createAiIdempotencyKey();
   for(let attempt=0;attempt<2;attempt++){
    const ctrl=typeof AbortController!=="undefined"?new AbortController():null;
    const tm=ctrl?setTimeout(()=>ctrl.abort(),timeoutMs||120000):null;
