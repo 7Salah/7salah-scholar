@@ -274,6 +274,12 @@ const aiQuota = await readFile(new URL("../src/ai-quota.ts", import.meta.url), "
 const aiQuotaMigration = await readFile(new URL("../supabase/migrations/20261217000100_ai_authenticated_trial_and_quota.sql", import.meta.url), "utf8");
 const edgeAi = await readFile(new URL("../supabase/functions/ai-api/index.ts", import.meta.url), "utf8");
 const aiClient = await readFile(new URL("../ai.js", import.meta.url), "utf8");
+assert.match(aiClient, /function createAiIdempotencyKey\(\)/);
+assert.match(aiClient, /const idempotencyKey=createAiIdempotencyKey\(\)/);
+assert.match(aiClient, /bytes\[6\]=\(bytes\[6\]&0x0f\)\|0x40/);
+assert.match(aiClient, /bytes\[8\]=\(bytes\[8\]&0x3f\)\|0x80/);
+assert.doesNotMatch(aiClient, /crypto\.randomUUID\(\)\s*:\s*uid\(\)/);
+
 assert.match(aiResearch, /import \{ requireAuth \} from "\.\/src\/middleware\/auth\.ts"/);
 for (const route of [
   "/api/ai/web-grounding",
