@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../server.ts", import.meta.url), "utf8");
+const usageAnalytics = await readFile(new URL("../src/usage-analytics.ts", import.meta.url), "utf8");
 const networkClient = await readFile(new URL("../network.js", import.meta.url), "utf8");
 const roomsClient = await readFile(new URL("../rooms.js", import.meta.url), "utf8");
 const liveVoice = await readFile(new URL("../live-voice.ts", import.meta.url), "utf8");
@@ -247,6 +248,14 @@ const universitiesClient = await readFile(new URL("../src/tabs/UniversitiesTab.t
 assert.doesNotMatch(universitiesClient, /actor\.memberKey|memberKey:\s*actor\.memberKey/);
 assert.match(universitiesClient, /"\/api\/institutions"/);
 assert.doesNotMatch(visitorProfileClient, /\/api\/institutions\/.*\/join/);
+
+assert.match(usageAnalytics, /export function extractClientIp\\(req: Request\\)/);
+const extractIpBlock = usageAnalytics.slice(
+  usageAnalytics.indexOf("export function extractClientIp"),
+  usageAnalytics.indexOf("function hashKey")
+);
+assert.match(extractIpBlock, /req\\.ip/);
+assert.doesNotMatch(extractIpBlock, /req\\.headers\\[["']x-forwarded-for["']\\]/);
 
 console.log("Security route guard checks passed.");
 
