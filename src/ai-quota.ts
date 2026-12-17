@@ -37,8 +37,8 @@ export interface AiQuotaRequest extends Request {
 /**
  * Reserve one AI unit against the verified Firebase UID.
  * The database RPC is the enforcement boundary; never accept a UID from request data.
- * DATABASE_URL must point at a trusted server-side connection with permission to execute
- * the service-only quota functions. Fail closed if it is unavailable.
+ * SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must target the shared quota project.
+ * Keep the service-role key server-only and fail closed if either value is unavailable.
  */
 export async function reserveAiRequest(
   firebaseUid: string,
