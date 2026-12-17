@@ -1361,6 +1361,14 @@ async function startServer() {
       res.status(400).json({ error: "Room title is required" });
       return;
     }
+    const authenticatedProfile = store.profiles[req.user!.uid];
+    const authenticatedName = cleanStr(
+      authenticatedProfile?.name || (req.user as any)?.name || req.user!.email || "Scholar",
+      80
+    );
+    const authenticatedHandle = cleanHandle(
+      authenticatedProfile?.username || cleanHandle(req.user!.email?.split("@")[0] || req.user!.uid)
+    );
     const room: StudyRoomRecord = {
       id: "room_" + crypto.randomUUID(),
       code: genRoomCode(),
@@ -1368,8 +1376,8 @@ async function startServer() {
       field: cleanStr(req.body?.field || "General", 80),
       description: cleanStr(req.body?.description || "", 400),
       hostId: req.user!.uid,
-      hostName: cleanStr(req.body?.hostName || "Scholar", 80),
-      hostHandle: cleanHandle(req.body?.hostHandle || "scholar"),
+      hostName: authenticatedName,
+      hostHandle: authenticatedHandle,
       visibility: req.body?.visibility === "private" ? "private" : "public",
       scheduledAt: req.body?.scheduledAt ? cleanStr(req.body.scheduledAt, 40) : null,
       durationMin: Math.min(240, Math.max(15, Number(req.body?.durationMin) || 60)),
