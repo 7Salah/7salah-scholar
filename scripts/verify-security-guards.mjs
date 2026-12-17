@@ -24,6 +24,9 @@ function routeBlock(method, route, nextMarker) {
   return source.slice(start, end);
 }
 
+const adminVerification = source.slice(source.indexOf("const ensureAdminVerifiedInDirectory"), source.indexOf('app.get("/api/admin/overview"'));
+assert.match(adminVerification, /store\.profiles\[uid\]/);
+assert.doesNotMatch(adminVerification, /username\.toLowerCase\(\)\s*===\s*"208sportiv"/);
 const roomCreate = routeBlock("post", "/api/rooms", 'app.delete("/api/rooms/:id"');
 assert.match(roomCreate, /requireAuth/);
 assert.match(roomCreate, /hostId:\s*req\.user!\.uid/);
