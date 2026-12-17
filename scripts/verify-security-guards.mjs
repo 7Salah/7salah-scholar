@@ -314,7 +314,7 @@ assert.doesNotMatch(aiResearch, /VITE_GEMINI_API_KEY/);
 assert.match(aiResearch, /import \{ requireAiQuota \} from "\.\/src\/ai-quota\.ts"/);
 assert.match(aiQuota, /reserve_ai_request/);
 assert.match(aiQuota, /SUPABASE_SERVICE_ROLE_KEY/);
-assert.match(aiQuota, /rest\\/v1\\/rpc/);
+assert.match(aiQuota, /rest\/v1\/rpc/);
 assert.doesNotMatch(aiQuota, /createPool/);
 assert.match(aiQuota, /AI_QUOTA_UNAVAILABLE/);
 assert.match(aiQuota, /for \(let attempt = 0; attempt < 3; attempt\+\+\)/);
