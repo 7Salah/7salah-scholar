@@ -45,7 +45,7 @@ async function setUser(ss){
  SC.user=ss?ss.user:null;SC.me=null;SC.blocked=new Set();
  if(SC.user&&SC.sb){
   try{
-   const pr=await SC.sb.from("profiles").select("*").eq("id",SC.user.id).maybeSingle();
+   const pr=await SC.sb.from("profiles").select("id,username,name,full_name,field,university,avatar_url,verified,academic_level,level_set,level_verified,hide_rank,points,is_admin").eq("id",SC.user.id).maybeSingle();
    if(!pr.error)SC.me=pr.data||null;
   }catch(_){}
   try{
