@@ -19,7 +19,7 @@ Fields requiring owner-only or narrowly authorized treatment include operational
 - `discover.js`: public researcher search now selects an explicit public-card projection: `id,username,name,field,university,avatar_url,verified,researcher_uid`.
 - `social.js`: `setUser()` now loads the signed-in user's own profile through an explicit owner projection covering the `SC.me` fields referenced across the inspected client modules; a separate social-card lookup also uses a narrow projection.
 - `rank.js`: both owner/self-profile reads now use an explicit projection; the owner updates `hide_rank` separately.
-- `src/lib/supabaseChat.ts`: public chat directory uses `PROFILE_DIRECTORY_COLS`, which excludes `welcome_message` and `quick_replies`. Self-profile and conversation-member hydration still use `PROFILE_SELECT_COLS`, which includes those institution settings.
+- `src/lib/supabaseChat.ts`: public chat directory uses `PROFILE_DIRECTORY_COLS`, which excludes `welcome_message` and `quick_replies`. Self-profile and conversation-member hydration still use `PROFILE_SELECT_COLS`, which includes those institution settings; this is the next client-side access boundary to split.
 - `universities.js`, `x.js`, `calls.js`, `platform.js`, and `welcome.js`: use targeted projections or owner updates in the inspected paths; these still need a final field-by-field consumer review before revoking table-wide SELECT.
 
 ## Required target architecture
@@ -51,4 +51,4 @@ Fields requiring owner-only or narrowly authorized treatment include operational
 
 ## Current blocker
 
-The source inventory is not yet sufficient to safely remove broad `profiles` SELECT. In particular, chat conversation hydration depends on institution settings, and the full self-profile consumers still use `select("*")`. The next implementation step is to narrow those owner reads and design the conversation-authorized settings fetch, then produce a staging-only migration after the live grants and schema are re-captured.
+The source inventory is not yet sufficient to safely remove broad `profiles` SELECT. The `social.js`, `rank.js`, and discovery owner/public reads have been narrowed, but chat self-profile and conversation-member hydration still include `welcome_message` and `quick_replies`. The next implementation step is to separate ordinary owner profile fields from conversation-authorized institution settings, then produce a staging-only migration after the live grants and schema are re-captured.
