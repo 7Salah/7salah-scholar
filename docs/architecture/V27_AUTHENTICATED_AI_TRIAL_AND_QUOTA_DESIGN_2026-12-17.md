@@ -137,3 +137,21 @@ The same canonical Firebase UID and shared durable quota service must govern all
 ### Review limitation
 
 This follow-up was a read-only branch source review. No code, migration, database, secret, provider configuration, Edge Function, or deployment was changed.
+
+
+## First implementation slice — branch only (2026-12-17)
+
+**Implemented in the development branch; CI/runtime validation pending.**
+
+- Added Firebase `requireAuth` middleware to all five Express AI research POST routes: web grounding, research, analyze, flashcards, and maps grounding.
+- Updated the AI browser request helper to require `ScholarAuth.getFreshIdToken()` and removed its fallback to an independent Supabase Auth access token.
+- Extended `scripts/verify-security-guards.mjs` with static assertions for all five protected routes and the Firebase-only AI request token path.
+
+### Explicitly not yet implemented
+
+- The one-time authenticated introductory trial.
+- Durable, atomic account quota storage and distributed rate limiting.
+- Shared quota enforcement across Express, deployed Supabase Edge Functions/proxies, and live voice.
+- End-to-end tests with real Firebase tokens, concurrent requests, provider-call spies, staging database, and browser flows.
+
+This slice closes the identified missing Firebase middleware on the five Express research endpoints, but it is not a complete quota implementation and must not be described as release-ready. CI and the full test suite must pass before further rollout.
