@@ -270,6 +270,8 @@ assert.match(liveVoice, /GEMINI_API_KEY \|\| ""/);
 assert.doesNotMatch(liveVoice, /VITE_GEMINI_API_KEY/);
 assert.doesNotMatch(researchApi, /VITE_GEMINI_API_KEY/);
 const aiResearch = await readFile(new URL("../ai-research.ts", import.meta.url), "utf8");
+const aiQuota = await readFile(new URL("../src/ai-quota.ts", import.meta.url), "utf8");
+const aiQuotaMigration = await readFile(new URL("../supabase/migrations/20261217000100_ai_authenticated_trial_and_quota.sql", import.meta.url), "utf8");
 const aiClient = await readFile(new URL("../ai.js", import.meta.url), "utf8");
 assert.match(aiResearch, /import \{ requireAuth \} from "\.\/src\/middleware\/auth\.ts"/);
 for (const route of [
@@ -281,7 +283,7 @@ for (const route of [
 ]) {
   assert.match(
     aiResearch,
-    new RegExp('app\\.post\\("' + route + '",\\s*requireAuth\\s*,\\s*async')
+    new RegExp('app\\.post\\("' + route + '",\\s*requireAuth\\s*,\\s*requireAiQuota\\(')
   );
 }
 const aiHeaderBlock = aiClient.slice(
@@ -293,6 +295,20 @@ assert.match(aiHeaderBlock, /AUTH_REQUIRED/);
 assert.doesNotMatch(aiHeaderBlock, /SC\.sb\.auth\.getSession/);
 assert.doesNotMatch(aiHeaderBlock, /access_token/);
 assert.doesNotMatch(aiResearch, /VITE_GEMINI_API_KEY/);
+assert.match(aiResearch, /import \{ requireAiQuota \} from "\.\/src\/ai-quota\.ts"/);
+assert.match(aiQuota, /reserve_ai_request/);
+assert.match(aiQuota, /AI_QUOTA_UNAVAILABLE/);
+assert.match(aiQuotaMigration, /trial_consumed_at/);
+assert.match(aiQuotaMigration, /used_units >= 0/);
+assert.match(aiQuotaMigration, /for update/i);
+assert.match(aiQuotaMigration, /grant execute on function public\.reserve_ai_request.*service_role/i);
+for (const feature of ["web_grounding", "research", "analyze", "flashcards", "maps_grounding"]) {
+  assert.match(aiResearch, new RegExp('requireAiQuota\\("' + feature + '"\\)'));
+}
+assert.match(source, /app\.post\("\/api\/sql\/companion", requireAuth, requireAiQuota\("companion"\), async/);
+assert.match(liveVoice, /reserveAiRequest\(uid, "live_voice"\)/);
+assert.match(liveVoice, /settleAiRequest/);
+
 assert.doesNotMatch(source, /process\.env\.API_KEY\s*\|\|\s*process\.env\.VITE_GEMINI_API_KEY/);
 assert.match(source, /const altKey = process\.env\.API_KEY/);
 assert.match(source, /new WebSocketServer\(\{ noServer: true, maxPayload: 256 \* 1024 \}\)/);
