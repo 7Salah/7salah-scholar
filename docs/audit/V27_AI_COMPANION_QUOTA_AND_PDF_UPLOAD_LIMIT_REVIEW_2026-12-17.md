@@ -72,3 +72,13 @@ After this review was committed, GitHub Actions workflow **V27 Build Verificatio
 - Successful steps: dependency installation, Supabase build-variable validation, production bundle build (without deployment), TypeScript static check, local API startup, and project verification tests.
 
 This confirms the branch passed the listed CI checks only. It does **not** add assertions for the AI routes, companion quota enforcement, Maps browser-key restrictions, or PDF/body-size boundary described above, and it does not replace staging, live-database, deployment-configuration, or browser integration checks.
+
+## Client-to-server authentication contract follow-up — 2026-12-17
+
+A follow-up inspection of `ai.js` confirms that `getAiHeaders()` attempts to attach a fresh Firebase ID token when available, then attempts a Supabase session access token. If neither token is available (or token retrieval fails), it still returns the ordinary JSON/Accept headers. `postAiJson()` then sends the POST request without requiring an Authorization header.
+
+The five AI route handlers in `ai-research.ts` do not visibly enforce either token type. Therefore, the current client does not enforce sign-in for these requests, and the server does not enforce it at these handlers. This is stronger evidence of an unauthenticated request path than the server-only inspection, but it does not establish the product's intended guest policy or the deployment's external exposure.
+
+**Decision required before remediation:** explicitly choose whether AI features are available to guests. If guests are not intended, require and verify the canonical Firebase identity on the server and align the client flow. If guests are intended, use a bounded guest capability/session with abuse-resistant shared quotas and provider budget controls; do not rely on CORS or a client-side check. Avoid accepting a Supabase access token as interchangeable with a Firebase ID token unless a deliberate trusted identity bridge is implemented and verified.
+
+No authentication policy, rate limit, provider setting, database, or deployment configuration was changed during this review.
