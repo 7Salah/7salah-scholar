@@ -107,3 +107,27 @@ This is a product-policy decision, not an implemented control. The current revie
 ### Current implementation status
 
 No route, auth policy, quota, database, provider setting, or deployment configuration was changed for this decision. A production-grade single-use ledger requires a confirmed shared persistence mechanism; none has been validated in the current no-live-DB/no-paid-resources constraints. The implementation remains blocked pending that infrastructure decision and integration tests.
+
+
+## Deployed Supabase AI function inspection — 2026-12-17
+
+A read-only inspection was subsequently completed against the connected Supabase project `7salah-scholar` (project ref `sgacauoadufbuotreeeh`, status `ACTIVE_HEALTHY`). No SQL, migration, table, function, secret, or deployment changes were made.
+
+### Deployed function behavior
+
+- Deployed Edge Function `ai-api` is ACTIVE at version 4 and has platform `verify_jwt=false`.
+- This platform flag does **not** mean the handler is anonymous: its own `authUser(req)` function reads the Bearer token, validates it through Supabase Auth, and optionally validates Firebase ID tokens when `FIREBASE_PROJECT_ID` is configured. The request is rejected with HTTP 401 when neither identity validates.
+- Its `research`, `analyze`, and `flashcards` paths therefore currently require a signed-in identity. There is no guest-trial issuance or one-time guest consumption path in the inspected function source.
+- Its rate limiter is an in-memory `Map`, allowing up to 30 requests per identity per 10 minutes per running instance. This is not a shared/distributed quota.
+- Deployed `scholar-api` version 3 forwards `/api/ai/*` requests to `ai-api` and forwards the original Authorization header. It does not mint guest capabilities or enforce a guest trial.
+- Both deployed functions have platform `verify_jwt=false`; custom request authentication is present in `ai-api`, while `scholar-api` routes AI requests to that handler before its general authenticated route logic. Do not infer platform-level JWT verification from the function flag.
+
+### Persistence inspection
+
+- The active project's public table inventory did not show a dedicated guest-trial or AI-usage ledger table.
+- The existing `src/usage-analytics.ts` store remains file/process-local and is not a cross-instance atomic ledger.
+- The public schema includes `companion_messages`, but its existence alone does not establish that it is a suitable atomic one-time guest ledger. No schema or policy changes were made.
+
+### Consequence for the approved product policy
+
+The current deployed AI Edge Function behavior is stricter than the desired product experience: it blocks guests entirely rather than allowing exactly one trial. The guest trial is therefore **not yet implemented**. A safe implementation needs an explicitly approved durable, atomic persistence design (and server-side guest capability issuance/validation) before any live database migration or Edge Function deployment. Existing signed-in authentication must remain enforced for subsequent use. No credentials, secret values, personal rows, or user content were read as part of this inspection.
