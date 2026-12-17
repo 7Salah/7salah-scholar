@@ -42,10 +42,21 @@ export async function settleAiRequest(
   success: boolean
 ): Promise<void> {
   const pool = createPool();
-  await pool.query(
-    "select public.settle_ai_request($1, $2::uuid, $3)",
-    [firebaseUid, requestId, success]
-  );
+  let lastError: unknown;
+  // Settlement is idempotent in PostgreSQL; retry transient connection failures.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await pool.query(
+        "select public.settle_ai_request($1, $2::uuid, $3)",
+        [firebaseUid, requestId, success]
+      );
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("AI_QUOTA_SETTLEMENT_FAILED");
 }
 
 /**
