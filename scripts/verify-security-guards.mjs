@@ -241,6 +241,7 @@ assert.doesNotMatch(visitorProfileClient, /\/api\/institutions\/.*\/join/);
 console.log("Security route guard checks passed.");
 
 const websocket = source.slice(source.indexOf('wss.on("connection"'), source.indexOf("const heartbeat"));
+assert.match(source, /new WebSocketServer\(\{ noServer: true, maxPayload: 256 \* 1024 \}\)/);
 assert.match(websocket, /adminAuth\.verifyIdToken\(token\)/);
 assert.match(websocket, /peer\.authenticated = true/);
 assert.match(websocket, /peer\.name = cleanStr\(stored\?\.name/);
