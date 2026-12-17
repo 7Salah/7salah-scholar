@@ -24,7 +24,7 @@ export interface AiQuotaRequest extends Request {
 export async function reserveAiRequest(
   firebaseUid: string,
   feature: string,
-  requestId = randomUUID()
+  requestId: string = randomUUID()
 ): Promise<{ requestId: string; reservation: QuotaReservation }> {
   const pool = createPool();
   const result = await pool.query<QuotaReservation>(
