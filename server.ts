@@ -2309,13 +2309,13 @@ async function startServer() {
           const stored = store.profiles[uid];
           peer.authenticated = true;
           peer.peerId = uid;
-          msg.peerId = uid;
-          msg.name = stored?.name || (decoded as any).name || decoded.email || "Scholar";
-          msg.handle = stored?.username || cleanHandle(decoded.email?.split("@")[0] || uid);
-          msg.field = stored?.field || "";
-          msg.university = stored?.university || "";
-          msg.level = stored?.level || "";
-          msg.avatar = stored?.avatar || "🎓";
+          // Identity and academic profile fields are server-owned. Never copy
+          // hello-frame display fields into the peer profile after token verification.
+          peer.name = cleanStr(stored?.name || (decoded as any).name || decoded.email || "Scholar", 80);
+          peer.handle = cleanHandle(stored?.username || cleanHandle(decoded.email?.split("@")[0] || uid));
+          peer.field = cleanStr(stored?.field || "", 80);
+          peer.university = cleanStr(stored?.university || "", 100);
+          peer.avatar = cleanStr(stored?.avatar || "🎓", 8);
         } catch {
           sendWs(ws, { type: "auth:error", error: "Invalid authentication token." });
           ws.close(1008, "Invalid authentication token");
@@ -2335,11 +2335,8 @@ async function startServer() {
           }
           peer.peerId = nextId;
         }
-        peer.name = cleanStr(msg.name || peer.name, 80);
-        peer.handle = cleanHandle(msg.handle || peer.handle);
-        peer.field = cleanStr(msg.field || "", 80);
-        peer.university = cleanStr(msg.university || "", 100);
-        peer.avatar = cleanStr(msg.avatar || "🎓", 8);
+        // Keep authenticated identity/profile values established from the
+        // verified token and server-side profile; ignore client-supplied overrides.
 
         let set = onlinePeers.get(peer.peerId);
         if (!set) {
@@ -2355,7 +2352,7 @@ async function startServer() {
           name: peer.name,
           field: peer.field,
           university: peer.university,
-          level: cleanStr(msg.level || store.profiles[peer.peerId]?.level || "", 24),
+          level: cleanStr(store.profiles[peer.peerId]?.level || "", 24),
           bio: store.profiles[peer.peerId]?.bio || "",
           avatar: peer.avatar,
           avatarUrl: store.profiles[peer.peerId]?.avatarUrl,
