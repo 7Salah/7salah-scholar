@@ -492,7 +492,7 @@ async function startServer() {
       res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
       res.setHeader(
         "Access-Control-Allow-Headers",
-        "Content-Type, Accept, Authorization, X-Admin-Passcode"
+        "Content-Type, Accept, Authorization, X-Admin-Passcode, X-Idempotency-Key"
       );
       res.setHeader("Access-Control-Max-Age", "86400");
     }
