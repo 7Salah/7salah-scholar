@@ -41,7 +41,7 @@ The Firestore rules' `isValidSavedBrief` allowlist does not include `completedSt
 
 - Source inspection: completed for the files listed above.
 - Static regression assertions: added for the Gemini key-source boundary.
-- GitHub Actions for the new code commit: no run was returned by the workflow-run lookup at review time; therefore the new change is **not yet CI-verified**.
+- GitHub Actions run `50114188823` was created for the new code commit but was cancelled during dependency installation; build, TypeScript, and project tests were skipped. Therefore the new change is **not yet CI-verified**.
 - Browser, Firebase emulator, live Firebase Auth, Firestore, Supabase RLS/catalog, staging API, and production configuration tests: not performed.
 - No database migration or live-data mutation was performed.
 - No merge or deployment was performed.
