@@ -93,10 +93,15 @@ export function createLiveVoiceWss(): WebSocketServer {
     let authenticatedUid: string | null = null;
     let quotaRequestId: string | null = null;
     let quotaSettled = false;
+    let quotaSettlementPromise: Promise<void> | null = null;
+    let liveSessionStarted = false;
     const settleLiveQuota = async (success: boolean) => {
       if (!authenticatedUid || !quotaRequestId || quotaSettled) return;
-      quotaSettled = true;
-      await settleAiRequest(authenticatedUid, quotaRequestId, success);
+      if (quotaSettlementPromise) return quotaSettlementPromise;
+      quotaSettlementPromise = settleAiRequest(authenticatedUid, quotaRequestId, success)
+        .then(() => { quotaSettled = true; })
+        .finally(() => { quotaSettlementPromise = null; });
+      return quotaSettlementPromise;
     };
     let authenticating = false;
     let authTimer: ReturnType<typeof setTimeout> | undefined;
@@ -106,7 +111,7 @@ export function createLiveVoiceWss(): WebSocketServer {
       closed = true;
       if (authTimer) clearTimeout(authTimer);
       if (authenticatedUid) activeLiveUids.delete(authenticatedUid);
-      void settleLiveQuota(false).catch((error) => console.error("[live-voice] quota release failed:", error));
+      void settleLiveQuota(liveSessionStarted).catch((error) => console.error("[live-voice] quota settlement failed:", error));
       try {
         session?.close?.();
       } catch {}
@@ -226,10 +231,19 @@ export function createLiveVoiceWss(): WebSocketServer {
           try { session?.close?.(); } catch {}
           return;
         }
-        await settleLiveQuota(true);
+        // The provider session has started: count one unit even if the client closes immediately.
+        liveSessionStarted = true;
+        try {
+          await settleLiveQuota(true);
+        } catch (quotaError) {
+          // Keep the reservation counted; do not refund a session that already started.
+          console.error("[live-voice] quota commit failed after session start:", quotaError);
+        }
         sendReady();
       } catch (err: any) {
-        await settleLiveQuota(false).catch((quotaError) => console.error("[live-voice] quota settlement failed:", quotaError));
+        if (!liveSessionStarted) {
+          await settleLiveQuota(false).catch((quotaError) => console.error("[live-voice] quota release failed:", quotaError));
+        }
         const msgText = String(err?.message || err || "");
         console.error("[live-voice] failed to open Gemini Live session:", msgText);
         sendJson(ws, {
