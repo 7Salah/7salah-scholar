@@ -75,11 +75,11 @@ begin
       from public.ai_usage_periods u
      where u.firebase_uid = p_firebase_uid and u.period_date = v_today;
     return query select
-      v_existing.status <> 'released',
+      false,
       v_existing.allocation,
       greatest(0, 5 - coalesce(v_used, 0)),
       (select e.trial_consumed_at is null from public.ai_account_entitlements e where e.firebase_uid = p_firebase_uid),
-      case when v_existing.status = 'released' then 'request_released' else 'idempotent_replay' end;
+      'duplicate_request'::text;
     return;
   end if;
 
