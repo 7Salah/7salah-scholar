@@ -249,13 +249,13 @@ assert.doesNotMatch(universitiesClient, /actor\.memberKey|memberKey:\s*actor\.me
 assert.match(universitiesClient, /"\/api\/institutions"/);
 assert.doesNotMatch(visitorProfileClient, /\/api\/institutions\/.*\/join/);
 
-assert.match(usageAnalytics, /export function extractClientIp\\(req: Request\\)/);
+assert.match(usageAnalytics, /export function extractClientIp\(req: Request\)/);
 const extractIpBlock = usageAnalytics.slice(
   usageAnalytics.indexOf("export function extractClientIp"),
   usageAnalytics.indexOf("function hashKey")
 );
-assert.match(extractIpBlock, /req\\.ip/);
-assert.doesNotMatch(extractIpBlock, /req\\.headers\\[["']x-forwarded-for["']\\]/);
+assert.match(extractIpBlock, /req\.ip/);
+assert.doesNotMatch(extractIpBlock, /req\.headers\["x-forwarded-for"\]/);
 
 console.log("Security route guard checks passed.");
 
