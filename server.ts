@@ -949,13 +949,6 @@ async function startServer() {
       store.profiles[uid].verified = true;
       changed = true;
     }
-    const adminByHandle = Object.values(store.profiles).find(
-      (p) => p.username.toLowerCase() === "208sportiv"
-    );
-    if (adminByHandle && !adminByHandle.verified) {
-      adminByHandle.verified = true;
-      changed = true;
-    }
     if (changed) scheduleSave();
   };
 
