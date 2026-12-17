@@ -27,6 +27,12 @@ function routeBlock(method, route, nextMarker) {
 const roomCreate = routeBlock("post", "/api/rooms", 'app.delete("/api/rooms/:id"');
 assert.match(roomCreate, /requireAuth/);
 assert.match(roomCreate, /hostId:\s*req\.user!\.uid/);
+assert.match(roomCreate, /hostName:\s*authenticatedName/);
+assert.match(roomCreate, /hostHandle:\s*authenticatedHandle/);
+assert.match(roomCreate, /authenticatedProfile\?\.name/);
+assert.match(roomCreate, /authenticatedProfile\?\.username/);
+assert.doesNotMatch(roomCreate, /hostName:\s*cleanStr\(req\.body/);
+assert.doesNotMatch(roomCreate, /hostHandle:\s*cleanHandle\(req\.body/);
 
 const roomDelete = routeBlock("delete", "/api/rooms/:id", '// ---- Collaborative Community Feed');
 assert.match(roomDelete, /requireAuth/);
