@@ -53,3 +53,11 @@ See the companion report: `V27_API_MIDDLEWARE_AND_MAPS_KEY_EXPOSURE_REVIEW_2026-
 5. Add integration tests for unauthorized requests, rate limits, concurrent calls, PDF boundary sizes, and parser error handling.
 
 This report records findings and recommendations only. It does not authorize or perform deployment, database changes, or merging to `main`.
+
+### 4. Automated security-test coverage gap
+
+The current `scripts/verify-security-guards.mjs` contains regression assertions for room/group authorization, profile projections, community ownership, chat directory projections, live voice, and selected API guards. The reviewed script does not include assertions for the five `/api/ai/*` provider-backed routes, `/api/sql/companion` quota enforcement, the `/api/maps/config` browser-key contract, or the ordinary JSON/PDF upload size boundary.
+
+**Impact:** the current green CI run does not detect regressions in these specific areas. The build and existing tests passed, but those results should not be interpreted as proof that the AI route access policy, companion quota, Maps key restrictions, or PDF upload behavior are safe.
+
+**Recommended decision:** once the product owner confirms guest-versus-authenticated access for each AI feature, add focused tests that verify the chosen access policy and rate/quota behavior. Add request-boundary tests that demonstrate how an oversized base64 PDF is rejected and confirm the intended maximum supported document size. Add a test for the Maps config response contract that ensures no unrestricted server credential is returned to the browser.
