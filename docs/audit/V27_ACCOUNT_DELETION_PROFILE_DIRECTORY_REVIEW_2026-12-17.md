@@ -58,3 +58,15 @@ No live catalog was queried and no SQL migration was applied.
 ## 4. Next safe steps
 
 Use a disposable staging project to verify deployed grants and exercise the full account deletion lifecycle. Keep production untouched. Resolve the branch/main divergence separately before any merge decision.
+
+
+## 5. Additional deletion-path findings from Firestore rules and analytics persistence
+
+Additional reviewed files: `firestore.rules` and `src/usage-analytics.ts`.
+
+- Firestore rules define owner deletion for `/users/{userId}` and its known `briefs`, `feedback`, and `linkReports` subcollections, plus the user's `/waitlist/{userId}` document. Deleting a parent Firestore document does not automatically delete its subcollections; a complete server-side deletion process must enumerate and recursively/page through owned descendants.
+- The current server deletion endpoint does not call a Firestore cleanup routine. A separate client cleanup approach previously reviewed is bounded to 200 documents per collection, so it cannot be treated as proof that arbitrarily large user-owned collections are fully removed.
+- `deleteUserAnalyticsData` removes selected UID-linked analytics/quota/waitlist entries and calls `flushUsageStoreNow()`. That persistence helper catches filesystem write/rename failures and only logs them. The account route then continues to its success response. Thus even the local analytics purge can fail to persist while the endpoint still reports success.
+- The analytics store also holds aggregate topic-search records, feedback, and link reports without a per-user UID association in the reviewed data shape. They cannot safely be individually attributed to the deleting user from this store's current record schema. Retention/aggregation policy should be documented rather than falsely claiming all such records were erased.
+
+These are source-level findings; actual deployed persistence, collection population, and data-retention obligations require environment and product-policy verification.
