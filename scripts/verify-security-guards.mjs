@@ -9,6 +9,7 @@ const groupsClient = await readFile(new URL("../groups.js", import.meta.url), "u
 const institutionsApi = await readFile(new URL("../src/institutions-api.ts", import.meta.url), "utf8");
 const discoverClient = await readFile(new URL("../discover.js", import.meta.url), "utf8");
 const rankClient = await readFile(new URL("../rank.js", import.meta.url), "utf8");
+const socialClient = await readFile(new URL("../social.js", import.meta.url), "utf8");
 const chatService = await readFile(new URL("../src/lib/supabaseChat.ts", import.meta.url), "utf8");
 assert.match(networkClient, /getFreshIdToken\(\)/);
 assert.match(networkClient, /type:"hello",\s*token/);
@@ -75,6 +76,8 @@ assert.match(visitorProfileClient, /headers\.Authorization = `Bearer \$\{token\}
 assert.match(discoverClient, /from\("profiles"\)\.select\("id,username,name,field,university,avatar_url,verified,researcher_uid"\)/);
 assert.doesNotMatch(discoverClient, /from\("profiles"\)\.select\("\*"\)/);
 assert.doesNotMatch(rankClient, /from\("profiles"\)\.select\("\*"\)/);
+assert.doesNotMatch(socialClient, /from\("profiles"\)\.select\("\*"\)/);
+assert.match(socialClient, /from\("profiles"\)\.select\("id,username,name,full_name,field,university,avatar_url,verified,academic_level,level_set,level_verified,hide_rank,points,is_admin"\)/);
 assert.match(rankClient, /select\("id,academic_level,level_set,level_verified,hide_rank,points,name,username,university,verified,avatar_url"\)/);
 
 const chatDirectoryStart = chatService.indexOf("export async function fetchChatDirectory");
