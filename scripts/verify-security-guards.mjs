@@ -6,6 +6,7 @@ const usageAnalytics = await readFile(new URL("../src/usage-analytics.ts", impor
 const networkClient = await readFile(new URL("../network.js", import.meta.url), "utf8");
 const roomsClient = await readFile(new URL("../rooms.js", import.meta.url), "utf8");
 const liveVoice = await readFile(new URL("../live-voice.ts", import.meta.url), "utf8");
+const researchApi = await readFile(new URL("../src/research-api.ts", import.meta.url), "utf8");
 const communityClient = await readFile(new URL("../src/tabs/CommunityTab.tsx", import.meta.url), "utf8");
 const groupsClient = await readFile(new URL("../groups.js", import.meta.url), "utf8");
 const institutionsApi = await readFile(new URL("../src/institutions-api.ts", import.meta.url), "utf8");
@@ -267,6 +268,9 @@ assert.match(liveVoice, /activeLiveUids\.has\(uid\)/);
 assert.match(liveVoice, /MAX_LIVE_STARTS_PER_WINDOW/);
 assert.match(liveVoice, /GEMINI_API_KEY \|\| ""/);
 assert.doesNotMatch(liveVoice, /VITE_GEMINI_API_KEY/);
+assert.doesNotMatch(researchApi, /VITE_GEMINI_API_KEY/);
+assert.doesNotMatch(source, /process\.env\.API_KEY\s*\|\|\s*process\.env\.VITE_GEMINI_API_KEY/);
+assert.match(source, /const altKey = process\.env\.API_KEY/);
 assert.match(source, /new WebSocketServer\(\{ noServer: true, maxPayload: 256 \* 1024 \}\)/);
 assert.match(websocket, /adminAuth\.verifyIdToken\(token\)/);
 assert.match(websocket, /peer\.authenticated = true/);
