@@ -279,7 +279,6 @@ for (const route of [
   "/api/ai/flashcards",
   "/api/ai/maps-grounding"
 ]) {
-");
   assert.match(
     aiResearch,
     new RegExp('app\\.post\\("' + route + '",\\s*requireAuth\\s*,\\s*async')
