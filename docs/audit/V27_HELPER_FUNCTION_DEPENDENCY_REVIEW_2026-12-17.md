@@ -52,5 +52,5 @@ These client changes reduce unnecessary column reads but do **not** replace the 
 - No SQL was executed.
 - No live database catalog was queried in this step.
 - No Supabase project was started or billed.
-- No CI workflow was triggered.
+- The branch push automatically started GitHub Actions run #203 (V27 Build Verification, no deploy); this was not a manual workflow dispatch. Its result is tracked separately and must be reviewed before treating the code as validated.
 - No merge, deployment, or change to `main` was performed.
