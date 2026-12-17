@@ -274,6 +274,15 @@ const aiQuota = await readFile(new URL("../src/ai-quota.ts", import.meta.url), "
 const aiQuotaMigration = await readFile(new URL("../supabase/migrations/20261217000100_ai_authenticated_trial_and_quota.sql", import.meta.url), "utf8");
 const edgeAi = await readFile(new URL("../supabase/functions/ai-api/index.ts", import.meta.url), "utf8");
 const aiClient = await readFile(new URL("../ai.js", import.meta.url), "utf8");
+const appSearchClient = await readFile(new URL("../app.js", import.meta.url), "utf8");
+const webGroundingClient = appSearchClient.slice(
+  appSearchClient.indexOf("async function fetchWebGrounding"),
+  appSearchClient.indexOf("\\nasync function doSearch", appSearchClient.indexOf("async function fetchWebGrounding"))
+);
+assert.match(webGroundingClient, /ScholarAuth\.getFreshIdToken\(\)/);
+assert.match(webGroundingClient, /headers\["Authorization"\]="Bearer "\+firebaseToken/);
+assert.doesNotMatch(webGroundingClient, /SC\.sb\.auth\.getSession/);
+
 assert.match(aiClient, /function createAiIdempotencyKey\(\)/);
 assert.match(aiClient, /const idempotencyKey=createAiIdempotencyKey\(\)/);
 assert.match(aiClient, /bytes\[6\]=\(bytes\[6\]&0x0f\)\|0x40/);
