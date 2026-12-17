@@ -2,6 +2,7 @@ import type http from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { GoogleGenAI, Modality } from "@google/genai";
 import { adminAuth } from "./src/lib/firebase-admin.ts";
+import { reserveAiRequest, settleAiRequest } from "./src/ai-quota.ts";
 
 const ALLOWED_VOICES = new Set(["Zephyr", "Puck", "Charon", "Kore", "Fenrir"]);
 const LIVE_MODEL = "gemini-3.8-live";
@@ -90,6 +91,13 @@ export function createLiveVoiceWss(): WebSocketServer {
     let closed = false;
     let readySent = false;
     let authenticatedUid: string | null = null;
+    let quotaRequestId: string | null = null;
+    let quotaSettled = false;
+    const settleLiveQuota = async (success: boolean) => {
+      if (!authenticatedUid || !quotaRequestId || quotaSettled) return;
+      quotaSettled = true;
+      await settleAiRequest(authenticatedUid, quotaRequestId, success);
+    };
     let authenticating = false;
     let authTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -98,6 +106,7 @@ export function createLiveVoiceWss(): WebSocketServer {
       closed = true;
       if (authTimer) clearTimeout(authTimer);
       if (authenticatedUid) activeLiveUids.delete(authenticatedUid);
+      void settleLiveQuota(false).catch((error) => console.error("[live-voice] quota release failed:", error));
       try {
         session?.close?.();
       } catch {}
@@ -217,8 +226,10 @@ export function createLiveVoiceWss(): WebSocketServer {
           try { session?.close?.(); } catch {}
           return;
         }
+        await settleLiveQuota(true);
         sendReady();
       } catch (err: any) {
+        await settleLiveQuota(false).catch((quotaError) => console.error("[live-voice] quota settlement failed:", quotaError));
         const msgText = String(err?.message || err || "");
         console.error("[live-voice] failed to open Gemini Live session:", msgText);
         sendJson(ws, {
@@ -261,6 +272,13 @@ export function createLiveVoiceWss(): WebSocketServer {
           const decoded = await adminAuth.verifyIdToken(token);
           if (closed) return;
           const uid = decoded.uid;
+          const quota = await reserveAiRequest(uid, "live_voice");
+          if (!quota.reservation.allowed) {
+            sendJson(ws, { type: "error", code: "AI_QUOTA_EXHAUSTED", message: "AI quota exhausted." });
+            closeAll();
+            return;
+          }
+          quotaRequestId = quota.requestId;
           const now = Date.now();
           const recent = (liveStartsByUid.get(uid) || []).filter((stamp) => now - stamp < LIVE_START_WINDOW_MS);
           if (activeLiveUids.has(uid) || recent.length >= MAX_LIVE_STARTS_PER_WINDOW) {
