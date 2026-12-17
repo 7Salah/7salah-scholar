@@ -59,7 +59,11 @@ export function requireAiQuota(feature: string) {
 
     let reservation: Awaited<ReturnType<typeof reserveAiRequest>>;
     try {
-      reservation = await reserveAiRequest(uid, feature);
+      const suppliedKey = req.get("X-Idempotency-Key")?.trim();
+      const requestId = suppliedKey && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(suppliedKey)
+        ? suppliedKey
+        : randomUUID();
+      reservation = await reserveAiRequest(uid, feature, requestId);
     } catch (error) {
       console.error("[ai-quota] reservation failed:", error);
       return res.status(503).json({ code: "AI_QUOTA_UNAVAILABLE" });
