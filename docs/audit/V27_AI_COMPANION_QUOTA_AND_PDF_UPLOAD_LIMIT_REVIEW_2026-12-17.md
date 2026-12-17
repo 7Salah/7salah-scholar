@@ -1,0 +1,55 @@
+# V27 AI Companion Cost Controls and Document Upload Limit Review
+
+Date: 2026-12-17  
+Branch reviewed: `upgrade/v27-progressive-experience`  
+Reviewed commit: `5f13df0bdafbba43acb32eef7ea131555e829fe1`  
+Scope: source-only review of `server.ts` and `ai-research.ts`. No live deployment, reverse-proxy, provider-console, browser, or staging database access was available.
+
+## Findings
+
+### 1. Authenticated AI companion endpoint has no visible per-user rate or quota guard
+
+`POST /api/sql/companion` is protected by Firebase `requireAuth`, validates a non-empty message and truncates it to 4,000 characters, then loads the user's academic bundle, invokes `generateCompanionReply` (Google Gemini), and writes updated student memory.
+
+In the reviewed handler and helper, no per-user request window, daily AI quota, provider budget check, or distributed limiter is visible. Authentication prevents anonymous use, but does not prevent an authenticated account from generating repeated provider calls. This is a source-level observation; external gateway limits may exist but were not inspected.
+
+**Risk:** unexpected provider spend and service exhaustion through repeated authenticated requests.
+
+**Recommended decision:** define a modest per-account short-window limit and daily allowance, with a shared/distributed enforcement store for multi-instance deployments. Return a clear 429 response and expose safe usage feedback to the client. Add tests for concurrent requests and limit reset behavior. Do not silently rely on process-local memory when multiple server replicas may run.
+
+### 2. AI PDF size validation conflicts with the server JSON parser limit
+
+`server.ts` applies `express.json({ limit: "8mb" })` to ordinary JSON requests. The separate 36mb parser is mounted only for `/api/community/media`.
+
+Meanwhile, `ai-research.ts` accepts base64 PDF fields in `POST /api/ai/analyze` and `POST /api/ai/research`, and the route-level validation allows a base64 string up to 26,000,000 characters (described as an 18MB PDF). The JSON parser runs before these route handlers, so an ordinary JSON request carrying a PDF above the global 8mb body limit will be rejected before the route-level 18MB check can run. Base64 and JSON overhead also mean the effective PDF ceiling is lower than 8MB.
+
+**Impact:** the advertised/implemented 18MB PDF allowance is not reachable through the current ordinary JSON middleware path; larger documents fail early with a parser error rather than the route's documented validation response.
+
+**Recommended decision:** choose one consistent upload contract. Prefer a dedicated authenticated upload route or streaming/multipart upload with a strict byte limit, then pass a server-issued file reference to the AI route. If retaining JSON base64, mount a narrowly scoped parser before the AI routes with a carefully chosen hard limit and request-level abuse controls; do not raise the global JSON limit for every endpoint. Add tests at boundary sizes and verify the actual client encoding.
+
+### 3. Existing AI route exposure and Maps key findings remain open
+
+The five AI provider-backed routes previously identified (`/api/ai/web-grounding`, `/api/ai/research`, `/api/ai/analyze`, `/api/ai/flashcards`, and `/api/ai/maps-grounding`) still have no visible route-level `requireAuth`, IP limiter, or daily quota guard in the reviewed source. Whether they are reachable externally depends on deployment/gateway controls not inspected here.
+
+`GET /api/maps/config` still returns the selected Maps key to the browser and exposes a fixed `isDemoKey: true` flag. Any key delivered to the browser must be treated as public and restricted to intended referrers, APIs, and quotas. The actual deployed key and restrictions are unknown; this review does not claim a live secret was compromised.
+
+See the companion report: `V27_API_MIDDLEWARE_AND_MAPS_KEY_EXPOSURE_REVIEW_2026-12-17.md`.
+
+## Verification limits
+
+- CI on the reviewed commit completed successfully: production build (no deployment), TypeScript check, local API startup, and project verification tests.
+- No browser-driven PDF upload test was run.
+- No provider quota or billing console was inspected.
+- No deployment gateway/reverse-proxy configuration was inspected.
+- No production or staging database was modified.
+- No authentication, rate-limit, secret, provider, or deployment settings were changed.
+
+## Release blockers / next checks
+
+1. Decide guest access policy for each AI route and enforce it at the route or trusted gateway boundary.
+2. Add authenticated companion rate/quota controls and provider-level budgets.
+3. Resolve the PDF upload/parser size mismatch using a dedicated, bounded upload path.
+4. Verify the deployed gateway, key restrictions, and provider quotas.
+5. Add integration tests for unauthorized requests, rate limits, concurrent calls, PDF boundary sizes, and parser error handling.
+
+This report records findings and recommendations only. It does not authorize or perform deployment, database changes, or merging to `main`.
