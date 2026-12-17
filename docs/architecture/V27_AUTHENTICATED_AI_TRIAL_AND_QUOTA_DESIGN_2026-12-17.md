@@ -177,3 +177,12 @@ Important validation and rollout limits:
 - Provider failure releases the reservation. A crash between provider completion and settlement may leave a reservation counted; operational reconciliation and stronger idempotency/caching remain required before production.
 - Static CI does not prove database atomicity, multi-instance behavior, provider failure recovery, or browser UX. Staging integration tests are still a release gate.
 - No production database, secrets, deployed Edge Function, `main`, or public deployment was changed.
+
+## Retry handling follow-up — branch only (2026-12-17)
+
+- The browser now sends one UUID idempotency key for the logical AI operation and reuses it across its built-in transport retry.
+- Express and the branch Edge Function validate and forward that same key to the shared quota ledger.
+- The quota migration now permits the same key to reserve again only after the earlier reservation was explicitly released. Completed or still-reserved requests remain blocked, preventing a second quota allocation.
+- This is reservation-level duplicate protection, **not** full response idempotency: a completed request whose response is lost is not yet replayed from a stored response cache. A duplicate in-flight/completed key is rejected rather than returning the original result.
+- A TypeScript CI failure on the initial client-key integration was traced to a narrow UUID type inference mismatch in `src/ai-quota.ts`; the parameter is now explicitly typed as `string`. The follow-up CI run must confirm this fix.
+- No database migration has been applied and no Edge Function has been deployed. These SQL changes remain unverified against PostgreSQL until tested on an isolated staging database.
