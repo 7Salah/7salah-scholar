@@ -279,11 +279,10 @@ for (const route of [
   "/api/ai/flashcards",
   "/api/ai/maps-grounding"
 ]) {
-  const escaped = route.replace(/[.*+?^${}()|[\]\\]/g, "\\const aiResearch = await readFile(new URL("../ai-research.ts", import.meta.url), "utf8");
 ");
   assert.match(
     aiResearch,
-    new RegExp('app\\.post\\("' + escaped + '",\\s*requireAuth\\s*,\\s*async')
+    new RegExp('app\\.post\\("' + route + '",\\s*requireAuth\\s*,\\s*async')
   );
 }
 const aiHeaderBlock = aiClient.slice(
