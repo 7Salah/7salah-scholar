@@ -18,6 +18,30 @@ const cors = {
 const J = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "content-type": "application/json" } });
 class HttpErr extends Error { status: number; constructor(s: number, m: string) { super(m); this.status = s; } }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function settleQuota(
+  headers: Record<string, string>,
+  uid: string,
+  requestId: string,
+  success: boolean
+): Promise<void> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await fetch(URL_ + "/rest/v1/rpc/settle_ai_request", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ p_firebase_uid: uid, p_request_id: requestId, p_success: success })
+      });
+      if (!response.ok) throw new Error(`AI quota settlement failed: HTTP ${response.status}`);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await sleep(150 * (attempt + 1));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("AI_QUOTA_SETTLEMENT_FAILED");
+}
 const LANG: Record<string, string> = { ar: "Arabic", en: "English", fr: "French" };
 
 const MSG: Record<string, Record<string, string>> = {
@@ -250,23 +274,26 @@ Deno.serve(async (req) => {
     const reserveRows = await reserveRes.json();
     const reservation = Array.isArray(reserveRows) ? reserveRows[0] : reserveRows;
     if (!reservation?.allowed) throw new HttpErr(429, "quota");
+    let response: Response;
     try {
-      const response = feature === "research" ? J(await research(b))
+      response = feature === "research" ? J(await research(b))
         : feature === "analyze" ? J(await analyze(b)) : J(await flashcards(b));
-      const settleRes = await fetch(URL_ + "/rest/v1/rpc/settle_ai_request", {
-        method: "POST", headers,
-        body: JSON.stringify({ p_firebase_uid: uid, p_request_id: requestId, p_success: response.ok })
-      });
-      if (!settleRes.ok) console.error("[ai-quota] Edge settlement failed", settleRes.status);
-      return response;
     } catch (providerError) {
-      const settleRes = await fetch(URL_ + "/rest/v1/rpc/settle_ai_request", {
-        method: "POST", headers,
-        body: JSON.stringify({ p_firebase_uid: uid, p_request_id: requestId, p_success: false })
-      });
-      if (!settleRes.ok) console.error("[ai-quota] Edge release failed", settleRes.status);
+      try {
+        await settleQuota(headers, uid, requestId, false);
+      } catch (settlementError) {
+        console.error("[ai-quota] Edge release failed after retries", settlementError);
+      }
       throw providerError;
     }
+
+    try {
+      await settleQuota(headers, uid, requestId, response.ok);
+    } catch (settlementError) {
+      // Preserve the reservation on settlement outage; never refund a successful provider call.
+      console.error("[ai-quota] Edge settlement failed after retries", settlementError);
+    }
+    return response;
   } catch (e: any) {
     if (e instanceof HttpErr) return J({ error: MSG[e.message] ? m(e.message, lang) : e.message }, e.status);
     console.error(e);
