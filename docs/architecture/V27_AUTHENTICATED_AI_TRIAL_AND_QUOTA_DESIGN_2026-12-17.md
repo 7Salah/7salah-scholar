@@ -107,3 +107,33 @@ Exact columns, retention, quota units, and reset policy require implementation r
 - Run integration and concurrency tests against staging, plus browser checks of sign-in and quota UX.
 - Inspect deployed function versions and configuration after deployment.
 - No production migration, Edge Function deployment, merge to `main`, or public release until the user explicitly approves the reviewed implementation and the release checklist passes.
+
+
+## Follow-up source review — branch auth integration (2026-12-17)
+
+The branch source review adds an important implementation constraint:
+
+- `auth.ts` / `requireAuth` verifies Firebase ID tokens with Firebase Admin and sets the canonical request UID from the verified token.
+- `server.ts` protects `POST /api/sql/companion` with `requireAuth`; its account identity is the verified Firebase UID.
+- `ai.js` currently prefers `ScholarAuth.getFreshIdToken()`, but if that is unavailable or returns no token it falls back to the independent Supabase Auth session token. This fallback must be removed from the AI request path unless an explicit, server-verified account-linking bridge is implemented. Do not silently treat the independent Supabase account as the same person as the Firebase account.
+- In the checked-in branch, `registerAiResearchRoutes(app)` is registered without a visible auth middleware at registration time. The inspected handlers in `ai-research.ts` for `/api/ai/web-grounding` and `/api/ai/research` do not apply `requireAuth` themselves. The remaining AI handlers in that module require the same full route-by-route review; do not assume that protecting `/api/sql/companion` protects the separate `/api/ai/*` endpoints.
+- The deployed Supabase Edge Function `ai-api` is a separate runtime from this checked-in Express source. Its current custom verifier accepts supported verified identities, but that does not automatically secure the Express routes or establish that both identities map to one account.
+
+### Required integration decision
+
+For this rollout, use Firebase as the single canonical sign-in identity for the AI experience, consistent with the app's primary browser sign-in and existing `requireAuth` middleware. If Supabase-only legacy users must continue to access AI, first design and test a verified account-linking bridge; do not use a raw Supabase session token as a fallback identity.
+
+### Expanded route coverage gate
+
+Before any implementation, enumerate and protect every provider-costing AI entry point across both runtimes:
+
+- Express companion: `POST /api/sql/companion`
+- Express AI routes: `/api/ai/web-grounding`, `/api/ai/research`, `/api/ai/analyze`, `/api/ai/flashcards`, `/api/ai/maps-grounding` (verify exact handlers and any aliases in source)
+- Deployed Edge AI routes and their `scholar-api` proxy equivalents
+- Any live voice / websocket AI provider session route
+
+The same canonical Firebase UID and shared durable quota service must govern all covered routes. No route may call a model provider before identity verification and quota reservation succeed. Status/health endpoints may remain public only if they disclose no secrets or sensitive operational details.
+
+### Review limitation
+
+This follow-up was a read-only branch source review. No code, migration, database, secret, provider configuration, Edge Function, or deployment was changed.
