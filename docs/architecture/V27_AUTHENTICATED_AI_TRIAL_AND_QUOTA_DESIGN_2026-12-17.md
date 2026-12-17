@@ -2,7 +2,7 @@
 
 ## Status
 
-**Design only — not implemented.** This document records the approved product rule and a safe implementation plan. It does not authorize a live database change, Edge Function deployment, provider configuration change, merge to `main`, or public release.
+**Branch implementation present; staging/runtime validation incomplete.** The approved policy, PostgreSQL migration, Express quota middleware, route integration, live-voice reservation, and branch copy of the `ai-api` Edge Function are present on `upgrade/v27-progressive-experience`. GitHub Actions run 284 passed build, TypeScript, local API, and project verification checks for the current branch commit. This does not prove PostgreSQL runtime behavior, concurrency safety, provider-failure recovery, or browser UX. The migration has not been applied, the Edge Function has not been deployed, and no provider configuration, `main` branch, or public release has been changed.
 
 ## Approved product policy
 
