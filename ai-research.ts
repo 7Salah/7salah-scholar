@@ -58,7 +58,7 @@ function buildConfigForModel(model: string, baseConfig: Record<string, any>, lev
 }
 
 function getApiKey(): string {
-  return (process.env.GEMINI_API_KEY || process.env.API_KEY || process.env.VITE_GEMINI_API_KEY || "").trim();
+  return (process.env.GEMINI_API_KEY || process.env.API_KEY || "").trim();
 }
 
 function getAi(): GoogleGenAI {
