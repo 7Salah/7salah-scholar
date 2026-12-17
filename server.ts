@@ -2249,7 +2249,7 @@ async function startServer() {
 
   // ---- HTTP + WebSocket Server ----
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   const liveWss = createLiveVoiceWss();
 
   server.on("upgrade", (req, socket, head) => {
