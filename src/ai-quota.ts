@@ -1,6 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
 import { randomUUID } from "node:crypto";
-import { createPool } from "./db/index.ts";
 
 type QuotaReservation = {
   allowed: boolean;
@@ -9,6 +8,26 @@ type QuotaReservation = {
   trial_available: boolean;
   reason: string;
 };
+
+async function quotaRpc(functionName: "reserve_ai_request" | "settle_ai_request", args: Record<string, unknown>): Promise<any> {
+  const baseUrl = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!baseUrl || !serviceRoleKey) throw new Error("AI_QUOTA_STORAGE_UNAVAILABLE");
+
+  const response = await fetch(`${baseUrl}/rest/v1/rpc/${functionName}`, {
+    method: "POST",
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(args)
+  });
+  if (!response.ok) {
+    throw new Error(`AI_QUOTA_RPC_FAILED_${functionName}_${response.status}`);
+  }
+  return response.json();
+}
 
 export interface AiQuotaRequest extends Request {
   user?: { uid?: string };
@@ -26,12 +45,12 @@ export async function reserveAiRequest(
   feature: string,
   requestId: string = randomUUID()
 ): Promise<{ requestId: string; reservation: QuotaReservation }> {
-  const pool = createPool();
-  const result = await pool.query<QuotaReservation>(
-    "select * from public.reserve_ai_request($1, $2::uuid, $3)",
-    [firebaseUid, requestId, feature.slice(0, 64)]
-  );
-  const reservation = result.rows[0];
+  const result = await quotaRpc("reserve_ai_request", {
+    p_firebase_uid: firebaseUid,
+    p_request_id: requestId,
+    p_feature: feature.slice(0, 64)
+  });
+  const reservation = (Array.isArray(result) ? result[0] : result) as QuotaReservation | undefined;
   if (!reservation) throw new Error("AI_QUOTA_STORAGE_UNAVAILABLE");
   return { requestId, reservation };
 }
@@ -41,15 +60,15 @@ export async function settleAiRequest(
   requestId: string,
   success: boolean
 ): Promise<void> {
-  const pool = createPool();
   let lastError: unknown;
-  // Settlement is idempotent in PostgreSQL; retry transient connection failures.
+  // Settlement is idempotent in PostgreSQL; retry transient RPC/network failures.
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      await pool.query(
-        "select public.settle_ai_request($1, $2::uuid, $3)",
-        [firebaseUid, requestId, success]
-      );
+      await quotaRpc("settle_ai_request", {
+        p_firebase_uid: firebaseUid,
+        p_request_id: requestId,
+        p_success: success
+      });
       return;
     } catch (error) {
       lastError = error;
