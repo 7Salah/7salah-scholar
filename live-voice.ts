@@ -272,6 +272,9 @@ export function createLiveVoiceWss(): WebSocketServer {
           const decoded = await adminAuth.verifyIdToken(token);
           if (closed) return;
           const uid = decoded.uid;
+          // Set the verified UID before reserving so closeAll() can always refund
+          // a reservation if a later concurrency/rate-limit check rejects the session.
+          authenticatedUid = uid;
           const quota = await reserveAiRequest(uid, "live_voice");
           if (!quota.reservation.allowed) {
             sendJson(ws, { type: "error", code: "AI_QUOTA_EXHAUSTED", message: "AI quota exhausted." });
