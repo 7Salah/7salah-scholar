@@ -54,7 +54,7 @@ declare
   v_used integer;
 begin
   if p_firebase_uid is null or length(trim(p_firebase_uid)) < 1 or length(p_firebase_uid) > 160
-     or p_request_id is null or p_feature is null or length(p_feature) > 64 then
+     or p_request_id is null or p_feature is null or length(trim(p_feature)) < 1 or length(p_feature) > 64 then
     return query select false, null::text, 0, false, 'invalid_request'::text;
     return;
   end if;
@@ -145,6 +145,13 @@ as $$
 declare
   v_req public.ai_usage_requests%rowtype;
 begin
+  -- Keep the same per-account lock order as reserve_ai_request:
+  -- entitlement first, then request, then (if needed) the daily period.
+  -- This prevents a retry/release deadlock for the one-time trial request.
+  perform 1 from public.ai_account_entitlements e
+   where e.firebase_uid = p_firebase_uid
+   for update;
+
   select r.* into v_req
     from public.ai_usage_requests r
    where r.firebase_uid = p_firebase_uid and r.request_id = p_request_id
