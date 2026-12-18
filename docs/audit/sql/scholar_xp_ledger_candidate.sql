@@ -116,9 +116,9 @@ begin
 
   case p_event_type
     when 'research_saved' then
-      v_points := 5; v_event_cap := 5; v_expected_source := 'research';
+      v_points := 5; v_event_cap := 6; v_expected_source := 'research';
     when 'quiz_completed' then
-      v_points := 10; v_event_cap := 5; v_expected_source := 'quiz';
+      v_points := 15; v_event_cap := 6; v_expected_source := 'quiz';
     when 'deck_completed' then
       v_points := 8; v_event_cap := 3; v_expected_source := 'deck';
     when 'post_created' then
@@ -173,7 +173,16 @@ begin
   ) values (
     p_firebase_uid, p_event_type, p_source_type, p_source_id, 0, 'rejected', 'pending', v_today
   )
+  on conflict (firebase_uid, event_type, source_type, source_id) do nothing
   returning event_id into v_event_id;
+
+  if v_event_id is null then
+    select coalesce(b.total_xp, 0) into v_total_xp
+      from public.scholar_xp_balances b
+     where b.firebase_uid = p_firebase_uid;
+    return query select false, 0, coalesce(v_total_xp, 0), coalesce(v_daily_xp, 0), 'duplicate_event'::text;
+    return;
+  end if;
 
   insert into public.scholar_xp_daily_activity(firebase_uid, activity_date, event_type)
   values (p_firebase_uid, v_today, p_event_type)
