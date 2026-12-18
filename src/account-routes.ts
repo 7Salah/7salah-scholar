@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { adminAuth } from "./lib/firebase-admin.ts";
 import { isDisposableEmail, isValidEmailFormat, normalizeEmail } from "./lib/disposable-emails.ts";
 import { db } from "./db/index.ts";
-import { users as sqlUsers } from "./db/schema.ts";
+import { institutionMembers, users as sqlUsers } from "./db/schema.ts";
 import {
   addFeedbackRecord,
   addLinkReportRecord,
@@ -21,6 +21,14 @@ import {
   type LinkReportReason,
   type PriceChoice
 } from "./usage-analytics.ts";
+
+/** Atomically remove SQL identity data and Firebase-UID keyed institution memberships. */
+export async function deleteSqlAccountData(uid: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.delete(institutionMembers).where(eq(institutionMembers.memberKey, uid));
+    await tx.delete(sqlUsers).where(eq(sqlUsers.uid, uid));
+  });
+}
 
 export interface OptionalAuthResult {
   user: DecodedIdToken | null;
@@ -194,8 +202,8 @@ export function registerAccountRoutes(app: Express) {
     const email = authRes.user.email;
 
     try {
-      // Delete the SQL identity row first; retain analytics data if SQL is unavailable.
-      await db.delete(sqlUsers).where(eq(sqlUsers.uid, uid));
+      // SQL identity and institution memberships are one atomic operation.
+      await deleteSqlAccountData(uid);
       deleteUserAnalyticsData(uid, email);
       res.json({ ok: true });
     } catch (error) {
