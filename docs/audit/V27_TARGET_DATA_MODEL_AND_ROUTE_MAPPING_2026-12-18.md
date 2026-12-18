@@ -176,3 +176,25 @@ Recovery policy:
 - Before release, add operational monitoring for aged reservations and a documented operator runbook with bounded access, audit logging, and privacy-safe logs.
 
 A PostgreSQL integration test now checks that a reservation remains available for settlement from a fresh database client and that the idempotency key remains blocked after successful settlement. This verifies durable recovery capability; it does not simulate a real process kill or prove provider outcome reconciliation end-to-end.
+
+## 11. First migration candidate review — waitlist (not implemented)
+
+The waitlist is a bounded domain with a small route surface (`GET /api/waitlist/status`, `POST /api/waitlist`, `PATCH /api/waitlist/price`) and is a plausible first persistence pilot. It is not approved for cutover yet because it stores email addresses and permits optional/guest access.
+
+### Existing behavior and risks found in source review
+- Entries are keyed by authenticated Firebase UID when available, otherwise by a hash of normalized email; the record still stores the normalized email.
+- A UID-based join can attach an existing email entry to the signed-in UID.
+- The status route accepts an email query parameter when the caller is not signed in and returns whether an entry exists, its price choice, and creation date. This creates an email-enumeration/privacy risk because the caller does not prove control of that email.
+- The account deletion route purges the waitlist record by UID and/or the account email from the JSON store.
+- The current rate limiter is process-local and is not a substitute for proof-of-email ownership or database constraints.
+
+### Required design before migration
+1. Decide a guest-safe status flow: require a verified Firebase identity matching the stored email, or introduce a one-time email verification mechanism. Do not expose status by arbitrary email lookup.
+2. Define uniqueness and linking rules for normalized email and nullable Firebase UID, including the case where a guest later signs in.
+3. Define account deletion behavior and ensure it removes or anonymizes the waitlist row according to the product's retention policy.
+4. Apply least-privilege database access: no client-side direct table access; server-only writes/reads, with RLS denying public/anon access.
+5. Add synthetic PostgreSQL tests for duplicate guest joins, duplicate UID joins, guest-to-account linking, email collision, price-choice validation, unauthorized reads, account deletion, and concurrent joins.
+6. Run route-level tests for missing/invalid Firebase tokens, verified matching identity, rate limits, and attempts to query another person's email.
+7. Only after those checks pass, add a compatibility layer and compare SQL results with the current JSON behavior before any approved cutover.
+
+Decision: waitlist is selected only as the first domain to design and test in isolation. No waitlist table, migration, route change, production query, or data import has been created or executed.
