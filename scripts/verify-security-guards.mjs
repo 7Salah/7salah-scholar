@@ -21,6 +21,25 @@ assert.match(firestoreRules, /completedStudySteps is list && data\.completedStud
   "Firestore must bound completedStudySteps to the client-supported maximum");
 assert.match(firestoreService, /\.slice\(0, 100\)/,
   "Saved-brief client payload must keep completedStudySteps within the rules limit");
+const accountDeletionService = await readFile(new URL("../src/research/firestoreService.ts", import.meta.url), "utf8");
+const accountDeletionClient = await readFile(new URL("../src/profile/components/AccountSettingsTab.tsx", import.meta.url), "utf8");
+const accountRoutes = await readFile(new URL("../src/account-routes.ts", import.meta.url), "utf8");
+const accountDeletionBlock = accountDeletionService.slice(
+  accountDeletionService.indexOf("export async function deleteAllUserFirestoreData"),
+  accountDeletionService.indexOf("export async function getWaitlistEntryFromFirestore")
+);
+assert.match(accountDeletionBlock, /while \(true\)/,
+  "Account deletion must drain user subcollections in repeated bounded batches");
+assert.match(accountDeletionBlock, /limit\(200\)/,
+  "Account deletion must keep each Firestore batch bounded");
+assert.doesNotMatch(accountDeletionClient, /deleteAllUserFirestoreData\(user\.uid\)[\s\S]{0,120}\} catch \{\}/,
+  "Account deletion must not silently ignore Firestore cleanup failures");
+const accountDeleteRoute = routeBlock("delete", "/api/account/me", "// ---- Waitlist");
+assert.match(accountDeleteRoute, /await db\.delete\(sqlUsers\)/);
+assert.match(accountDeleteRoute, /deleteUserAnalyticsData\(uid, email\)/);
+assert.match(accountDeleteRoute, /res\.status\(503\)\.json\([\s\S]*ACCOUNT_DELETION_RETRY/);
+assert.doesNotMatch(accountDeleteRoute, /catch \{\s*\/\/ Ignore if SQL user row/);
+
 assert.match(networkClient, /getFreshIdToken\(\)/);
 assert.match(networkClient, /type:"hello",\s*token/);
 assert.match(networkClient, /msg\.type==="hello:ack"/);
