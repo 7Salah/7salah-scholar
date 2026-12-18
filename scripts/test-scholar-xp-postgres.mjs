@@ -60,24 +60,27 @@ try {
   assert.equal((await summary(basicUid)).daily_xp, 5);
 
   const activityUid = uid("activity-cap");
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const result = await award(service, activityUid, "quiz_completed", "quiz", "quiz-" + i);
     assert.equal(result.awarded, true);
   }
   const activityLimited = await award(service, activityUid, "quiz_completed", "quiz", "quiz-over-cap");
   assert.equal(activityLimited.awarded, false);
   assert.equal(activityLimited.reason, "activity_limit_reached");
-  assert.equal((await summary(activityUid)).daily_xp, 50);
+  assert.equal((await summary(activityUid)).daily_xp, 90);
 
   const capUid = uid("daily-cap");
   for (let i = 0; i < 100; i++) {
     const result = await award(service, capUid, "review_completed", "review", "review-" + i);
     assert.equal(result.awarded, true);
   }
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 3; i++) {
     const result = await award(service, capUid, "quiz_completed", "quiz", "cap-quiz-" + i);
     assert.equal(result.awarded, true);
   }
+  const toppedUp = await award(service, capUid, "research_saved", "research", "cap-research-1");
+  assert.equal(toppedUp.awarded, true);
+  assert.equal(toppedUp.daily_xp, 150);
   const capped = await award(service, capUid, "challenge_completed", "challenge", "after-cap");
   assert.equal(capped.awarded, false);
   assert.equal(capped.reason, "daily_cap_reached");
@@ -104,16 +107,16 @@ try {
   for (let i = 0; i < 100; i++) {
     await award(service, concurrencyUid, "review_completed", "review", "race-review-" + i);
   }
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 2; i++) {
     await award(service, concurrencyUid, "quiz_completed", "quiz", "race-quiz-" + i);
   }
   const capRace = await Promise.all([
     award(service, concurrencyUid, "challenge_completed", "challenge", "challenge-race-a"),
     award(concurrent, concurrencyUid, "challenge_completed", "challenge", "challenge-race-b")
   ]);
-  assert.equal(capRace.filter((x) => x.awarded).length, 0);
-  assert.equal(capRace.filter((x) => x.reason === "daily_cap_reached").length, 2);
-  assert.equal((await summary(concurrencyUid)).daily_xp, 140);
+  assert.equal(capRace.filter((x) => x.awarded).length, 1);
+  assert.equal(capRace.filter((x) => x.reason === "daily_cap_reached").length, 1);
+  assert.equal((await summary(concurrencyUid)).daily_xp, 150);
 
   const invalidSource = await award(service, uid("bad-source"), "quiz_completed", "post", "forged");
   assert.equal(invalidSource.reason, "invalid_source_type");
