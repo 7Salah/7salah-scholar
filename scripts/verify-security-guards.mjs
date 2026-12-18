@@ -59,7 +59,7 @@ assert.ok(accountDeleteStart >= 0 && accountDeleteEnd > accountDeleteStart,
   "Account deletion route must be isolatable");
 const accountDeleteRoute = accountRoutes.slice(accountDeleteStart, accountDeleteEnd);
 const sqlAccountDeleteStart = accountRoutes.indexOf("export async function deleteSqlAccountData");
-const sqlAccountDeleteEnd = accountRoutes.indexOf("\\n}", sqlAccountDeleteStart);
+const sqlAccountDeleteEnd = accountRoutes.indexOf("\n}", sqlAccountDeleteStart);
 assert.ok(sqlAccountDeleteStart >= 0 && sqlAccountDeleteEnd > sqlAccountDeleteStart,
   "SQL account deletion helper must be isolatable");
 const sqlAccountDeleteHelper = accountRoutes.slice(sqlAccountDeleteStart, sqlAccountDeleteEnd);
