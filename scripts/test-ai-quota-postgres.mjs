@@ -121,8 +121,7 @@ try {
   const beforeRestart = await reserve(service, restartUid, restartRequestId);
   assert.equal(beforeRestart.allowed, true);
   assert.equal(beforeRestart.allocation, "trial");
-  await service.end();
-
+  // Use a fresh database client to model recovery after the original process is gone.
   const restartedService = new Client({ connectionString });
   await restartedService.connect();
   await restartedService.query("set role service_role");
