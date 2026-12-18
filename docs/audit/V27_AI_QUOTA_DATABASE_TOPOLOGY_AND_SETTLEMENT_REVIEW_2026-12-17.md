@@ -17,7 +17,18 @@ The Express backend must have `SUPABASE_URL` set to the exact project used by th
 
 Required before release: verify these two server-side values in the existing backend environment without exposing the service-role key in source control or any `VITE_*` variable. Then exercise both Express and Edge paths against a disposable/staging database using the same Firebase UID.
 
-## Live Voice early-close race — branch fix added, CI pending
+## Live Voice early-close race — branch fix added, final CI pending
+A follow-up review found another branch: when the primary provider connection failed after the socket had already closed, the fallback path returned without releasing the pending reservation. The branch now clears the pending flag and releases the reservation on that path; a static regression assertion covers it.
+
+Commits:
+- `f617cf67be9dce21f90a44f8d001176478e7409b` — initial early-close lifecycle fix.
+- `4d7b854bf4b22e69513445750e69de94acaa2b96` — initial regression assertions.
+- `3f2fc00401ac117a4d68c2024e33dc3fdda4c904` — provider-fallback close-path fix.
+- `ca4c77ad5fd482ef4069d94d3edf21de446eab8f` — regression assertion for fallback settlement.
+
+The earlier workflow run 309 (run ID `50238643413`) was cancelled during subsequent pushes before its test steps ran. No successful CI result yet covers these latest commits. A new run is required on the final branch head before treating this fix as verified.
+
+## Previous Live Voice review notes
 A review found two lifecycle races in `live-voice.ts`: the WebSocket could close while the quota reservation RPC was pending, before the request ID was retained; or it could close while the provider session was connecting, causing the close handler to attempt a refund before the provider outcome was known. The branch now releases immediately if the socket had already closed when reservation returns, defers settlement while provider connection is in flight, commits once a provider session has actually started, and releases if connection fails. Static regression assertions were added to `scripts/verify-security-guards.mjs`.
 
 Commits:
