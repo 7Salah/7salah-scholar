@@ -133,6 +133,12 @@ try {
     /permission denied/i
   );
   await admin.query("reset role");
+  await admin.query("set role authenticated");
+  await assert.rejects(
+    admin.query("select * from public.get_scholar_xp_summary($1)", [uid("authenticated")]),
+    /permission denied/i
+  );
+  await admin.query("reset role");
 
   console.log("PostgreSQL XP ledger tests passed: trusted event allowlist, idempotency, per-activity cap, 150/day cap, concurrent cap enforcement, summary, and role isolation.");
 } finally {
