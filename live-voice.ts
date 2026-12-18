@@ -95,6 +95,7 @@ export function createLiveVoiceWss(): WebSocketServer {
     let quotaSettled = false;
     let quotaSettlementPromise: Promise<void> | null = null;
     let liveSessionStarted = false;
+    let liveConnectPending = false;
     const settleLiveQuota = async (success: boolean) => {
       if (!authenticatedUid || !quotaRequestId || quotaSettled) return;
       if (quotaSettlementPromise) return quotaSettlementPromise;
@@ -111,7 +112,10 @@ export function createLiveVoiceWss(): WebSocketServer {
       closed = true;
       if (authTimer) clearTimeout(authTimer);
       if (authenticatedUid) activeLiveUids.delete(authenticatedUid);
-      void settleLiveQuota(liveSessionStarted).catch((error) => console.error("[live-voice] quota settlement failed:", error));
+      // A provider connection is in flight: defer settlement until its outcome is known.
+      if (!liveConnectPending) {
+        void settleLiveQuota(liveSessionStarted).catch((error) => console.error("[live-voice] quota settlement failed:", error));
+      }
       try {
         session?.close?.();
       } catch {}
@@ -141,6 +145,7 @@ export function createLiveVoiceWss(): WebSocketServer {
         return;
       }
 
+      liveConnectPending = true;
       try {
         const connectWithVersion = async (apiVersion: "v1beta" | "v1alpha") => {
           const ai = new GoogleGenAI({
@@ -227,11 +232,8 @@ export function createLiveVoiceWss(): WebSocketServer {
           session = await connectWithVersion("v1alpha");
         }
 
-        if (closed) {
-          try { session?.close?.(); } catch {}
-          return;
-        }
         // The provider session has started: count one unit even if the client closes immediately.
+        liveConnectPending = false;
         liveSessionStarted = true;
         try {
           await settleLiveQuota(true);
@@ -239,8 +241,14 @@ export function createLiveVoiceWss(): WebSocketServer {
           // Keep the reservation counted; do not refund a session that already started.
           console.error("[live-voice] quota commit failed after session start:", quotaError);
         }
+        if (closed) {
+          try { session?.close?.(); } catch {}
+          session = null;
+          return;
+        }
         sendReady();
       } catch (err: any) {
+        liveConnectPending = false;
         if (!liveSessionStarted) {
           await settleLiveQuota(false).catch((quotaError) => console.error("[live-voice] quota release failed:", quotaError));
         }
@@ -296,6 +304,12 @@ export function createLiveVoiceWss(): WebSocketServer {
             return;
           }
           quotaRequestId = quota.requestId;
+          // The socket may close while the reservation RPC is in flight.
+          // Release immediately rather than starting a provider session for a closed client.
+          if (closed) {
+            await settleLiveQuota(false).catch((quotaError) => console.error("[live-voice] quota release after early close failed:", quotaError));
+            return;
+          }
           const now = Date.now();
           const recent = (liveStartsByUid.get(uid) || []).filter((stamp) => now - stamp < LIVE_START_WINDOW_MS);
           if (activeLiveUids.has(uid) || recent.length >= MAX_LIVE_STARTS_PER_WINDOW) {
