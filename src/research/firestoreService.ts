@@ -333,9 +333,11 @@ export async function saveLinkReportToFirestore(
   }
 }
 
+const USER_OWNED_FIRESTORE_SUBCOLLECTIONS = ["briefs", "feedback", "linkReports"] as const;
+
 export async function deleteAllUserFirestoreData(uid: string): Promise<void> {
   const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
-  for (const sub of ["briefs", "feedback", "linkReports"] as const) {
+  for (const sub of USER_OWNED_FIRESTORE_SUBCOLLECTIONS) {
     const subPath = `users/${uid}/${sub}`;
     try {
       // Drain in bounded batches so accounts with more than 200 records are fully processed.
