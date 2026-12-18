@@ -16,7 +16,7 @@ import {
   Trash2,
   Upload
 } from "lucide-react";
-import { ScholarAuth } from "../../lib/firebase";
+import { ScholarAuth, deleteCurrentAuthUser } from "../../lib/firebase";
 import { deleteServerAccountData } from "../../research/api";
 import { MAJOR_MAX_LENGTH } from "../bioUtils";
 import { ACADEMIC_LEVELS_BY_LANG, type ProfileCopy } from "../i18n";
@@ -237,11 +237,14 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
     }
     setBusyAction(true);
     try {
-      await deleteServerAccountData(lang === "ar" ? "ar" : "en");
+      // Remove user-owned Firestore data before deleting server-side identity records.
+      // If Firestore cleanup fails, keep the account active so the user can retry.
       const fsService = await import("../../research/firestoreService");
       await fsService.deleteAllUserFirestoreData(user.uid);
-      // Keep the session active if Firestore cleanup fails so the user can retry safely.
-      await ScholarAuth.signOut();
+      await deleteServerAccountData(lang === "ar" ? "ar" : "en");
+      // Delete the Firebase Authentication identity only after data cleanup succeeds.
+      // Firebase may require recent reauthentication; on failure, preserve the session.
+      await deleteCurrentAuthUser();
       onAccountDeleted?.();
       onNotify(copy.accountDeletedToast);
     } catch {
