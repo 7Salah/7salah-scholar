@@ -9,7 +9,8 @@
     "build": "esbuild src/lib/firebase.ts --bundle --format=iife --outfile=firebase-auth.js --platform=browser && vite build && node scripts/copy-platform-assets.mjs",
     "test": "node scripts/verify-universities.mjs && node scripts/verify-security-guards.mjs && node scripts/verify-waitlist-security.mjs && node scripts/verify-account-deletion-inventory.mjs",
     "lint": "tsc --noEmit",
-    "test:firestore-emulator": "node --import tsx scripts/test-firestore-account-deletion-emulator.mjs"
+    "test:firestore-emulator": "node --import tsx scripts/test-firestore-account-deletion-emulator.mjs",
+    "test:account-deletion-postgres": "node --import tsx scripts/test-account-deletion-postgres.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",
