@@ -19,6 +19,8 @@ const chatService = await readFile(new URL("../src/lib/supabaseChat.ts", import.
 assert.match(firestoreRules, /'completedStudySteps'/, "Firestore saved briefs must allow completedStudySteps");
 assert.match(firestoreRules, /completedStudySteps is list && data\.completedStudySteps\.size\(\) <= 100/,
   "Firestore must bound completedStudySteps to the client-supported maximum");
+assert.match(firestoreRules, /affectedKeys\(\)\.hasOnly\(\['levelCache', 'followUps', 'studyPlan', 'completedStudySteps', 'brief', 'level', 'updatedAt'\]\)/,
+  "Firestore saved-brief updates must allow completedStudySteps to change");
 assert.match(firestoreService, /\.slice\(0, 100\)/,
   "Saved-brief client payload must keep completedStudySteps within the rules limit");
 const accountDeletionService = await readFile(new URL("../src/research/firestoreService.ts", import.meta.url), "utf8");
