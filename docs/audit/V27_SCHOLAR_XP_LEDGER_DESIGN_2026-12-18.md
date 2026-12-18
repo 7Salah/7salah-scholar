@@ -14,7 +14,7 @@ The browser path is not authoritative, is not cross-device, and must not be copi
 
 | Table | Purpose |
 |---|---|
-| scholar_xp_events | Append-only record of each earned event; unique event identity prevents replay. |
+| scholar_xp_events | Unique source-event claim with an awarded/rejected outcome; prevents replay even after a cap denial. |
 | scholar_xp_daily_activity | Per-user, per-UTC-day counts and earned points by activity type. |
 | scholar_xp_daily_totals | Per-user daily aggregate and serialization row for atomic cap enforcement. |
 | scholar_xp_balances | Durable total XP balance for fast profile reads. |
@@ -43,7 +43,7 @@ The allowlist and point values live inside PostgreSQL, not in client payloads. T
 
 - A per-user/day row is locked FOR UPDATE before cap checks and writes.
 - The daily activity counter and daily total are changed in the same database transaction as the ledger insert and balance update.
-- A repeated source event returns duplicate_event without changing the balance.
+- A repeated source event returns duplicate_event without changing the balance. Cap-denied source events are retained as rejected claims, so retrying the same source on a later day cannot earn points.
 - RLS is enabled on all four tables. anon, authenticated, and PUBLIC receive no table or function privileges. The server's service role receives only the operations needed by the RPC.
 - Functions use invoker privileges and an empty search_path; all application tables are schema-qualified.
 - No browser or guest award endpoint is part of this design.
