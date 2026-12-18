@@ -247,8 +247,22 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       await deleteCurrentAuthUser();
       onAccountDeleted?.();
       onNotify(copy.accountDeletedToast);
-    } catch {
-      onNotify(copy.saveErrorToast);
+    } catch (err) {
+      const errorCode =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: unknown }).code || "")
+          : "";
+      if (errorCode === "auth/requires-recent-login") {
+        const reauthMessage =
+          lang === "ar"
+            ? "اكتملت خطوات تنظيف البيانات السابقة، لكن Firebase يشترط تسجيل دخول حديثًا قبل حذف هوية الحساب. سجّل الخروج ثم ادخل مجددًا، وبعدها أعد طلب حذف الحساب."
+            : lang === "fr"
+              ? "Le nettoyage précédent est terminé, mais Firebase exige une connexion récente avant de supprimer l'identité du compte. Déconnectez-vous, reconnectez-vous, puis relancez la suppression."
+              : "The preceding data-cleanup steps completed, but Firebase requires a recent sign-in before deleting the account identity. Sign out, sign back in, then retry account deletion.";
+        onNotify(reauthMessage);
+      } else {
+        onNotify(copy.saveErrorToast);
+      }
     } finally {
       setBusyAction(false);
     }
