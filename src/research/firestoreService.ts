@@ -14,6 +14,7 @@ import {
   writeBatch
 } from "firebase/firestore";
 import type { User } from "firebase/auth";
+import type { Firestore } from "firebase/firestore";
 import { getDb, handleFirestoreError, OperationType, withTimeout } from "../lib/firebase";
 import {
   BriefLanguage,
@@ -335,8 +336,7 @@ export async function saveLinkReportToFirestore(
 
 const USER_OWNED_FIRESTORE_SUBCOLLECTIONS = ["briefs", "feedback", "linkReports"] as const;
 
-export async function deleteAllUserFirestoreData(uid: string): Promise<void> {
-  const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
+export async function deleteUserFirestoreDataFromDb(db: Firestore, uid: string): Promise<void> {
   for (const sub of USER_OWNED_FIRESTORE_SUBCOLLECTIONS) {
     const subPath = `users/${uid}/${sub}`;
     try {
@@ -371,4 +371,9 @@ export async function deleteAllUserFirestoreData(uid: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
   }
+}
+
+export async function deleteAllUserFirestoreData(uid: string): Promise<void> {
+  const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
+  await deleteUserFirestoreDataFromDb(db, uid);
 }
