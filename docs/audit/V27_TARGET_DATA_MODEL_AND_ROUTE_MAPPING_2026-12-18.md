@@ -138,3 +138,27 @@ Do not promise a permanently free production architecture. Free tiers have quota
 ## 8. Immediate next engineering task
 
 Implement only a CI/local test harness and schema proposal review first. The first code migration should be limited to one low-risk domain after tests exist; do not attempt a single large rewrite of all social features.
+
+## 9. CI verification checkpoint — 2026-12-18
+
+The mapping document commit `4fd132457acf75a31ebd87a7d300fb77c5dde841` was verified by GitHub Actions run `50265861583` (workflow: `V27 Build Verification (No Deploy)`). The run completed successfully.
+
+Verified workflow steps:
+- PostgreSQL 17 service container started for isolated CI use.
+- Supabase public build variables were checked for presence and valid HTTPS Supabase host; values were not printed.
+- `scripts/test-ai-quota-postgres.mjs` ran against the isolated CI database and passed.
+- Production frontend bundle build completed without deployment.
+- TypeScript static check completed.
+- Local API health check and project verification tests completed.
+
+Scope limitations:
+- The PostgreSQL integration test applies and tests the AI quota migration only. It does not validate the proposed social/community/room schema in this document.
+- The API check is a local CI process, not a production deployment or end-to-end test against live external services.
+- This workflow does not apply migrations to Supabase production, inspect production records, or validate live WebSocket multi-instance behavior, durable uploads, backup/restore, or full account deletion.
+- The successful run is evidence for this exact commit and workflow, not a release approval.
+
+Next gate:
+1. Review and resolve the stale-reservation recovery design in the AI quota ledger before release.
+2. Design a versioned schema migration for one selected low-risk domain, with synthetic fixtures and isolated PostgreSQL tests in CI.
+3. Add route authorization and cross-account IDOR tests for that domain before implementing cutover.
+4. Keep production migrations, secrets, hosting changes, merge to `main`, and deployment blocked pending separate explicit approval.
