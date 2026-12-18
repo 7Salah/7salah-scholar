@@ -74,7 +74,7 @@ revoke all on public.scholar_xp_events from public, anon, authenticated;
 grant select, insert, update on public.scholar_xp_balances to service_role;
 grant select, insert, update on public.scholar_xp_daily_totals to service_role;
 grant select, insert, update on public.scholar_xp_daily_activity to service_role;
-grant select, insert on public.scholar_xp_events to service_role;
+grant select, insert, update on public.scholar_xp_events to service_role;
 
 create or replace function public.award_scholar_xp(
   p_firebase_uid text,
