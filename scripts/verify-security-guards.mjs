@@ -34,7 +34,11 @@ assert.match(accountDeletionBlock, /limit\(200\)/,
   "Account deletion must keep each Firestore batch bounded");
 assert.doesNotMatch(accountDeletionClient, /deleteAllUserFirestoreData\(user\.uid\)[\s\S]{0,120}\} catch \{\}/,
   "Account deletion must not silently ignore Firestore cleanup failures");
-const accountDeleteRoute = routeBlock("delete", "/api/account/me", "// ---- Waitlist");
+const accountDeleteStart = accountRoutes.indexOf('app.delete("/api/account/me"');
+const accountDeleteEnd = accountRoutes.indexOf("// ---- Waitlist", accountDeleteStart);
+assert.ok(accountDeleteStart >= 0 && accountDeleteEnd > accountDeleteStart,
+  "Account deletion route must be isolatable");
+const accountDeleteRoute = accountRoutes.slice(accountDeleteStart, accountDeleteEnd);
 assert.match(accountDeleteRoute, /await db\.delete\(sqlUsers\)/);
 assert.match(accountDeleteRoute, /deleteUserAnalyticsData\(uid, email\)/);
 assert.match(accountDeleteRoute, /res\.status\(503\)\.json\([\s\S]*ACCOUNT_DELETION_RETRY/);
