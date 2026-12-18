@@ -17,6 +17,15 @@ The Express backend must have `SUPABASE_URL` set to the exact project used by th
 
 Required before release: verify these two server-side values in the existing backend environment without exposing the service-role key in source control or any `VITE_*` variable. Then exercise both Express and Edge paths against a disposable/staging database using the same Firebase UID.
 
+## Live Voice early-close race — branch fix added, CI pending
+A review found two lifecycle races in `live-voice.ts`: the WebSocket could close while the quota reservation RPC was pending, before the request ID was retained; or it could close while the provider session was connecting, causing the close handler to attempt a refund before the provider outcome was known. The branch now releases immediately if the socket had already closed when reservation returns, defers settlement while provider connection is in flight, commits once a provider session has actually started, and releases if connection fails. Static regression assertions were added to `scripts/verify-security-guards.mjs`.
+
+Commits:
+- `f617cf67be9dce21f90a44f8d001176478e7409b` — lifecycle fix.
+- `4d7b854bf4b22e69513445750e69de94acaa2b96` — regression assertions.
+
+These commits have not yet appeared in GitHub Actions workflow-run results at the time of this report refresh. Treat the change as unverified until CI executes and passes.
+
 ## Settlement resilience
 - Express and Edge settlement paths have bounded three-attempt retries.
 - Live Voice distinguishes a session that actually started from a pre-start failure and avoids refunding a started session.
@@ -35,6 +44,9 @@ Do not add a blind age-based refund: a legitimate long-running Live Voice sessio
 - The anonymous-role permission denial in the PostgreSQL test is expected and confirms the privileged RPC is not executable by anon.
 - A separate Cloudflare PR preview comment reports the Worker build for commit `39cb5c5` failed and was not deployed. The GitHub Actions success does not override that failure; its detailed Cloudflare build log has not been reviewed here.
 - Pull request #1 remains open and in Draft state. Its description explicitly lists remaining profile/RLS, messaging, guest-session, staging, and integration-test blockers: https://github.com/7Salah/7salah-scholar/pull/1
+
+## Scope clarification
+The Live Voice lifecycle fix addresses known close-during-reserve/connect races. It does **not** implement general stale-reservation expiry/reconciliation after process crashes or prolonged outages. That remains an open release blocker. A future recovery policy must not blindly refund long-running sessions; it needs explicit bounded session lifetime/lease semantics and concurrency/crash-recovery tests.
 
 ## Release decision
 **Not ready for production release.** Resolve the abandoned-reservation policy, verify shared server-side credentials, complete cross-path integration and institution membership write tests, investigate the failed Cloudflare preview build, and close the PR's remaining security blockers. Re-run verification on the final branch head before any production migration or deployment.
