@@ -210,13 +210,18 @@ export function registerAccountRoutes(app: Express) {
     if (!ip) return;
 
     const authRes = await resolveOptionalAuth(req);
-    if (authRes.invalidToken) {
-      res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid token." });
+    if (authRes.invalidToken || !authRes.user) {
+      res.status(401).json({ code: "UNAUTHORIZED", error: "Sign in with a verified email to view waitlist status." });
+      return;
+    }
+    if (authRes.user.email_verified !== true || !authRes.user.email) {
+      res.status(403).json({ code: "EMAIL_VERIFICATION_REQUIRED", error: "Verify your email address to view waitlist status." });
       return;
     }
 
-    const uid = authRes.user?.uid || null;
-    const email = authRes.user?.email || cleanStr(req.query.email, 254);
+    // Never look up waitlist membership using an arbitrary caller-supplied email.
+    const uid = authRes.user.uid;
+    const email = normalizeEmail(authRes.user.email);
     const entry = getWaitlistStatus(uid, email);
     if (!entry) {
       res.json({ joined: false });
@@ -237,6 +242,11 @@ export function registerAccountRoutes(app: Express) {
     const authRes = await resolveOptionalAuth(req);
     if (authRes.invalidToken) {
       res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+      return;
+    }
+
+    if (authRes.user && (authRes.user.email_verified !== true || !authRes.user.email)) {
+      res.status(403).json({ code: "EMAIL_VERIFICATION_REQUIRED", error: "Verify your email address before joining with your account." });
       return;
     }
 
@@ -277,8 +287,12 @@ export function registerAccountRoutes(app: Express) {
     if (!ip) return;
 
     const authRes = await resolveOptionalAuth(req);
-    if (authRes.invalidToken) {
-      res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid authentication token." });
+    if (authRes.invalidToken || !authRes.user) {
+      res.status(401).json({ code: "UNAUTHORIZED", error: "Sign in with a verified email to update your waitlist choice." });
+      return;
+    }
+    if (authRes.user.email_verified !== true || !authRes.user.email) {
+      res.status(403).json({ code: "EMAIL_VERIFICATION_REQUIRED", error: "Verify your email address to update your waitlist choice." });
       return;
     }
 
@@ -294,8 +308,8 @@ export function registerAccountRoutes(app: Express) {
       return;
     }
 
-    const uid = authRes.user?.uid || null;
-    const email = normalizeEmail(authRes.user?.email || req.body?.email);
+    const uid = authRes.user.uid;
+    const email = normalizeEmail(authRes.user.email);
     const updated = updateWaitlistPriceChoice({ uid, email, priceChoice });
     if (!updated) {
       res.status(404).json({ error: "Waitlist entry not found. Please join the waitlist first." });
