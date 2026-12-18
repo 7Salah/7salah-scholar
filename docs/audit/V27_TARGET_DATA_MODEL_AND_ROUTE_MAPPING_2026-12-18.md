@@ -198,3 +198,15 @@ The waitlist is a bounded domain with a small route surface (`GET /api/waitlist/
 7. Only after those checks pass, add a compatibility layer and compare SQL results with the current JSON behavior before any approved cutover.
 
 Decision: waitlist is selected only as the first domain to design and test in isolation. No waitlist table, migration, route change, production query, or data import has been created or executed.
+
+## 12. Waitlist privacy guard implementation (branch-only)
+
+Implemented in `src/account-routes.ts`:
+- `GET /api/waitlist/status` now requires a Firebase-authenticated user with `email_verified === true`; it looks up only the verified token email and UID. Arbitrary `?email=` lookup has been removed.
+- `PATCH /api/waitlist/price` now requires the same verified identity and uses only the verified token email/UID; caller-supplied email is ignored.
+- Guest waitlist joining remains available without a signed-in identity. A signed-in but unverified account is rejected from account-linked joining to avoid binding a UID to an unverified email.
+- A guest who later verifies the same email can be linked by the existing UID/email matching logic when joining; status and price updates are then tied to the verified identity.
+
+Added `scripts/verify-waitlist-security.mjs` and included it in `npm test` as a source-level privacy regression guard. This is not a full HTTP/Firebase emulator test; it verifies route authorization and rejects arbitrary email lookup in the relevant route code.
+
+No SQL waitlist migration, live database access, import, production mutation, deployment, or merge was performed. The next validation gate is the V27 CI workflow (build, TypeScript, existing verification, and the new waitlist privacy guard). If it passes, the next step is an isolated PostgreSQL waitlist schema and integration-test design; it still must not be applied to production without a separate approval.
