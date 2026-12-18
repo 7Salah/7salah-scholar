@@ -18,6 +18,17 @@ assert.match(networkClient, /getFreshIdToken\(\)/);
 assert.match(networkClient, /type:"hello",\s*token/);
 assert.match(networkClient, /msg\.type==="hello:ack"/);
 
+assert.match(liveVoice, /let liveConnectPending = false/);
+assert.match(liveVoice, /if \(!liveConnectPending\) \{\s*void settleLiveQuota\(liveSessionStarted\)/);
+const liveReservationIndex = liveVoice.indexOf("quotaRequestId = quota.requestId;");
+const liveEarlyCloseIndex = liveVoice.indexOf("if (closed)", liveReservationIndex);
+const liveRateLimitIndex = liveVoice.indexOf("const now = Date.now();", liveReservationIndex);
+assert.ok(liveReservationIndex >= 0 && liveEarlyCloseIndex > liveReservationIndex && liveRateLimitIndex > liveEarlyCloseIndex,
+  "Live Voice must release a reservation if the socket closed while reserve RPC was pending");
+assert.match(liveVoice, /liveConnectPending = true/);
+assert.match(liveVoice, /liveConnectPending = false;\s*liveSessionStarted = true/);
+assert.match(liveVoice, /catch \(err: any\) \{\s*liveConnectPending = false;/);
+
 
 function routeBlock(method, route, nextMarker) {
   const start = source.indexOf(`app.${method}("${route}"`);
