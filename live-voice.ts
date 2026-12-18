@@ -227,7 +227,11 @@ export function createLiveVoiceWss(): WebSocketServer {
         try {
           session = await connectWithVersion("v1beta");
         } catch (betaErr: any) {
-          if (closed) return;
+          if (closed) {
+            liveConnectPending = false;
+            await settleLiveQuota(false).catch((quotaError) => console.error("[live-voice] quota release after closed provider connect failed:", quotaError));
+            return;
+          }
           console.warn("[live-voice] v1beta connect failed, trying v1alpha:", betaErr?.message || betaErr);
           session = await connectWithVersion("v1alpha");
         }
