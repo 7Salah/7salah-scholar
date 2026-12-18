@@ -28,9 +28,12 @@ const accountDeletionClient = await readFile(new URL("../src/profile/components/
 const accountRoutes = await readFile(new URL("../src/account-routes.ts", import.meta.url), "utf8");
 const accountDeletionStart = accountDeletionService.indexOf("export async function deleteAllUserFirestoreData");
 const accountDeletionNextExport = accountDeletionService.indexOf("\nexport ", accountDeletionStart + 1);
-assert.ok(accountDeletionStart >= 0 && accountDeletionNextExport > accountDeletionStart,
+const accountDeletionEnd = accountDeletionNextExport > accountDeletionStart
+  ? accountDeletionNextExport
+  : accountDeletionService.length;
+assert.ok(accountDeletionStart >= 0 && accountDeletionEnd > accountDeletionStart,
   "Account deletion service must be isolatable");
-const accountDeletionBlock = accountDeletionService.slice(accountDeletionStart, accountDeletionNextExport);
+const accountDeletionBlock = accountDeletionService.slice(accountDeletionStart, accountDeletionEnd);
 assert.match(accountDeletionBlock, /while \(true\)/,
   "Account deletion must drain user subcollections in repeated bounded batches");
 assert.match(accountDeletionBlock, /limit\(200\)/,
