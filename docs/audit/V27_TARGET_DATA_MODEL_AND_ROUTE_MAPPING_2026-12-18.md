@@ -1,0 +1,140 @@
+# V27 Target Data Model and Route Mapping — 2026-12-18
+
+## Status and boundaries
+
+Design proposal only. Branch: `upgrade/v27-progressive-experience`.
+Base reviewed: `a7ca111d59b066854b417c28f9a6b22b5eb5ecab`.
+Inventory report: `docs/audit/V27_BACKEND_AND_PERSISTENCE_INVENTORY_2026-12-18.md`.
+
+No schema migration was created or applied. No production or Supabase data was read or changed. No Firebase/Storage secrets, Edge Functions, hosting settings, or deployed services were changed. This document is not approval to perform a cutover.
+
+## 1. Existing relational foundation
+
+`src/db/schema.ts` already defines:
+- `users` keyed by internal integer ID with unique Firebase `uid`;
+- `profiles` and `student_memory`, each one-to-one with users;
+- `institutions` and `institution_members`;
+- SQL `rooms` with host, visibility, status and scheduling fields.
+
+Do not create duplicate profile, memory, institution, or user tables without first reconciling this schema. The existing `rooms` table is not a drop-in match for the richer legacy `NetworkStore.rooms` shape; it lacks venue, linked-item and legacy peer identity fields. A compatibility mapping and explicit data reconciliation are required.
+
+## 2. Proposed normalized tables
+
+Names below are proposals, not existing production objects.
+
+### Identity and relationships
+
+| Proposed table | Important columns / constraints | Replaces |
+|---|---|---|
+| `scholar_connections` | id UUID PK; requester_uid FK/logical reference to `users.uid`; recipient_uid; status CHECK pending/accepted/declined; created_at, updated_at; unique requester/recipient pair | `NetworkStore.connections` |
+| `scholar_profiles` | Prefer extending existing `profiles` only after reconciling fields: handle unique, avatar/cover references, research field, verification and moderation state | `NetworkStore.profiles` |
+| `institution_members` | Existing table; verify member_key semantics and role constraints before use | Institution membership |
+
+### Rooms and collaboration
+
+| Proposed table | Important columns / constraints | Replaces |
+|---|---|---|
+| `study_rooms` | Prefer extending existing `rooms`: legacy public ID/code, description, host UID mapping, visibility/status CHECKs, focus/duration, scheduled_at timestamptz, venue jsonb, linked_item jsonb | `NetworkStore.rooms` plus existing SQL room functionality |
+| `study_room_messages` | id UUID PK; room_id FK; sender_uid; body; attachment jsonb; created_at; bounded body/attachment validation | `roomMessages` |
+| `study_room_shared_state` | room_id PK/FK; state jsonb; updated_by_uid; updated_at; optimistic version | `roomShared` |
+| `study_room_members` (optional durable membership) | room_id, uid, joined_at, role; unique(room_id, uid); do not persist transient mic/camera state as authoritative identity | Selected membership state only |
+
+### Community
+
+| Proposed table | Important columns / constraints | Replaces |
+|---|---|---|
+| `community_posts` | id UUID PK; author_uid; kind CHECK; title/body; field; DOI/video URL; media references; pinned; created_at; moderation status | `NetworkStore.posts` |
+| `community_post_likes` | post_id, user_uid, created_at; unique(post_id,user_uid) | Embedded `likes[]` |
+| `community_post_views` | post_id, viewer_uid or privacy-preserving dedup key, viewed_at; explicit retention and anti-abuse rules | Embedded views/viewers |
+| `community_comments` | id UUID PK; post_id FK; author_uid; body; mentions jsonb or normalized mention rows; created_at | Embedded `comments[]` |
+
+### Groups, tasks and messaging
+
+| Proposed table | Important columns / constraints | Replaces |
+|---|---|---|
+| `academic_groups` | id UUID PK; creator_uid; title/field/level/university; description; visibility CHECK; invite-code hash (not plaintext); linked room ID; created_at/last_activity_at | `NetworkStore.groups` |
+| `academic_group_members` | group_id, uid or explicitly modeled legacy member mapping; role; joined_at; unique(group_id, uid); ownership-proof status | Embedded `members[]` and verified link map |
+| `group_membership_link_requests` | id UUID PK; group_id; requester_uid; legacy_member_id; status; requested_at/reviewed_at/reviewer_uid; unique pending request policy | Embedded membershipLinkRequests |
+| `academic_group_messages` | id UUID PK; group_id; sender_uid; body; created_at | `groupMessages` |
+| `academic_group_tasks` | id UUID PK; group_id; creator_uid; title/subject/due_at; challenge prompt/options; never expose correct answer in ordinary read policies; created_at/updated_at | `groupTasks` |
+| `academic_group_task_progress` | task_id, uid, completion/progress, attempts, updated_at; unique(task_id,uid); server-authoritative scoring | Embedded completedBy/verifiedProgress/attemptsBy |
+
+### Usage, feedback and waitlist
+
+Keep this domain separate from the authenticated AI request ledger already designed for the agreed AI allowance.
+
+| Proposed table | Important columns / constraints | Replaces |
+|---|---|---|
+| `search_quota_periods` | actor key (verified UID or privacy-preserving guest/IP key), UTC date, used count; unique(actor,date); atomic increment RPC | `dailyQuota` |
+| `user_activity_days` | uid, activity_date; unique(uid,date); last_seen_at; derive totals where possible | `usageStore.users.activeDays` |
+| `search_topic_events` | day, normalized topic, display topic, language, guest flag, created_at; 30-day retention; no UID unless justified | `searches[]` |
+| `waitlist_entries` | id UUID; nullable uid; normalized email or keyed hash; language; price_choice CHECK; timestamps; unique normalized identity policy | `waitlist` |
+| `product_feedback` | id UUID; topic, language, rating CHECK, bounded comment, created_at | `feedback[]` |
+| `link_reports` | id UUID; topic/source title/source URL/reason CHECK/note/language/created_at; URL validation | `linkReports[]` |
+| `media_upload_usage` | uid, UTC date, object count/bytes; unique(uid,date); atomic quota updates | `mediaUploadUsage` |
+
+IP rate limiting should use a distributed atomic limiter or gateway control, not a process-local Map. Avoid storing raw IP addresses longer than operationally necessary; define hashing, rotation and retention before implementation.
+
+## 3. Route-to-data mapping
+
+| Existing route family | Target data | Access model to implement and test |
+|---|---|---|
+| `GET/POST /api/directory`, `/api/directory/:idOrHandle`, `POST /api/directory/upsert` | Existing `users` + `profiles` or reconciled `scholar_profiles` | Public fields allowlisted; upsert only own verified UID; moderation fields server-only |
+| `/api/connections*` | `scholar_connections` | Participants read; requester creates/cancels; recipient responds; no client-selected sender UID |
+| `/api/rooms*`, `/api/sql/rooms*` | Existing `rooms` extended + `study_room_messages` + shared state | Public/private rules; host-only delete/update; invitation/group membership checked server-side |
+| `/api/community/posts*`, likes, comments, views | Community post tables | Author/moderator writes; unique likes; view abuse protection; comment ownership/moderation |
+| `/api/groups*` | Group, membership, task, progress, message tables | Verified membership enforced server-side; private reads gated; challenge answer excluded from member read responses |
+| `/api/account/quota` and research routes | Search quota and analytics tables | Atomic UTC quota reservation; guest/IP abuse limits; distinct from AI quota ledger |
+| `/api/waitlist*`, `/api/feedback`, `/api/report-link` | Waitlist, feedback, report tables | Input validation, rate limits, admin-only aggregate/report views |
+| `/api/institutions*` | Existing `institutions`, `institution_members`, durable object storage | Public read allowlist; verified admin writes; upload authorization and audit trail |
+| `/api/admin/*` | Relevant domain tables | Server-verified admin allowlist; never trust client role claims |
+
+AI endpoints and `live-voice.ts` remain governed by the separate AI quota and live-session review. Do not replace those controls as part of this schema proposal.
+
+## 4. WebSocket and uploads are separate architecture decisions
+
+### WebSocket
+
+The current server uses process-local `onlinePeers`, `roomMembers`, and invite-throttle maps. SQL persistence alone does not make live signaling multi-instance safe.
+
+Before changing hosting, choose one of:
+1. a continuously running WebSocket-capable service with shared presence/pub-sub and distributed rate limits; or
+2. a deliberate realtime redesign using a supported managed realtime service, with feature parity and authorization tests.
+
+Persist durable chat and room shared state in SQL. Keep ephemeral media presence and RTC signaling transient, authenticated, size-limited, schema-validated, and rate-limited. Do not persist raw audio/video payloads in PostgreSQL.
+
+### Uploads
+
+Replace local `uploads/` writes with durable object storage only after choosing a provider and verifying its free-tier limits, privacy settings, signed URL support, deletion behavior, and backup/export path. Enforce file size, MIME sniffing, ownership, content scanning where available, and per-account quotas. Do not assume GitHub Pages or a local server directory is durable storage.
+
+## 5. Data migration and cutover protocol
+
+1. Define a versioned schema migration with foreign keys, CHECK constraints, indexes, and RLS policies.
+2. Build deterministic import tooling that validates every record and emits counts, rejects, and checksums without printing personal data.
+3. Test imports against synthetic fixtures and an isolated CI PostgreSQL database. Never use production as a test target.
+4. Add a compatibility layer with read/write feature flags; initially keep legacy storage as source of truth.
+5. Run shadow reads and compare normalized results; do not dual-write without idempotency and reconciliation.
+6. Perform a separately approved backup and one-time import before cutover.
+7. Switch one domain at a time; monitor errors and data parity; keep a documented rollback window.
+8. Retire JSON writes only after verified backup, parity, and explicit release approval.
+
+## 6. Mandatory tests before any production cutover
+
+- Authorization matrix for anonymous, authenticated non-member, group member, room host, post author, moderator and admin.
+- Cross-account IDOR tests for every read/write/delete route.
+- Concurrent connection requests, likes, quota increments, task completion and message creation.
+- Group private-message visibility and challenge-answer redaction.
+- Room invitation and membership enforcement over both HTTP and WebSocket.
+- WebSocket payload schema/size limits, per-action throttles, reconnect/cleanup, and two-instance presence.
+- Upload ownership, MIME mismatch, oversized file, quota race, deletion and inaccessible private media.
+- Account deletion across SQL, Firebase-linked data, storage and analytics with resumable retries.
+- Search quota UTC rollover and guest/IP behavior; AI quota remains separately tested.
+- Import/export parity, backup restore and rollback rehearsal.
+
+## 7. No-cost constraint
+
+Do not promise a permanently free production architecture. Free tiers have quotas and can change. Before selecting a realtime or object-storage provider, compare current free limits with expected concurrent users, message volume, upload volume and retention. No new provider, paid resource, Supabase branch, production secret, migration, or deployment is authorized by this proposal.
+
+## 8. Immediate next engineering task
+
+Implement only a CI/local test harness and schema proposal review first. The first code migration should be limited to one low-risk domain after tests exist; do not attempt a single large rewrite of all social features.
