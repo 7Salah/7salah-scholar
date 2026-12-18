@@ -26,18 +26,20 @@ assert.match(firestoreService, /\.slice\(0, 100\)/,
 const accountDeletionService = await readFile(new URL("../src/research/firestoreService.ts", import.meta.url), "utf8");
 const accountDeletionClient = await readFile(new URL("../src/profile/components/AccountSettingsTab.tsx", import.meta.url), "utf8");
 const accountRoutes = await readFile(new URL("../src/account-routes.ts", import.meta.url), "utf8");
-const accountDeletionStart = accountDeletionService.indexOf("export async function deleteAllUserFirestoreData");
+const accountDeletionStart = accountDeletionService.indexOf("export async function deleteUserFirestoreDataFromDb");
 const accountDeletionNextExport = accountDeletionService.indexOf("\nexport ", accountDeletionStart + 1);
 const accountDeletionEnd = accountDeletionNextExport > accountDeletionStart
   ? accountDeletionNextExport
   : accountDeletionService.length;
 assert.ok(accountDeletionStart >= 0 && accountDeletionEnd > accountDeletionStart,
-  "Account deletion service must be isolatable");
+  "Account deletion database helper must be isolatable");
 const accountDeletionBlock = accountDeletionService.slice(accountDeletionStart, accountDeletionEnd);
 assert.match(accountDeletionBlock, /while \(true\)/,
   "Account deletion must drain user subcollections in repeated bounded batches");
 assert.match(accountDeletionBlock, /limit\(200\)/,
   "Account deletion must keep each Firestore batch bounded");
+assert.match(accountDeletionService, /deleteAllUserFirestoreData\(uid: string\): Promise<void>[\s\S]*deleteUserFirestoreDataFromDb\(db, uid\)/,
+  "Public account deletion entry point must delegate to the tested database helper");
 assert.doesNotMatch(accountDeletionClient, /deleteAllUserFirestoreData\(user\.uid\)[\s\S]{0,120}\} catch \{\}/,
   "Account deletion must not silently ignore Firestore cleanup failures");
 const profileDeleteFlowStart = accountDeletionClient.indexOf("const handleDeleteAccount");
