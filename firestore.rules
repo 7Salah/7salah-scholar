@@ -159,7 +159,7 @@ service cloud.firestore {
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['levelCache', 'followUps', 'studyPlan', 'brief', 'level', 'updatedAt']) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['levelCache', 'followUps', 'studyPlan', 'completedStudySteps', 'brief', 'level', 'updatedAt']) &&
           hasOwnerAccount(userId);
         allow delete: if isValidId(userId) && isValidId(briefId) && isOwner(userId);
       }
