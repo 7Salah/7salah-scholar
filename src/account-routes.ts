@@ -193,15 +193,18 @@ export function registerAccountRoutes(app: Express) {
     const uid = authRes.user.uid;
     const email = authRes.user.email;
 
-    deleteUserAnalyticsData(uid, email);
-
     try {
+      // Delete the SQL identity row first; retain analytics data if SQL is unavailable.
       await db.delete(sqlUsers).where(eq(sqlUsers.uid, uid));
-    } catch {
-      // Ignore if SQL user row does not exist or SQL is unavailable
+      deleteUserAnalyticsData(uid, email);
+      res.json({ ok: true });
+    } catch (error) {
+      console.error("[account-delete] Server-side cleanup failed; user may retry.", error);
+      res.status(503).json({
+        code: "ACCOUNT_DELETION_RETRY",
+        error: "Account deletion could not be completed. Please retry."
+      });
     }
-
-    res.json({ ok: true });
   });
 
   // ---- Waitlist ("Premium coming soon", zero payment) ----
