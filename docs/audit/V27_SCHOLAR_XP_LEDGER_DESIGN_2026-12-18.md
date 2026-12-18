@@ -25,8 +25,8 @@ The candidate SQL is in docs/audit/sql/scholar_xp_ledger_candidate.sql. It is de
 
 | Verified server event | Points | Daily event cap |
 |---|---:|---:|
-| Research saved | 5 | 5 |
-| Quiz completed | 10 | 5 |
+| Research saved | 5 | 6 |
+| Quiz completed | 15 | 6 |
 | Study deck completed | 8 | 3 |
 | Community post created | 10 | 3 |
 | Community comment created | 3 | 10 |
@@ -37,13 +37,13 @@ The candidate SQL is in docs/audit/sql/scholar_xp_ledger_candidate.sql. It is de
 
 Hard ceiling: **150 XP per UTC day**. Rewards are all-or-nothing; an event that would exceed the ceiling earns zero. The server supplies a stable source ID; the database enforces uniqueness by Firebase UID, event type, source type, and source ID.
 
-The allowlist and point values live inside PostgreSQL, not in client payloads. The RPC does not accept points or a client timestamp. The Firebase UID must come from the already-verified server authentication middleware. Only service_role may execute the RPC; its secret must remain server-side.
+The candidate preserves the existing quiz point/cap rule (15 XP, six per day) and review rule (1 XP, 100 per day); the other event mappings are candidate server-side rules and must be approved against product behavior before rollout. The allowlist and point values live inside PostgreSQL, not in client payloads. The RPC does not accept points or a client timestamp. The Firebase UID must come from the already-verified server authentication middleware. Only service_role may execute the RPC; its secret must remain server-side.
 
 ## Atomicity and access control
 
 - A per-user/day row is locked FOR UPDATE before cap checks and writes.
 - The daily activity counter and daily total are changed in the same database transaction as the ledger insert and balance update.
-- A repeated source event returns duplicate_event without changing the balance. Cap-denied source events are retained as rejected claims, so retrying the same source on a later day cannot earn points.
+- A repeated source event returns duplicate_event without changing the balance, including a duplicate that races across a UTC-day boundary. Cap-denied source events are retained as rejected claims, so retrying the same source on a later day cannot earn points. Cap-denied source events are retained as rejected claims, so retrying the same source on a later day cannot earn points.
 - RLS is enabled on all four tables. anon, authenticated, and PUBLIC receive no table or function privileges. The server's service role receives only the operations needed by the RPC.
 - Functions use invoker privileges and an empty search_path; all application tables are schema-qualified.
 - No browser or guest award endpoint is part of this design.
