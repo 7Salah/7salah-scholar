@@ -225,10 +225,10 @@ begin
      and activity_date = v_today
      and event_type = p_event_type;
 
-  update public.scholar_xp_daily_totals
-     set total_xp = total_xp + v_points,
+  update public.scholar_xp_daily_totals as daily
+     set total_xp = daily.total_xp + v_points,
          updated_at = pg_catalog.now()
-   where firebase_uid = p_firebase_uid and activity_date = v_today;
+   where daily.firebase_uid = p_firebase_uid and daily.activity_date = v_today;
 
   update public.scholar_xp_events
      set points = v_points,
