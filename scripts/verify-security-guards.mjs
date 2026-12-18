@@ -40,6 +40,17 @@ assert.match(accountDeletionBlock, /limit\(200\)/,
   "Account deletion must keep each Firestore batch bounded");
 assert.doesNotMatch(accountDeletionClient, /deleteAllUserFirestoreData\(user\.uid\)[\s\S]{0,120}\} catch \{\}/,
   "Account deletion must not silently ignore Firestore cleanup failures");
+const profileDeleteFlowStart = accountDeletionClient.indexOf("const handleDeleteAccount");
+const profileDeleteFlowEnd = accountDeletionClient.indexOf("const levelOptions", profileDeleteFlowStart);
+assert.ok(profileDeleteFlowStart >= 0 && profileDeleteFlowEnd > profileDeleteFlowStart,
+  "Profile account deletion flow must be isolatable");
+const profileDeleteFlow = accountDeletionClient.slice(profileDeleteFlowStart, profileDeleteFlowEnd);
+assert.ok(
+  profileDeleteFlow.indexOf("deleteAllUserFirestoreData(user.uid)") >= 0 &&
+  profileDeleteFlow.indexOf("deleteServerAccountData(") > profileDeleteFlow.indexOf("deleteAllUserFirestoreData(user.uid)") &&
+  profileDeleteFlow.indexOf("deleteCurrentAuthUser()") > profileDeleteFlow.indexOf("deleteServerAccountData("),
+  "Profile deletion must clean Firestore, then server data, then Firebase Auth identity"
+);
 const accountDeleteStart = accountRoutes.indexOf('app.delete("/api/account/me"');
 const accountDeleteEnd = accountRoutes.indexOf("// ---- Waitlist", accountDeleteStart);
 assert.ok(accountDeleteStart >= 0 && accountDeleteEnd > accountDeleteStart,
