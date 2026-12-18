@@ -343,7 +343,7 @@ export async function deleteUserFirestoreDataFromDb(db: Firestore, uid: string):
       // Drain in bounded batches so accounts with more than 200 records are fully processed.
       while (true) {
         const snap = await withTimeout(
-          getDocs(query(collection(db, "users", uid, sub), where("userId", "==", uid), limit(200))),
+          getDocs(query(collection(db, "users", uid, sub), limit(200))),
           FIRESTORE_TIMEOUT_MS,
           `Firestore list ${sub}`
         );
