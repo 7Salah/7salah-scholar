@@ -114,6 +114,22 @@ try {
   assert.equal(afterRelease.allocation, "trial");
   await settle(service, deadlockUid, deadlockId, true);
 
+  // A reservation left behind by a process crash remains durable and can be
+  // reconciled by a fresh server process using the same service-role RPC.
+  const restartUid = uid("process-restart");
+  const restartRequestId = id();
+  const beforeRestart = await reserve(service, restartUid, restartRequestId);
+  assert.equal(beforeRestart.allowed, true);
+  assert.equal(beforeRestart.allocation, "trial");
+  await service.end();
+
+  const restartedService = new Client({ connectionString });
+  await restartedService.connect();
+  await restartedService.query("set role service_role");
+  assert.equal(await settle(restartedService, restartUid, restartRequestId, true), true);
+  assert.equal((await reserve(restartedService, restartUid, restartRequestId)).reason, "duplicate_request");
+  await restartedService.end();
+
   // Empty feature strings are invalid.
   const invalid = await reserve(service, uid("invalid"), id(), "   ");
   assert.equal(invalid.allowed, false);
