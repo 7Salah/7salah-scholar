@@ -87,6 +87,11 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/scholar_ci
         run: node scripts/test-scholar-xp-postgres.mjs
 
+      - name: Execute isolated PostgreSQL account deletion tests
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/scholar_ci
+        run: npm run test:account-deletion-postgres
+
       - name: Build production bundle (no deployment)
         env:
           VITE_BASE_PATH: /7salah-scholar/
