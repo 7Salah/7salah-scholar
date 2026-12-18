@@ -162,3 +162,17 @@ Next gate:
 2. Design a versioned schema migration for one selected low-risk domain, with synthetic fixtures and isolated PostgreSQL tests in CI.
 3. Add route authorization and cross-account IDOR tests for that domain before implementing cutover.
 4. Keep production migrations, secrets, hosting changes, merge to `main`, and deployment blocked pending separate explicit approval.
+
+## 10. AI quota reservation recovery — safety decision
+
+An unresolved reserved AI request may remain after a process crash before the HTTP/WebSocket lifecycle can settle it. Automatically refunding every old reservation is unsafe: the provider may already have completed the operation while the server lost the settlement response. This is especially important for Live Voice, where the unit is committed once the provider session starts.
+
+Recovery policy:
+- Do not automatically expire/refund reservations based only on age.
+- Treat an old reserved row as an unresolved outcome, not proof that the provider failed.
+- Use the durable firebase_uid + request_id pair to inspect server/provider logs and reconcile the known outcome through the existing service-role-only settle_ai_request RPC: success commits; confirmed failure releases/refunds.
+- If provider outcome cannot be established, keep the reservation counted and escalate for manual review rather than granting a potentially duplicate free request.
+- Keep service-role credentials server-only; never expose a reconciliation endpoint to clients.
+- Before release, add operational monitoring for aged reservations and a documented operator runbook with bounded access, audit logging, and privacy-safe logs.
+
+A PostgreSQL integration test now checks that a reservation remains available for settlement from a fresh database client and that the idempotency key remains blocked after successful settlement. This verifies durable recovery capability; it does not simulate a real process kill or prove provider outcome reconciliation end-to-end.
