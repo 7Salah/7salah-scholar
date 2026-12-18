@@ -1,42 +1,42 @@
-# V27 AI Quota Database Topology and Settlement Review — 2026-12-17
+# V27 AI Quota Database Topology and Settlement Review — 2026-12-18
 
 ## Scope
-Read-only review of the branch AI quota wiring after the PostgreSQL CI run, plus branch-only settlement retry hardening. No production database, secrets, provider billing, Edge deployment, or public deployment was accessed or changed.
+Read-only review of the V27 branch and CI evidence. No production database, secrets, provider billing, Edge deployment, merge to main, or public deployment was accessed or changed.
 
 ## Confirmed implementation paths
-- Express AI routes use `src/ai-quota.ts`, which now calls the quota RPCs through Supabase REST using server-only `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+- Express AI routes use `src/ai-quota.ts`, which calls quota RPCs through Supabase REST using server-only `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 - The branch Edge Function uses the same environment variable names and Supabase REST RPC endpoints.
-- Both paths therefore target the same Supabase project when their server-side `SUPABASE_URL` values match.
-- The migration is under `supabase/migrations/`.
-- The CI test applies the migration to a temporary PostgreSQL 17 service container only.
+- Both paths target the same quota ledger only if their server-side `SUPABASE_URL` values resolve to the same Supabase project.
+- The migration is under `supabase/migrations/`; CI applies it to a temporary PostgreSQL 17 service container only.
 
 ## Resolved in branch — shared database client wiring
-The initial Express implementation used the general `DATABASE_URL` pool, while the Edge Function used Supabase REST. The repository example configuration identifies the server PostgreSQL database as separate from the client Supabase project, so that design did not establish one shared quota ledger.
+Express quota reservation and settlement use the same Supabase REST RPC interface as the Edge Function. This avoids using the separate application `DATABASE_URL` as a second quota ledger.
 
-The branch now routes Express quota reservation and settlement through the same Supabase REST RPC interface as the Edge Function. This removes dependence on the separate application `DATABASE_URL` for quota accounting.
+## Release blocker — server-side credentials remain unverified
+The Express backend must have `SUPABASE_URL` set to the exact project used by the Edge Function and `SUPABASE_SERVICE_ROLE_KEY` configured as a server-only secret. Actual environment values were not inspected or changed. Missing or mismatched values can cause quota-protected routes to fail closed or create inconsistent accounting across services.
 
-## Remaining release blocker — server-side credentials are not verified
-The Express backend must have `SUPABASE_URL` set to the exact same Supabase project used by the Edge Function, and `SUPABASE_SERVICE_ROLE_KEY` configured as a server-only secret. These values were not inspected or changed. If either value is missing or points to another project, quota-protected Express routes fail closed with 503 or account usage becomes inconsistent.
-
-**Required before release:** configure/verify those two server-side values in the existing backend environment, without placing the service-role key in source control or any `VITE_*` variable. Then run integration tests through both Express and Edge paths against a disposable/staging database using the same Firebase UID.
+Required before release: verify these two server-side values in the existing backend environment without exposing the service-role key in source control or any `VITE_*` variable. Then exercise both Express and Edge paths against a disposable/staging database using the same Firebase UID.
 
 ## Settlement resilience
-- Added three bounded retries for transient PostgreSQL settlement failures in the Express quota helper.
-- Live Voice now distinguishes a session that actually started from a pre-start failure, retries settlement through the shared helper, and avoids refunding a started session.
-- Added a bounded retry helper to the branch Edge Function. A settlement outage after a successful provider response leaves the reservation counted rather than incorrectly refunding it.
-- Added static regression assertions for these settlement paths.
+- Express and Edge settlement paths have bounded three-attempt retries.
+- Live Voice distinguishes a session that actually started from a pre-start failure and avoids refunding a started session.
+- Static regression assertions cover these paths.
 
-These latest edits have not yet been validated by a new GitHub Actions run. The previous successful run (294) predates these edits.
+## Release blocker — abandoned reservations
+A process crash or prolonged database outage between reservation and settlement can leave a request in `reserved` indefinitely. The schema has no lease/expiry or stale-reservation reconciliation mechanism. Such a reservation can retain a daily unit, block reuse of its idempotency key, or leave the one-time trial reserved.
 
-## Remaining operational risk — abandoned reservations
-A process crash or prolonged database outage between reservation and settlement can leave a request in `reserved` indefinitely. The current schema has no lease/expiry or stale-reservation reconciliation mechanism. Such a reservation can keep a daily unit allocated, block reuse of its idempotency key, or leave the one-time trial reserved. Add and test a safe reconciliation policy before treating refunds as fully reliable.
+Do not add a blind age-based refund: a legitimate long-running Live Voice session could still be active. A safe recovery design must define bounded request/session lifetimes, distinguish provider work that started from work that never started, preserve the one-time trial invariant, use the same lock order as reserve/settle, and include concurrency/crash-recovery tests before it is enabled.
 
-## Verification status
-- Previous CI run 294: passed on commit `477bbc1e099b1294936b2c41385767b69db6f42c`.
-- Temporary PostgreSQL 17 migration/integration tests passed on that earlier commit.
-- Settlement retry hardening commits: `6a57daf02d71722f187eb0d75a6f1d2ede3a71fb`, `1b8b57c4f4a626279b96779ed865be1c2130c0d9`, `e67a3c4e1a4e91f41de25ce55036c2a21fa33ed3`, `a4a96b249518c47892f80d0aac61e5999ad2cd23`.
-- No new CI run is currently visible for the settlement and shared-database wiring commits through `0ebc6f6e2c847f27f7063317f150aef4dca8241a`.
-- No production migration, secrets change, Edge deployment, merge to `main`, or public deployment occurred.
+## Latest verification evidence
+- GitHub Actions run 305 completed successfully on commit `39cb5c55453ec1e72674acf202038b196d78ff74`: https://github.com/7Salah/7salah-scholar/actions/runs/50179097641
+- Run 305 passed isolated PostgreSQL quota tests, production bundle build (without deployment), TypeScript, local API integration tests, and project verification checks.
+- The project verification reported 117 institutions, successful Arabic/French search, profile API checks, and security route guards.
+- Institution membership write tests were skipped because they require a separate test database.
+- The anonymous-role permission denial in the PostgreSQL test is expected and confirms the privileged RPC is not executable by anon.
+- A separate Cloudflare PR preview comment reports the Worker build for commit `39cb5c5` failed and was not deployed. The GitHub Actions success does not override that failure; its detailed Cloudflare build log has not been reviewed here.
+- Pull request #1 remains open and in Draft state. Its description explicitly lists remaining profile/RLS, messaging, guest-session, staging, and integration-test blockers: https://github.com/7Salah/7salah-scholar/pull/1
 
 ## Release decision
-**Not ready for production release.** Resolve the canonical database target, stale reservation recovery, and run the complete verification workflow on the latest branch head before considering any production migration or deployment.
+**Not ready for production release.** Resolve the abandoned-reservation policy, verify shared server-side credentials, complete cross-path integration and institution membership write tests, investigate the failed Cloudflare preview build, and close the PR's remaining security blockers. Re-run verification on the final branch head before any production migration or deployment.
+
+No production migration, secrets change, Edge deployment, merge to `main`, or public deployment was performed.
