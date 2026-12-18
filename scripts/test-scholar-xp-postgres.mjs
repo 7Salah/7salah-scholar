@@ -81,6 +81,14 @@ try {
   const capped = await award(service, capUid, "challenge_completed", "challenge", "after-cap");
   assert.equal(capped.awarded, false);
   assert.equal(capped.reason, "daily_cap_reached");
+  const rejectedReplay = await award(service, capUid, "challenge_completed", "challenge", "after-cap");
+  assert.equal(rejectedReplay.awarded, false);
+  assert.equal(rejectedReplay.reason, "duplicate_event");
+  const rejectedClaim = await service.query(
+    "select status, points, result_reason from public.scholar_xp_events where firebase_uid = $1 and source_id = $2",
+    [capUid, "after-cap"]
+  );
+  assert.deepEqual(rejectedClaim.rows[0], { status: "rejected", points: 0, result_reason: "daily_cap_reached" });
   assert.equal((await summary(capUid)).daily_xp, 150);
 
   const duplicateRaceUid = uid("duplicate-race");
