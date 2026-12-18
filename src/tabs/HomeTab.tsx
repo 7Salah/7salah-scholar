@@ -593,6 +593,64 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         )}
       </section>
 
+      {/* 7Salah Learning Path — uses existing study data, no fabricated streaks */}
+      <section
+        aria-label={lang === "ar" ? "مسارك الدراسي" : lang === "fr" ? "Votre parcours d'étude" : "Your study path"}
+        className="research-card relative overflow-hidden rounded-[22px] border border-[#D4AE74]/45 p-4 sm:p-5 space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-[10px] font-extrabold tracking-wide text-[var(--gold-text)] uppercase">
+              {lang === "ar" ? "خطوتك التالية تبدأ هنا" : lang === "fr" ? "VOTRE PROCHAINE ÉTAPE" : "YOUR NEXT STEP"}
+            </p>
+            <h2 className="text-base sm:text-lg font-extrabold text-[var(--text-primary)]">
+              {lang === "ar" ? "مسارك الدراسي" : lang === "fr" ? "Votre parcours d'étude" : "Your study path"}
+            </h2>
+          </div>
+          <span className="w-10 h-10 rounded-2xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center">
+            <GraduationCap className="w-5 h-5" aria-hidden="true" />
+          </span>
+        </div>
+        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+          {lang === "ar"
+            ? "واصل التعلم خطوة بخطوة. هذه الأرقام مأخوذة من نشاطك الدراسي المحفوظ حاليًا."
+            : lang === "fr"
+              ? "Progressez étape par étape. Ces chiffres proviennent de votre activité d'étude actuellement enregistrée."
+              : "Keep learning step by step. These figures come from your currently saved study activity."}
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] p-3">
+            <BookOpen className="w-4 h-4 text-[var(--gold-text)] mb-2" aria-hidden="true" />
+            <div className="text-xl font-extrabold tabular-nums text-[var(--text-primary)]">{history.length}</div>
+            <div className="text-[10px] sm:text-xs font-semibold text-[var(--text-secondary)]">
+              {lang === "ar" ? "ملخصات" : lang === "fr" ? "Synthèses" : "Briefs"}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] p-3">
+            <BookOpen className="w-4 h-4 text-[var(--gold-text)] mb-2" aria-hidden="true" />
+            <div className="text-xl font-extrabold tabular-nums text-[var(--text-primary)]">{deckSummary.decks}</div>
+            <div className="text-[10px] sm:text-xs font-semibold text-[var(--text-secondary)]">
+              {lang === "ar" ? "حزم دراسة" : lang === "fr" ? "Paquets" : "Decks"}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] p-3">
+            <Sparkles className="w-4 h-4 text-[var(--gold-text)] mb-2" aria-hidden="true" />
+            <div className="text-xl font-extrabold tabular-nums text-[var(--text-primary)]">{deckSummary.mastered}</div>
+            <div className="text-[10px] sm:text-xs font-semibold text-[var(--text-secondary)]">
+              {lang === "ar" ? "بطاقات متقنة" : lang === "fr" ? "Cartes maîtrisées" : "Mastered"}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button type="button" onClick={onOpenSearch} className="btn-gold-gradient min-h-[42px] flex-1 rounded-xl px-4 text-xs font-extrabold cursor-pointer">
+            {lang === "ar" ? "ابدأ جلسة تعلم" : lang === "fr" ? "Commencer à étudier" : "Start a study session"}
+          </button>
+          <button type="button" onClick={onOpenHistory} className="min-h-[42px] rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] px-4 text-xs font-bold text-[var(--text-primary)] cursor-pointer">
+            {lang === "ar" ? "عرض تقدمي" : lang === "fr" ? "Voir ma progression" : "View my progress"}
+          </button>
+        </div>
+      </section>
+
       {onOpenReels && (
         <section className="rounded-[20px] bg-gradient-to-r from-[#050A2E] via-[#0E1546] to-[#14226B] text-white p-4 border border-[#D4AE74]/45 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
