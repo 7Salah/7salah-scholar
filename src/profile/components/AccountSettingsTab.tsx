@@ -238,10 +238,9 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
     setBusyAction(true);
     try {
       await deleteServerAccountData(lang === "ar" ? "ar" : "en");
-      try {
-        const fsService = await import("../../research/firestoreService");
-        await fsService.deleteAllUserFirestoreData(user.uid);
-      } catch {}
+      const fsService = await import("../../research/firestoreService");
+      await fsService.deleteAllUserFirestoreData(user.uid);
+      // Keep the session active if Firestore cleanup fails so the user can retry safely.
       await ScholarAuth.signOut();
       onAccountDeleted?.();
       onNotify(copy.accountDeletedToast);
