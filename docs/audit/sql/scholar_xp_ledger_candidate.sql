@@ -39,7 +39,9 @@ create table if not exists public.scholar_xp_events (
   event_type text not null,
   source_type text not null,
   source_id text not null,
-  points integer not null check (points between 1 and 25),
+  points integer not null default 0 check (points between 0 and 25),
+  status text not null default 'rejected' check (status in ('awarded', 'rejected')),
+  result_reason text not null default 'pending',
   activity_date date not null,
   created_at timestamptz not null default pg_catalog.now(),
   constraint scholar_xp_events_idempotency_uq
@@ -98,6 +100,7 @@ declare
   v_daily_xp integer;
   v_event_count integer;
   v_total_xp bigint;
+  v_event_id uuid;
 begin
   if p_firebase_uid is null
      or pg_catalog.char_length(pg_catalog.btrim(p_firebase_uid)) < 1
@@ -163,6 +166,15 @@ begin
     return;
   end if;
 
+  -- Claim the source event before cap checks. Even a denied event is recorded,
+  -- so the same old source cannot be replayed on a later day for fresh XP.
+  insert into public.scholar_xp_events(
+    firebase_uid, event_type, source_type, source_id, points, status, result_reason, activity_date
+  ) values (
+    p_firebase_uid, p_event_type, p_source_type, p_source_id, 0, 'rejected', 'pending', v_today
+  )
+  returning event_id into v_event_id;
+
   insert into public.scholar_xp_daily_activity(firebase_uid, activity_date, event_type)
   values (p_firebase_uid, v_today, p_event_type)
   on conflict (firebase_uid, activity_date, event_type) do nothing;
@@ -178,6 +190,9 @@ begin
     select coalesce(b.total_xp, 0) into v_total_xp
       from public.scholar_xp_balances b
      where b.firebase_uid = p_firebase_uid;
+    update public.scholar_xp_events
+       set result_reason = 'activity_limit_reached'
+     where event_id = v_event_id;
     return query select false, 0, coalesce(v_total_xp, 0), coalesce(v_daily_xp, 0), 'activity_limit_reached'::text;
     return;
   end if;
@@ -186,6 +201,9 @@ begin
     select coalesce(b.total_xp, 0) into v_total_xp
       from public.scholar_xp_balances b
      where b.firebase_uid = p_firebase_uid;
+    update public.scholar_xp_events
+       set result_reason = 'daily_cap_reached'
+     where event_id = v_event_id;
     return query select false, 0, coalesce(v_total_xp, 0), coalesce(v_daily_xp, 0), 'daily_cap_reached'::text;
     return;
   end if;
@@ -203,11 +221,11 @@ begin
          updated_at = pg_catalog.now()
    where firebase_uid = p_firebase_uid and activity_date = v_today;
 
-  insert into public.scholar_xp_events(
-    firebase_uid, event_type, source_type, source_id, points, activity_date
-  ) values (
-    p_firebase_uid, p_event_type, p_source_type, p_source_id, v_points, v_today
-  );
+  update public.scholar_xp_events
+     set points = v_points,
+         status = 'awarded',
+         result_reason = 'awarded'
+   where event_id = v_event_id;
 
   insert into public.scholar_xp_balances(firebase_uid, total_xp)
   values (p_firebase_uid, v_points)
