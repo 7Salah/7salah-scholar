@@ -28,6 +28,13 @@ assert.ok(liveReservationIndex >= 0 && liveEarlyCloseIndex > liveReservationInde
 assert.match(liveVoice, /liveConnectPending = true/);
 assert.match(liveVoice, /liveConnectPending = false;\s*liveSessionStarted = true/);
 assert.match(liveVoice, /catch \(err: any\) \{\s*liveConnectPending = false;/);
+const liveProviderFallbackStart = liveVoice.indexOf("} catch (betaErr: any) {");
+const liveProviderFallbackEnd = liveVoice.indexOf("session = await connectWithVersion(\"v1alpha\");", liveProviderFallbackStart);
+assert.ok(liveProviderFallbackStart >= 0 && liveProviderFallbackEnd > liveProviderFallbackStart,
+  "Live Voice provider fallback branch must be present");
+const liveProviderFallback = liveVoice.slice(liveProviderFallbackStart, liveProviderFallbackEnd);
+assert.match(liveProviderFallback, /if \(closed\) \{\s*liveConnectPending = false;\s*await settleLiveQuota\(false\)/,
+  "Closed socket during failed primary provider connect must release its pending quota reservation");
 
 
 function routeBlock(method, route, nextMarker) {
