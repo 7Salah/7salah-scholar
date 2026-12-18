@@ -98,6 +98,15 @@ jobs:
       - name: TypeScript static check
         run: npm run lint
 
+      - name: Setup Java for Firebase Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Firestore rules and account-deletion Emulator tests
+        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-7salah-scholar "npm run test:firestore-emulator"
+
       # Keep CI isolated from PostgreSQL. The API performs a cold-boot institution sync
       # when a database is configured; production database credentials must never be injected here.
       - name: Start local API for integration tests
