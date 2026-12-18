@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../server.ts", import.meta.url), "utf8");
+const firestoreRules = await readFile(new URL("../firestore.rules", import.meta.url), "utf8");
+const firestoreService = await readFile(new URL("../src/research/firestoreService.ts", import.meta.url), "utf8");
 const usageAnalytics = await readFile(new URL("../src/usage-analytics.ts", import.meta.url), "utf8");
 const networkClient = await readFile(new URL("../network.js", import.meta.url), "utf8");
 const roomsClient = await readFile(new URL("../rooms.js", import.meta.url), "utf8");
@@ -14,6 +16,11 @@ const discoverClient = await readFile(new URL("../discover.js", import.meta.url)
 const rankClient = await readFile(new URL("../rank.js", import.meta.url), "utf8");
 const socialClient = await readFile(new URL("../social.js", import.meta.url), "utf8");
 const chatService = await readFile(new URL("../src/lib/supabaseChat.ts", import.meta.url), "utf8");
+assert.match(firestoreRules, /'completedStudySteps'/, "Firestore saved briefs must allow completedStudySteps");
+assert.match(firestoreRules, /completedStudySteps is list && data\.completedStudySteps\.size\(\) <= 100/,
+  "Firestore must bound completedStudySteps to the client-supported maximum");
+assert.match(firestoreService, /\.slice\(0, 100\)/,
+  "Saved-brief client payload must keep completedStudySteps within the rules limit");
 assert.match(networkClient, /getFreshIdToken\(\)/);
 assert.match(networkClient, /type:"hello",\s*token/);
 assert.match(networkClient, /msg\.type==="hello:ack"/);
