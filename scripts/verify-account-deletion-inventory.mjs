@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const sourceRoot = new URL("../src/", import.meta.url);
+const projectRoot = fileURLToPath(new URL("../", import.meta.url));
+const sourceRoot = join(projectRoot, "src");
 const servicePath = new URL("../src/research/firestoreService.ts", import.meta.url);
 const service = await readFile(servicePath, "utf8");
 const rules = await readFile(new URL("../firestore.rules", import.meta.url), "utf8");
@@ -24,7 +26,7 @@ async function collectSourceFiles(directory) {
 const files = await collectSourceFiles(sourceRoot);
 const sourceFiles = await Promise.all(files.map(async (path) => ({
   path,
-  relativePath: relative(new URL("../", import.meta.url).pathname, path),
+  relativePath: relative(projectRoot, path),
   content: await readFile(path, "utf8")
 })));
 
