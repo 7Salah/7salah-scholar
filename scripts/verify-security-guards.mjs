@@ -58,7 +58,18 @@ const accountDeleteEnd = accountRoutes.indexOf("// ---- Waitlist", accountDelete
 assert.ok(accountDeleteStart >= 0 && accountDeleteEnd > accountDeleteStart,
   "Account deletion route must be isolatable");
 const accountDeleteRoute = accountRoutes.slice(accountDeleteStart, accountDeleteEnd);
-assert.match(accountDeleteRoute, /await db\.delete\(sqlUsers\)/);
+const sqlAccountDeleteStart = accountRoutes.indexOf("export async function deleteSqlAccountData");
+const sqlAccountDeleteEnd = accountRoutes.indexOf("\\n}", sqlAccountDeleteStart);
+assert.ok(sqlAccountDeleteStart >= 0 && sqlAccountDeleteEnd > sqlAccountDeleteStart,
+  "SQL account deletion helper must be isolatable");
+const sqlAccountDeleteHelper = accountRoutes.slice(sqlAccountDeleteStart, sqlAccountDeleteEnd);
+assert.match(sqlAccountDeleteHelper, /db\.transaction\(async \(tx\)/,
+  "SQL account deletion must use one transaction");
+assert.match(sqlAccountDeleteHelper, /tx\.delete\(institutionMembers\).*memberKey, uid/,
+  "SQL account deletion must remove Firebase-UID keyed institution memberships");
+assert.match(sqlAccountDeleteHelper, /tx\.delete\(sqlUsers\).*sqlUsers\.uid, uid/,
+  "SQL account deletion must remove the SQL identity row");
+assert.match(accountDeleteRoute, /await deleteSqlAccountData\(uid\)/);
 assert.match(accountDeleteRoute, /deleteUserAnalyticsData\(uid, email\)/);
 assert.match(accountDeleteRoute, /res\.status\(503\)\.json\([\s\S]*ACCOUNT_DELETION_RETRY/);
 assert.doesNotMatch(accountDeleteRoute, /catch \{\s*\/\/ Ignore if SQL user row/);
