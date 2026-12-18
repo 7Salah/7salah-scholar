@@ -53,7 +53,7 @@ service cloud.firestore {
 
     function isValidSavedBrief(data, userId, briefId) {
       return data.keys().hasAll(['id', 'userId', 'topic', 'language', 'timeWindow', 'level', 'brief', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'userId', 'topic', 'language', 'timeWindow', 'level', 'briefCreatedAt', 'brief', 'levelCache', 'followUps', 'studyPlan', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'topic', 'language', 'timeWindow', 'level', 'briefCreatedAt', 'brief', 'levelCache', 'followUps', 'studyPlan', 'completedStudySteps', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         data.id == briefId &&
         isValidId(data.userId) &&
@@ -68,6 +68,7 @@ service cloud.firestore {
         (!('levelCache' in data) || data.levelCache is map) &&
         (!('followUps' in data) || (data.followUps is list && data.followUps.size() <= 50 && (data.followUps.size() == 0 || data.followUps[0] is map))) &&
         (!('studyPlan' in data) || data.studyPlan is map) &&
+        (!('completedStudySteps' in data) || (data.completedStudySteps is list && data.completedStudySteps.size() <= 100)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
