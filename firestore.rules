@@ -145,7 +145,7 @@ service cloud.firestore {
       // ---- /users/{userId}/briefs/{briefId} ----
       match /briefs/{briefId} {
         allow get: if isValidId(userId) && isValidId(briefId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isOwner(userId);
         allow create: if isValidId(userId) && isValidId(briefId) &&
           isOwner(userId) &&
           isValidSavedBrief(incoming(), userId, briefId) &&
@@ -167,7 +167,7 @@ service cloud.firestore {
       // ---- /users/{userId}/feedback/{feedbackId} ----
       match /feedback/{feedbackId} {
         allow get: if isValidId(userId) && isValidId(feedbackId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isOwner(userId);
         allow create: if isValidId(userId) && isValidId(feedbackId) &&
           isOwner(userId) &&
           isValidFeedback(incoming(), userId, feedbackId) &&
@@ -180,7 +180,7 @@ service cloud.firestore {
       // ---- /users/{userId}/linkReports/{reportId} ----
       match /linkReports/{reportId} {
         allow get: if isValidId(userId) && isValidId(reportId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isOwner(userId);
         allow create: if isValidId(userId) && isValidId(reportId) &&
           isOwner(userId) &&
           isValidLinkReport(incoming(), userId, reportId) &&
