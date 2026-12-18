@@ -61,8 +61,8 @@ assert.match(service, /while \(true\)\s*\{[\s\S]*?if \(snap\.empty\) break;/,
   "Account deletion must continue paging until an inventoried subcollection is empty");
 assert.match(
   service,
-  /getDocs\(query\(collection\(db, "users", uid, sub\), where\("userId", "==", uid\), limit\(200\)\)\)/,
-  "Account deletion must query only the current user's records in bounded batches"
+  /getDocs\\(query\\(collection\\(db, "users", uid, sub\\), limit\\(200\\)\\)\\)/,
+  "Account deletion must enumerate every document under the authenticated user's subcollection in bounded batches"
 );
 assert.match(service, /snap\.docs\.forEach\(\(d\) => batch\.delete\(d\.ref\)\)/,
   "Account deletion must enqueue every document in the selected batch");
