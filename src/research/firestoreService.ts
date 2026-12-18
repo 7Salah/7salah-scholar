@@ -338,12 +338,14 @@ export async function deleteAllUserFirestoreData(uid: string): Promise<void> {
   for (const sub of ["briefs", "feedback", "linkReports"] as const) {
     const subPath = `users/${uid}/${sub}`;
     try {
-      const snap = await withTimeout(
-        getDocs(query(collection(db, "users", uid, sub), where("userId", "==", uid), limit(200))),
-        FIRESTORE_TIMEOUT_MS,
-        `Firestore list ${sub}`
-      );
-      if (!snap.empty) {
+      // Drain in bounded batches so accounts with more than 200 records are fully processed.
+      while (true) {
+        const snap = await withTimeout(
+          getDocs(query(collection(db, "users", uid, sub), where("userId", "==", uid), limit(200))),
+          FIRESTORE_TIMEOUT_MS,
+          `Firestore list ${sub}`
+        );
+        if (snap.empty) break;
         const batch = writeBatch(db);
         snap.docs.forEach((d) => batch.delete(d.ref));
         await withTimeout(batch.commit(), FIRESTORE_TIMEOUT_MS, `Firestore delete ${sub}`);
