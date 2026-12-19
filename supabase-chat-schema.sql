@@ -1,12 +1,24 @@
 -- ============================================================================
--- 7Salah Scholar — Real-Time Chat & Account Type Schema (Supabase PostgreSQL)
--- Run in Supabase -> SQL Editor (idempotent migration, safe to re-run).
--- Supports: Student vs Institution accounts, RLS, Role/Badge Protection,
--- Institution Verification Requests, Quick Replies, Categories, and Realtime.
+-- 7Salah Scholar — Complete Real-Time Chat & Account Type Schema (Supabase)
+-- Run in Supabase -> SQL Editor (self-contained & idempotent migration).
+-- Authentication: Uses Supabase Auth (auth.uid() UUID), matching src/lib/supabaseChat.ts.
 -- ============================================================================
 
--- 1. Extend profiles with Student vs Institution account distinctions
-ALTER TABLE IF EXISTS public.profiles
+-- 1. Base Profiles Table (self-contained; creates table if schema.sql was not run first)
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  username text UNIQUE NOT NULL CHECK (username ~ '^[a-z0-9_]{3,20}$'),
+  name text,
+  bio text CHECK (bio IS NULL OR char_length(bio) <= 300),
+  field text,
+  university text,
+  avatar_url text,
+  verified boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Extend profiles with Student vs Institution account distinctions
+ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS account_type text NOT NULL DEFAULT 'student',
   ADD COLUMN IF NOT EXISTS institution_category text,
   ADD COLUMN IF NOT EXISTS institution_verified boolean NOT NULL DEFAULT false,
@@ -34,21 +46,54 @@ BEGIN
   END IF;
 END $$;
 
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "read" ON public.profiles;
+DROP POLICY IF EXISTS "profiles_select_all" ON public.profiles;
+CREATE POLICY "profiles_select_all" ON public.profiles
+  FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "profiles_insert_own_student" ON public.profiles;
+CREATE POLICY "profiles_insert_own_student" ON public.profiles
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    id = auth.uid()
+    AND account_type = 'student'
+    AND verified = false
+    AND institution_verified = false
+    AND is_professor = false
+  );
+
+DROP POLICY IF EXISTS "upd own" ON public.profiles;
+DROP POLICY IF EXISTS "profiles_update_own" ON public.profiles;
+CREATE POLICY "profiles_update_own" ON public.profiles
+  FOR UPDATE TO authenticated
+  USING (id = auth.uid())
+  WITH CHECK (id = auth.uid());
+
 -- Strictly protect role and verification columns from direct client-side updates
 REVOKE UPDATE ON public.profiles FROM authenticated;
 GRANT UPDATE (name, bio, field, university, avatar_url, faculty) ON public.profiles TO authenticated;
 
+-- Uses SECURITY INVOKER + session_user + JWT role so client calls can never bypass via owner identity
 CREATE OR REPLACE FUNCTION public.guard_profile_privilege_columns()
 RETURNS trigger
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public
 AS $$
 DECLARE
   jwt_role text := coalesce(current_setting('request.jwt.claim.role', true), '');
+  raw_claims text := nullif(current_setting('request.jwt.claims', true), '');
 BEGIN
-  -- Allow server/service_role and SQL editor superuser/postgres migrations
-  IF jwt_role IN ('service_role', 'supabase_admin') OR current_user IN ('postgres', 'supabase_admin') THEN
+  IF jwt_role = '' AND raw_claims IS NOT NULL THEN
+    jwt_role := coalesce(raw_claims::jsonb->>'role', '');
+  END IF;
+
+  -- Allow service_role API requests or direct SQL Editor/migrations (no PostgREST JWT)
+  IF jwt_role IN ('service_role', 'supabase_admin')
+     OR (jwt_role = '' AND session_user IN ('postgres', 'supabase_admin')) THEN
     RETURN NEW;
   END IF;
 
@@ -77,7 +122,7 @@ CREATE TRIGGER trg_guard_profile_privilege_columns
   FOR EACH ROW
   EXECUTE FUNCTION public.guard_profile_privilege_columns();
 
--- Update signup trigger so new users ALWAYS default to 'student' (never self-elevated to institution)
+-- Auto-create safe student profile whenever a new user registers in Supabase Auth
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -106,6 +151,12 @@ BEGIN
 
   RETURN new;
 END $$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_new_user();
 
 -- 2. Controlled Institution Verification Requests (cannot self-approve)
 CREATE TABLE IF NOT EXISTS public.institution_verification_requests (
@@ -226,7 +277,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_conversation_created_at
 CREATE INDEX IF NOT EXISTS idx_messages_user_id
   ON public.messages(user_id);
 
--- 6. Security Definer Membership Helper
+-- 6. Security Definer Membership & Admin Helpers
 CREATE OR REPLACE FUNCTION public.is_conversation_member(cid uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -242,10 +293,30 @@ AS $$
   );
 $$;
 
--- 7. Strict Row Level Security Policies
+CREATE OR REPLACE FUNCTION public.is_conversation_admin(cid uuid)
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.conversation_members
+    WHERE conversation_id = cid
+      AND user_id = auth.uid()
+      AND role = 'admin'
+  );
+$$;
+
+-- 7. Strict Row Level Security Policies & Column Privileges
 ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.conversation_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
+
+-- Conversations: readable by members or public groups; editable ONLY by conversation admin (safe fields only)
+REVOKE UPDATE ON public.conversations FROM authenticated;
+GRANT UPDATE (title, category, is_public, welcome_message) ON public.conversations TO authenticated;
 
 DROP POLICY IF EXISTS "conv read" ON public.conversations;
 DROP POLICY IF EXISTS "conv_select_member" ON public.conversations;
@@ -253,28 +324,73 @@ CREATE POLICY "conv_select_member" ON public.conversations
   FOR SELECT TO authenticated
   USING (public.is_conversation_member(id) OR (kind = 'group' AND is_public = true));
 
+DROP POLICY IF EXISTS "conv update" ON public.conversations;
 DROP POLICY IF EXISTS "conv_update_member" ON public.conversations;
-CREATE POLICY "conv_update_member" ON public.conversations
+DROP POLICY IF EXISTS "conv_update_admin" ON public.conversations;
+CREATE POLICY "conv_update_admin" ON public.conversations
   FOR UPDATE TO authenticated
-  USING (public.is_conversation_member(id))
-  WITH CHECK (public.is_conversation_member(id));
+  USING (public.is_conversation_admin(id))
+  WITH CHECK (public.is_conversation_admin(id));
 
+-- Conversation Members: self-update restricted strictly to last_read_at (role escalation blocked)
+REVOKE UPDATE ON public.conversation_members FROM authenticated;
+GRANT UPDATE (last_read_at) ON public.conversation_members TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.guard_conversation_member_update()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  jwt_role text := coalesce(current_setting('request.jwt.claim.role', true), '');
+  raw_claims text := nullif(current_setting('request.jwt.claims', true), '');
+BEGIN
+  IF jwt_role = '' AND raw_claims IS NOT NULL THEN
+    jwt_role := coalesce(raw_claims::jsonb->>'role', '');
+  END IF;
+
+  IF jwt_role IN ('service_role', 'supabase_admin')
+     OR (jwt_role = '' AND session_user IN ('postgres', 'supabase_admin')) THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.role IS DISTINCT FROM OLD.role
+     OR NEW.conversation_id IS DISTINCT FROM OLD.conversation_id
+     OR NEW.user_id IS DISTINCT FROM OLD.user_id
+     OR NEW.joined_at IS DISTINCT FROM OLD.joined_at THEN
+    RAISE EXCEPTION 'Unauthorized: only last_read_at may be updated by members';
+  END IF;
+
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS trg_guard_conversation_member_update ON public.conversation_members;
+CREATE TRIGGER trg_guard_conversation_member_update
+  BEFORE UPDATE ON public.conversation_members
+  FOR EACH ROW
+  EXECUTE FUNCTION public.guard_conversation_member_update();
+
+DROP POLICY IF EXISTS "mem read" ON public.conversation_members;
 DROP POLICY IF EXISTS "cm_select_member" ON public.conversation_members;
 CREATE POLICY "cm_select_member" ON public.conversation_members
   FOR SELECT TO authenticated
   USING (public.is_conversation_member(conversation_id));
 
+DROP POLICY IF EXISTS "mem update self" ON public.conversation_members;
 DROP POLICY IF EXISTS "cm_update_self" ON public.conversation_members;
 CREATE POLICY "cm_update_self" ON public.conversation_members
   FOR UPDATE TO authenticated
   USING (user_id = auth.uid())
   WITH CHECK (user_id = auth.uid());
 
+DROP POLICY IF EXISTS "mem leave" ON public.conversation_members;
 DROP POLICY IF EXISTS "cm_delete_self" ON public.conversation_members;
 CREATE POLICY "cm_delete_self" ON public.conversation_members
   FOR DELETE TO authenticated
   USING (user_id = auth.uid());
 
+-- Messages: clients can ONLY insert ('text', 'quick_reply') with empty metadata '{}'
 DROP POLICY IF EXISTS "msg read" ON public.messages;
 DROP POLICY IF EXISTS "msg_select_member" ON public.messages;
 CREATE POLICY "msg_select_member" ON public.messages
@@ -285,7 +401,12 @@ DROP POLICY IF EXISTS "msg send" ON public.messages;
 DROP POLICY IF EXISTS "msg_insert_member" ON public.messages;
 CREATE POLICY "msg_insert_member" ON public.messages
   FOR INSERT TO authenticated
-  WITH CHECK (user_id = auth.uid() AND public.is_conversation_member(conversation_id));
+  WITH CHECK (
+    user_id = auth.uid()
+    AND public.is_conversation_member(conversation_id)
+    AND msg_type IN ('text', 'quick_reply')
+    AND metadata = '{}'::jsonb
+  );
 
 DROP POLICY IF EXISTS "msg del" ON public.messages;
 DROP POLICY IF EXISTS "msg_delete_own" ON public.messages;

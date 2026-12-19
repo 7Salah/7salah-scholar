@@ -13,6 +13,7 @@ import {
   where,
   writeBatch
 } from "firebase/firestore";
+import type { Firestore } from "firebase/firestore";
 import type { User } from "firebase/auth";
 import { getDb, handleFirestoreError, OperationType, withTimeout } from "../lib/firebase";
 import {
@@ -107,7 +108,10 @@ export async function loadUserBriefsFromFirestore(uid: string): Promise<HistoryE
           brief: d.brief as ResearchBrief,
           levelCache: (d.levelCache || {}) as HistoryEntry["levelCache"],
           followUps: Array.isArray(d.followUps) ? d.followUps : [],
-          studyPlan: d.studyPlan || null
+          studyPlan: d.studyPlan || null,
+          completedStudySteps: Array.isArray(d.completedStudySteps)
+            ? (d.completedStudySteps.filter((n: unknown) => Number.isInteger(n) && Number(n) > 0) as number[])
+            : []
         });
       }
     });
@@ -129,6 +133,9 @@ export async function saveUserBriefToFirestore(uid: string, entry: HistoryEntry)
     const cleanLevelCache = stripUndefined(entry.levelCache || {});
     const cleanFollowUps = stripUndefined((entry.followUps || []).slice(-50));
     const cleanStudyPlan = entry.studyPlan ? stripUndefined(entry.studyPlan) : undefined;
+    const cleanCompletedStudySteps = Array.from(
+      new Set((entry.completedStudySteps || []).filter((n) => Number.isInteger(n) && n > 0))
+    ).slice(0, 100);
 
     if (!snap.exists()) {
       const payload: Record<string, unknown> = {
@@ -142,6 +149,7 @@ export async function saveUserBriefToFirestore(uid: string, entry: HistoryEntry)
         brief: cleanBrief,
         levelCache: cleanLevelCache,
         followUps: cleanFollowUps,
+        completedStudySteps: cleanCompletedStudySteps,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       };
@@ -155,6 +163,7 @@ export async function saveUserBriefToFirestore(uid: string, entry: HistoryEntry)
         level: entry.brief.level || "student",
         levelCache: cleanLevelCache,
         followUps: cleanFollowUps,
+        completedStudySteps: cleanCompletedStudySteps,
         updatedAt: serverTimestamp()
       };
       if (cleanStudyPlan) {
@@ -329,17 +338,20 @@ export async function saveLinkReportToFirestore(
   }
 }
 
-export async function deleteAllUserFirestoreData(uid: string): Promise<void> {
-  const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
-  for (const sub of ["briefs", "feedback", "linkReports"] as const) {
+export const USER_OWNED_FIRESTORE_SUBCOLLECTIONS = ["briefs", "feedback", "linkReports"] as const;
+
+export async function deleteUserFirestoreDataFromDb(db: Firestore, uid: string): Promise<void> {
+  for (const sub of USER_OWNED_FIRESTORE_SUBCOLLECTIONS) {
     const subPath = `users/${uid}/${sub}`;
     try {
-      const snap = await withTimeout(
-        getDocs(query(collection(db, "users", uid, sub), where("userId", "==", uid), limit(200))),
-        FIRESTORE_TIMEOUT_MS,
-        `Firestore list ${sub}`
-      );
-      if (!snap.empty) {
+      // Drain in bounded batches so accounts with more than 200 or legacy records (without userId) are fully deleted.
+      while (true) {
+        const snap = await withTimeout(
+          getDocs(query(collection(db, "users", uid, sub), limit(200))),
+          FIRESTORE_TIMEOUT_MS,
+          `Firestore list ${sub}`
+        );
+        if (snap.empty) break;
         const batch = writeBatch(db);
         snap.docs.forEach((d) => batch.delete(d.ref));
         await withTimeout(batch.commit(), FIRESTORE_TIMEOUT_MS, `Firestore delete ${sub}`);
@@ -363,4 +375,9 @@ export async function deleteAllUserFirestoreData(uid: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
   }
+}
+
+export async function deleteAllUserFirestoreData(uid: string): Promise<void> {
+  const db = await withTimeout(getDb(), FIRESTORE_TIMEOUT_MS, "Firestore init");
+  await deleteUserFirestoreDataFromDb(db, uid);
 }

@@ -16,6 +16,8 @@ import {
 } from "./db/schema.ts";
 import { getOrCreateUser, isSqlAdmin } from "./db/users.ts";
 import { adminAuth } from "./lib/firebase-admin.ts";
+import { isDisposableEmail } from "./lib/disposable-emails.ts";
+import { createInstitutionMembershipHandlers } from "./lib/institutionMembershipAuthz.ts";
 import { requireAuth, type AuthRequest } from "./middleware/auth.ts";
 import { seedInstitutions } from "../scripts/seed-institutions.ts";
 
@@ -471,7 +473,8 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const communeFilter = cleanText(req.query.commune, 80);
       const communeNorm = normalizeSearchText(communeFilter);
       const featuredParam = cleanText(req.query.featured, 10);
-      const memberKey = cleanText(req.query.memberKey, 120);
+      const fbUser = await resolveOptionalFirebaseUser(req);
+      const verifiedMemberKey = fbUser?.uid || "";
 
       let usedFallback = false;
       let allRowsRaw: Array<typeof institutions.$inferSelect | (typeof COMPILED_INSTITUTIONS)[number]> = [];
@@ -500,12 +503,12 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const allRows = allRowsRaw.map((row) => enrichInstitutionGeo(row));
 
       let joinedIds = new Set<number>();
-      if (memberKey && !usedFallback && isDatabaseConfigured()) {
+      if (verifiedMemberKey && !usedFallback && isDatabaseConfigured()) {
         try {
           const mRows = await db
             .select({ institutionId: institutionMembers.institutionId })
             .from(institutionMembers)
-            .where(eq(institutionMembers.memberKey, memberKey));
+            .where(eq(institutionMembers.memberKey, verifiedMemberKey));
           joinedIds = new Set(mRows.map((x) => x.institutionId));
         } catch {
           joinedIds = new Set<number>();
@@ -739,9 +742,20 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         return;
       }
 
-      const memberKey = cleanText(req.query.memberKey, 120);
+      const fbUser = await resolveOptionalFirebaseUser(req);
+      const verifiedMemberKey = fbUser?.uid || "";
 
-      let sqlMembers: Array<typeof institutionMembers.$inferSelect> = [];
+      let sqlMembers: Array<{
+        id: number;
+        institutionId: number;
+        memberName: string;
+        memberHandle: string;
+        academicLevel: string | null;
+        faculty: string | null;
+        role: string;
+        createdAt: Date | null;
+      }> = [];
+      let joined = false;
       let sqlProfiles: Array<{
         id: number;
         name: string;
@@ -755,9 +769,18 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
 
       if (!usedFallback && isDatabaseConfigured()) {
         try {
-          [sqlMembers, sqlProfiles, sqlRooms] = await Promise.all([
+          const [memberRows, profileRows, roomRows, ownMembershipRows] = await Promise.all([
             db
-              .select()
+              .select({
+                id: institutionMembers.id,
+                institutionId: institutionMembers.institutionId,
+                memberName: institutionMembers.memberName,
+                memberHandle: institutionMembers.memberHandle,
+                academicLevel: institutionMembers.academicLevel,
+                faculty: institutionMembers.faculty,
+                role: institutionMembers.role,
+                createdAt: institutionMembers.createdAt
+              })
               .from(institutionMembers)
               .where(eq(institutionMembers.institutionId, inst.id))
               .orderBy(desc(institutionMembers.createdAt))
@@ -780,8 +803,24 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
               .from(studyRooms)
               .where(and(eq(studyRooms.institutionId, inst.id), eq(studyRooms.visibility, "public")))
               .orderBy(desc(studyRooms.createdAt))
-              .limit(30)
+              .limit(30),
+            verifiedMemberKey
+              ? db
+                  .select({ id: institutionMembers.id })
+                  .from(institutionMembers)
+                  .where(
+                    and(
+                      eq(institutionMembers.institutionId, inst.id),
+                      eq(institutionMembers.memberKey, verifiedMemberKey)
+                    )
+                  )
+                  .limit(1)
+              : Promise.resolve([])
           ]);
+          sqlMembers = memberRows;
+          sqlProfiles = profileRows;
+          sqlRooms = roomRows;
+          joined = ownMembershipRows.length > 0;
         } catch {
           // Serve profile with local/network data cleanly if auxiliary SQL tables fail
         }
@@ -800,8 +839,6 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const netGroups = networkBridge ? networkBridge.getGroups().filter((g) => g.visibility === "public" && matchInstName(g.university)) : [];
       const netRooms = networkBridge ? networkBridge.getRooms().filter((r) => r.visibility === "public" && (matchInstName(r.field) || matchInstName(r.description) || matchInstName(r.title))) : [];
       const netPosts = networkBridge ? networkBridge.getPosts().filter((p) => matchInstName(p.authorUniversity)) : [];
-
-      const joined = Boolean(memberKey && sqlMembers.some((m) => m.memberKey === memberKey));
 
       if (usedFallback) {
         res.setHeader("X-Directory-Source", "local-fallback");
@@ -822,150 +859,173 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
     }
   });
 
-  // POST /api/institutions/:idOrSlug/join — Join institution (and optionally bind to student profile)
-  app.post("/api/institutions/:idOrSlug/join", async (req, res) => {
-    try {
-      const inst = await findInstitution(req.params.idOrSlug);
-      if (!inst) {
-        res.status(404).json({ error: "Institution not found" });
-        return;
-      }
+  const membershipHandlers = createInstitutionMembershipHandlers({
+    verifyIdToken: (token) => adminAuth.verifyIdToken(token),
+    isDisposableEmail,
+    findInstitution: async (idOrSlug) => {
+      const row = await findInstitution(idOrSlug);
+      return row ? { ...row } : null;
+    },
+    joinInstitution: async ({
+      institution,
+      memberKey,
+      memberName,
+      memberHandle,
+      academicLevel,
+      faculty,
+      setAsPrimary,
+      actor
+    }) => {
+      return await db.transaction(async (tx) => {
+        // Lock parent institution row so concurrent join/leave transactions serialize member_count updates.
+        await tx
+          .select({ id: institutions.id })
+          .from(institutions)
+          .where(eq(institutions.id, institution.id))
+          .for("update");
 
-      const fbUser = await resolveOptionalFirebaseUser(req);
-      const memberKey = cleanText(fbUser?.uid || req.body?.memberKey, 120);
-      if (!memberKey) {
-        res.status(400).json({ error: "memberKey or authenticated session is required" });
-        return;
-      }
-
-      const memberName = cleanText(req.body?.memberName || (fbUser as any)?.name || "Scholar", 80);
-      const memberHandle = cleanText(req.body?.memberHandle || "scholar", 40).toLowerCase() || "scholar";
-      const academicLevel = cleanText(req.body?.academicLevel || "", 32);
-      const faculty = cleanText(req.body?.faculty || "", 140);
-
-      await db
-        .insert(institutionMembers)
-        .values({
-          institutionId: inst.id,
-          memberKey,
-          memberName,
-          memberHandle,
-          academicLevel,
-          faculty,
-          role: "member"
-        })
-        .onConflictDoUpdate({
-          target: [institutionMembers.institutionId, institutionMembers.memberKey],
-          set: {
+        await tx
+          .insert(institutionMembers)
+          .values({
+            institutionId: institution.id,
+            memberKey,
             memberName,
             memberHandle,
-            ...(academicLevel ? { academicLevel } : {}),
-            ...(faculty ? { faculty } : {})
-          }
-        });
-
-      const [{ total }] = await db
-        .select({ total: count() })
-        .from(institutionMembers)
-        .where(eq(institutionMembers.institutionId, inst.id));
-
-      const [updated] = await db
-        .update(institutions)
-        .set({ memberCount: Number(total), updatedAt: new Date() })
-        .where(eq(institutions.id, inst.id))
-        .returning();
-
-      if (fbUser && req.body?.setAsPrimary !== false) {
-        const userRow = await getOrCreateUser(fbUser.uid, fbUser.email || "", memberName);
-        await db
-          .insert(profiles)
-          .values({
-            userId: userRow.id,
-            name: memberName,
-            university: inst.nameAr,
-            institutionId: inst.id,
-            faculty,
             academicLevel,
-            updatedAt: new Date()
+            faculty,
+            role: "member"
           })
           .onConflictDoUpdate({
-            target: profiles.userId,
+            target: [institutionMembers.institutionId, institutionMembers.memberKey],
             set: {
-              university: inst.nameAr,
-              institutionId: inst.id,
-              ...(faculty ? { faculty } : {}),
+              memberName,
+              memberHandle,
               ...(academicLevel ? { academicLevel } : {}),
-              updatedAt: new Date()
+              ...(faculty ? { faculty } : {})
             }
           });
-        await db
-          .insert(studentMemory)
-          .values({
-            userId: userRow.id,
-            university: inst.nameAr,
-            institutionId: inst.id,
-            faculty,
-            academicLevel,
-            updatedAt: new Date()
-          })
-          .onConflictDoUpdate({
-            target: studentMemory.userId,
-            set: {
-              university: inst.nameAr,
-              institutionId: inst.id,
-              ...(faculty ? { faculty } : {}),
-              ...(academicLevel ? { academicLevel } : {}),
+
+        const [{ total }] = await tx
+          .select({ total: count() })
+          .from(institutionMembers)
+          .where(eq(institutionMembers.institutionId, institution.id));
+
+        const [updated] = await tx
+          .update(institutions)
+          .set({ memberCount: Number(total), updatedAt: new Date() })
+          .where(eq(institutions.id, institution.id))
+          .returning();
+
+        if (setAsPrimary) {
+          const [userRow] = await tx
+            .insert(users)
+            .values({
+              uid: actor.uid,
+              email: actor.email || "",
+              displayName: memberName
+            })
+            .onConflictDoUpdate({
+              target: users.uid,
+              set: {
+                email: actor.email || "",
+                ...(memberName ? { displayName: memberName } : {})
+              }
+            })
+            .returning();
+          await tx
+            .insert(profiles)
+            .values({
+              userId: userRow.id,
+              name: memberName,
+              university: institution.nameAr,
+              institutionId: institution.id,
+              faculty,
+              academicLevel,
               updatedAt: new Date()
-            }
-          });
-      }
+            })
+            .onConflictDoUpdate({
+              target: profiles.userId,
+              set: {
+                university: institution.nameAr,
+                institutionId: institution.id,
+                ...(faculty ? { faculty } : {}),
+                ...(academicLevel ? { academicLevel } : {}),
+                updatedAt: new Date()
+              }
+            });
+          await tx
+            .insert(studentMemory)
+            .values({
+              userId: userRow.id,
+              university: institution.nameAr,
+              institutionId: institution.id,
+              faculty,
+              academicLevel,
+              updatedAt: new Date()
+            })
+            .onConflictDoUpdate({
+              target: studentMemory.userId,
+              set: {
+                university: institution.nameAr,
+                institutionId: institution.id,
+                ...(faculty ? { faculty } : {}),
+                ...(academicLevel ? { academicLevel } : {}),
+                updatedAt: new Date()
+              }
+            });
+        }
 
-      res.json({ institution: { ...updated, joined: true }, memberCount: Number(total) });
-    } catch (err) {
-      handleDbRouteError(res, "[institutions:join]", err, "Unable to join institution.");
-    }
+        return { institution: { ...updated }, memberCount: Number(total) };
+      });
+    },
+    leaveInstitution: async ({ institution, memberKey }) => {
+      return await db.transaction(async (tx) => {
+        // Lock parent institution row so concurrent join/leave transactions serialize member_count updates.
+        await tx
+          .select({ id: institutions.id })
+          .from(institutions)
+          .where(eq(institutions.id, institution.id))
+          .for("update");
+
+        await tx
+          .delete(institutionMembers)
+          .where(
+            and(
+              eq(institutionMembers.institutionId, institution.id),
+              eq(institutionMembers.memberKey, memberKey)
+            )
+          );
+
+        const [{ total }] = await tx
+          .select({ total: count() })
+          .from(institutionMembers)
+          .where(eq(institutionMembers.institutionId, institution.id));
+
+        const [updated] = await tx
+          .update(institutions)
+          .set({ memberCount: Number(total), updatedAt: new Date() })
+          .where(eq(institutions.id, institution.id))
+          .returning();
+
+        return { institution: { ...updated }, memberCount: Number(total) };
+      });
+    },
+    onError: handleDbRouteError
   });
 
-  // DELETE /api/institutions/:idOrSlug/join — Leave institution
-  app.delete("/api/institutions/:idOrSlug/join", async (req, res) => {
-    try {
-      const inst = await findInstitution(req.params.idOrSlug);
-      if (!inst) {
-        res.status(404).json({ error: "Institution not found" });
-        return;
-      }
-      const fbUser = await resolveOptionalFirebaseUser(req);
-      const memberKey = cleanText(fbUser?.uid || req.query.memberKey || req.body?.memberKey, 120);
-      if (!memberKey) {
-        res.status(400).json({ error: "memberKey is required" });
-        return;
-      }
+  // POST /api/institutions/:idOrSlug/join — Authenticated self-service join
+  app.post(
+    "/api/institutions/:idOrSlug/join",
+    membershipHandlers.requireVerifiedMember,
+    membershipHandlers.handleJoin
+  );
 
-      await db
-        .delete(institutionMembers)
-        .where(
-          and(
-            eq(institutionMembers.institutionId, inst.id),
-            eq(institutionMembers.memberKey, memberKey)
-          )
-        );
-
-      const [{ total }] = await db
-        .select({ total: count() })
-        .from(institutionMembers)
-        .where(eq(institutionMembers.institutionId, inst.id));
-
-      const [updated] = await db
-        .update(institutions)
-        .set({ memberCount: Number(total), updatedAt: new Date() })
-        .where(eq(institutions.id, inst.id))
-        .returning();
-
-      res.json({ institution: { ...updated, joined: false }, memberCount: Number(total) });
-    } catch (err) {
-      handleDbRouteError(res, "[institutions:leave]", err, "Unable to leave institution.");
-    }
-  });
+  // DELETE /api/institutions/:idOrSlug/join — Authenticated self-service leave
+  app.delete(
+    "/api/institutions/:idOrSlug/join",
+    membershipHandlers.requireVerifiedMember,
+    membershipHandlers.handleLeave
+  );
 
   // ==================== Admin Management Routes ====================
 
@@ -978,9 +1038,12 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
         .select({ adminCount: count() })
         .from(users)
         .where(eq(users.isAdmin, true));
+      const hasEnvPasscode = Boolean((process.env.ADMIN_PASSCODE || "").trim());
+      const canBootstrapWithoutPasscode = process.env.NODE_ENV !== "production";
       res.json({
         isAdmin,
-        canClaimInitialAdmin: !isAdmin && Number(adminCount) === 0
+        canClaimInitialAdmin:
+          !isAdmin && Number(adminCount) === 0 && (hasEnvPasscode || canBootstrapWithoutPasscode)
       });
     } catch (err) {
       handleDbRouteError(res, "[admin:status]", err, "Unable to check admin status.");
@@ -1003,6 +1066,12 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
           return;
         }
       } else {
+        if (process.env.NODE_ENV === "production") {
+          res.status(403).json({
+            error: "Admin bootstrap is disabled in production without ADMIN_PASSCODE."
+          });
+          return;
+        }
         const [{ adminCount }] = await db
           .select({ adminCount: count() })
           .from(users)

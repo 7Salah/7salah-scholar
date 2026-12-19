@@ -37020,6 +37020,9 @@ This typically indicates that your device does not have a healthy Internet conne
   async function signInWithCredential(auth, credential) {
     return _signInWithCredential(_castAuth(auth), credential);
   }
+  async function reauthenticateWithCredential(user, credential) {
+    return _reauthenticate(getModularInstance(user), credential);
+  }
   function _setActionCodeSettingsOnRequest(auth, request, actionCodeSettings) {
     _assert(
       actionCodeSettings.url?.length > 0,
@@ -38616,6 +38619,20 @@ This typically indicates that your device does not have a healthy Internet conne
     const action = new PopupOperation(authInternal, "signInViaPopup", provider, resolverInternal);
     return action.executeNotNull();
   }
+  async function reauthenticateWithPopup(user, provider, resolver) {
+    const userInternal = getModularInstance(user);
+    if (_isFirebaseServerApp(userInternal.auth.app)) {
+      return Promise.reject(_createError(
+        userInternal.auth,
+        "operation-not-supported-in-this-environment"
+        /* AuthErrorCode.OPERATION_NOT_SUPPORTED */
+      ));
+    }
+    _assertInstanceOf(userInternal.auth, provider, FederatedAuthProvider);
+    const resolverInternal = _withDefaultResolver(userInternal.auth, resolver);
+    const action = new PopupOperation(userInternal.auth, "reauthViaPopup", provider, resolverInternal, userInternal);
+    return action.executeNotNull();
+  }
   var PopupOperation = class _PopupOperation extends AbstractPopupRedirectOperation {
     constructor(auth, filter, provider, resolver, user) {
       super(auth, filter, resolver, user);
@@ -40207,9 +40224,71 @@ This typically indicates that your device does not have a healthy Internet conne
     }
     return result.user;
   }
+  function getCurrentUserProviderIds() {
+    const user = getCurrentFirebaseUser();
+    if (!user || !Array.isArray(user.providerData)) return [];
+    return Array.from(
+      new Set(user.providerData.map((p2) => String(p2?.providerId || "")).filter(Boolean))
+    );
+  }
+  async function reauthenticateCurrentUserWithGoogle() {
+    attachAuthListener();
+    const auth = ensureAuth();
+    const user = auth.currentUser || currentUser;
+    if (!user) {
+      throw new Error("AUTH_REQUIRED");
+    }
+    const provider = googleProviderInstance || new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const result = await reauthenticateWithPopup(user, provider);
+    currentUser = result.user;
+    inMemoryIdToken = await withTimeout(
+      result.user.getIdToken(true),
+      STARTUP_TIMEOUT_MS,
+      "Firebase refreshIdToken"
+    );
+    return result.user;
+  }
+  async function reauthenticateCurrentUserWithEmailLink(rawEmail, linkUrl) {
+    const email = normalizeEmail(rawEmail);
+    if (!isValidEmailFormat(email)) {
+      throw new Error("INVALID_EMAIL");
+    }
+    const user = getCurrentFirebaseUser();
+    if (!user) {
+      throw new Error("AUTH_REQUIRED");
+    }
+    const href = linkUrl || (typeof window !== "undefined" ? window.location.href : "");
+    if (!href) {
+      throw new Error("MISSING_EMAIL_LINK");
+    }
+    const credential = EmailAuthProvider.credentialWithLink(email, href);
+    const result = await withTimeout(
+      reauthenticateWithCredential(user, credential),
+      STARTUP_TIMEOUT_MS,
+      "reauthenticateWithCredential"
+    );
+    currentUser = result.user;
+    inMemoryIdToken = await withTimeout(
+      result.user.getIdToken(true),
+      STARTUP_TIMEOUT_MS,
+      "Firebase refreshIdToken"
+    );
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(PENDING_EMAIL_KEY);
+        const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+        window.history.replaceState({}, document.title, cleanUrl);
+      } catch {
+      }
+    }
+    return result.user;
+  }
   async function deleteCurrentAuthUser() {
     const user = getCurrentFirebaseUser();
-    if (!user) return;
+    if (!user) {
+      throw new Error("AUTH_REQUIRED");
+    }
     await deleteUser(user);
     inMemoryIdToken = null;
     currentUser = null;
@@ -40247,6 +40326,9 @@ This typically indicates that your device does not have a healthy Internet conne
     isEmailLinkCallbackInUrl,
     getPendingEmailForLink,
     completeEmailLinkSignIn,
+    getCurrentUserProviderIds,
+    reauthenticateCurrentUserWithGoogle,
+    reauthenticateCurrentUserWithEmailLink,
     deleteCurrentAuthUser,
     signOut: signOutScholar,
     onChange: (cb) => {

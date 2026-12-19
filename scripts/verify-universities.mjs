@@ -133,17 +133,35 @@ async function run() {
     assert(prof.ok && prof.json.institution?.slug === slug, `Profile endpoint failed for ${slug}`);
   }
 
+  const usthbDetail = await fetchJson("/api/institutions/usthb");
+  assert(
+    !(usthbDetail.json.members || []).some((m) => Object.prototype.hasOwnProperty.call(m, "memberKey")),
+    "Public /api/institutions/usthb must not expose memberKey UIDs"
+  );
+
+  // Membership write endpoints must reject unauthenticated & invalid-token callers (401)
   const testPeer = "verify_peer_" + Date.now();
-  const joinRes = await fetchJson("/api/institutions/usthb/join", {
+  const unauthJoin = await fetchJson("/api/institutions/usthb/join", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ memberKey: testPeer, memberName: "Verify Scholar", faculty: "Informatique", academicLevel: "m1" })
   });
-  assert(joinRes.ok && joinRes.json.institution?.joined === true, "Join institution failed");
-  const leaveRes = await fetchJson("/api/institutions/usthb/join?memberKey=" + encodeURIComponent(testPeer), {
+  assert(unauthJoin.status === 401, `Expected 401 for unauthenticated POST /api/institutions/usthb/join, got ${unauthJoin.status}`);
+  const unauthLeave = await fetchJson("/api/institutions/usthb/join?memberKey=" + encodeURIComponent(testPeer), {
     method: "DELETE"
   });
-  assert(leaveRes.ok && leaveRes.json.institution?.joined === false, "Leave institution failed");
+  assert(unauthLeave.status === 401, `Expected 401 for unauthenticated DELETE /api/institutions/usthb/join, got ${unauthLeave.status}`);
+  const badTokenJoin = await fetchJson("/api/institutions/usthb/join", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer invalid_verify_token" },
+    body: JSON.stringify({ memberKey: testPeer })
+  });
+  assert(badTokenJoin.status === 401, `Expected 401 for invalid token POST /api/institutions/usthb/join, got ${badTokenJoin.status}`);
+  const badTokenLeave = await fetchJson("/api/institutions/usthb/join?memberKey=" + encodeURIComponent(testPeer), {
+    method: "DELETE",
+    headers: { Authorization: "Bearer invalid_verify_token" }
+  });
+  assert(badTokenLeave.status === 401, `Expected 401 for invalid token DELETE /api/institutions/usthb/join, got ${badTokenLeave.status}`);
 
   // Security guard checks on Admin endpoints (must return 401 without Firebase auth)
   const adminStatus = await fetchJson("/api/admin/institutions/status");
@@ -155,13 +173,35 @@ async function run() {
   });
   assert(adminCreate.status === 401, `Expected 401 for unauthenticated POST /api/admin/institutions, got ${adminCreate.status}`);
 
-  // Verify frontend universities.js does NOT hardcode institutions
+  // Verify legacy frontend universities.js does NOT hardcode institutions
   const frontendSrc = fs.readFileSync(path.join(ROOT, "universities.js"), "utf8");
   assert(!frontendSrc.includes("Université des Sciences et de la Technologie Houari Boumédiène"), "Frontend JS must not hardcode institutions directory");
 
-  // Verify index.html references universities.js
+  // Verify Vite/React SPA wiring for universities (replaces obsolete legacy script-tag assertion)
   const indexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  assert(indexHtml.includes('src="universities.js"'), "index.html must load universities.js");
+  assert(
+    /<script\s+type="module"\s+src="\/src\/main\.tsx"\s*>\s*<\/script>/i.test(indexHtml),
+    "index.html must load Vite/React entry module /src/main.tsx"
+  );
+  const researchAppSrc = fs.readFileSync(path.join(ROOT, "src/research/components/ResearchApp.tsx"), "utf8");
+  assert(
+    researchAppSrc.includes('import("../../tabs/UniversitiesTab")') && researchAppSrc.includes("<UniversitiesTab"),
+    "ResearchApp.tsx must lazy-load and render UniversitiesTab"
+  );
+  const universitiesTabSrc = fs.readFileSync(path.join(ROOT, "src/tabs/UniversitiesTab.tsx"), "utf8");
+  assert(
+    universitiesTabSrc.includes("/api/institutions") && universitiesTabSrc.includes("/api/institutions/facets"),
+    "UniversitiesTab.tsx must fetch live directory data from /api/institutions and /api/institutions/facets"
+  );
+  assert(
+    !universitiesTabSrc.includes("Université des Sciences et de la Technologie Houari Boumédiène"),
+    "UniversitiesTab.tsx must not inline-hardcode the full national institutions array"
+  );
+  const institutionsApiSrc = fs.readFileSync(path.join(ROOT, "src/institutions-api.ts"), "utf8");
+  assert(
+    institutionsApiSrc.includes("algerian-institutions.json") && institutionsApiSrc.includes('app.get("/api/institutions"'),
+    "src/institutions-api.ts must serve /api/institutions from data/algerian-institutions.json"
+  );
 
   const summary = {
     totalDataset: dataset.length,
@@ -178,7 +218,8 @@ async function run() {
     searchUnaccentedPassed: true,
     profileAndMembershipPassed: true,
     adminAuthGuard401Passed: true,
-    noHardcodedFrontendListPassed: true
+    noHardcodedFrontendListPassed: true,
+    viteReactUniversitiesWiringPassed: true
   };
   console.log(JSON.stringify(summary, null, 2));
 }

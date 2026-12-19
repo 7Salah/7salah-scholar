@@ -8,6 +8,9 @@
     "start": "NODE_ENV=production tsx server.ts",
     "build": "esbuild src/lib/firebase.ts --bundle --format=iife --outfile=firebase-auth.js --platform=browser && vite build && node scripts/copy-platform-assets.mjs",
     "test": "node scripts/verify-universities.mjs",
+    "test:firestore-emulator": "node --import tsx scripts/test-firestore-account-deletion-emulator.mjs",
+    "test:auth-emulator": "node scripts/test-auth-deletion-emulator.mjs",
+    "test:firebase-emulators": "npm run test:firestore-emulator && npm run test:auth-emulator",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
@@ -36,6 +39,7 @@
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "esbuild": "^0.21.5",
     "eslint": "^10.16.0",
     "typescript": "^5.0.0",

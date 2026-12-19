@@ -16,7 +16,19 @@ import {
   Trash2,
   Upload
 } from "lucide-react";
-import { ScholarAuth } from "../../lib/firebase";
+import {
+  clearBrowserAccountStorage,
+  formatDeletionStageError,
+  runStagedAccountDeletion,
+  type AccountDeletionResult
+} from "../../lib/accountDeletionFlow";
+import {
+  deleteCurrentAuthUser,
+  getCurrentUserProviderIds,
+  reauthenticateCurrentUserWithGoogle,
+  ScholarAuth,
+  sendEmailSignInLink
+} from "../../lib/firebase";
 import { deleteServerAccountData } from "../../research/api";
 import { MAJOR_MAX_LENGTH } from "../bioUtils";
 import { ACADEMIC_LEVELS_BY_LANG, type ProfileCopy } from "../i18n";
@@ -92,6 +104,9 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
     return Notification.permission;
   });
   const [busyAction, setBusyAction] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteResult, setDeleteResult] = useState<AccountDeletionResult | null>(null);
+  const [reauthNote, setReauthNote] = useState("");
 
   useEffect(() => {
     setNameInput(profile.name);
@@ -230,23 +245,98 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
     }
   };
 
+  const providerIds = user ? getCurrentUserProviderIds() : [];
+  const hasGoogleProvider = providerIds.includes("google.com");
+
   const handleDeleteAccount = async () => {
     if (!user || busyAction) return;
-    if (typeof window !== "undefined" && !window.confirm(copy.deleteConfirmMsg)) {
-      return;
-    }
     setBusyAction(true);
+    setDeleteResult(null);
+    setReauthNote("");
     try {
-      await deleteServerAccountData(lang === "ar" ? "ar" : "en");
-      try {
-        const fsService = await import("../../research/firestoreService");
-        await fsService.deleteAllUserFirestoreData(user.uid);
-      } catch {}
-      await ScholarAuth.signOut();
+      const result = await runStagedAccountDeletion(user.uid, {
+        deleteFirestore: async (uid) => {
+          const fsService = await import("../../research/firestoreService");
+          await fsService.deleteAllUserFirestoreData(uid);
+        },
+        deleteServer: async () => {
+          await deleteServerAccountData(lang === "ar" ? "ar" : "en");
+        },
+        revokeSupabaseSession: async (uid) => {
+          const [{ revokeSupabaseBeforeAccountDeletion }, chatMod] = await Promise.all([
+            import("../../lib/unifiedAuthLifecycle"),
+            import("../../lib/supabaseChat")
+          ]);
+          return revokeSupabaseBeforeAccountDeletion(uid, {
+            getSupabaseSessionUserId: async () => (await chatMod.getCurrentChatSessionUser())?.id ?? null,
+            signOutSupabaseGlobal: () => chatMod.signOutChatSessionGlobal()
+          });
+        },
+        clearLocal: (uid) => {
+          clearBrowserAccountStorage(uid);
+        },
+        deleteAuth: async () => {
+          await deleteCurrentAuthUser();
+        }
+      });
+
+      if (!result.ok) {
+        setDeleteResult(result);
+        onNotify(formatDeletionStageError(result, lang));
+        return;
+      }
+
+      setConfirmDelete(false);
+      setDeleteResult(null);
       onAccountDeleted?.();
-      onNotify(copy.accountDeletedToast);
-    } catch {
-      onNotify(copy.saveErrorToast);
+      if (result.supabaseAccountDeletionPending) {
+        const { formatSupabasePendingDeletionNotice } = await import("../../lib/unifiedAuthLifecycle");
+        onNotify(`${copy.accountDeletedToast} ${formatSupabasePendingDeletionNotice(lang)}`);
+      } else {
+        onNotify(copy.accountDeletedToast);
+      }
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleReauthGoogle = async () => {
+    if (!user || busyAction) return;
+    setBusyAction(true);
+    setReauthNote("");
+    try {
+      await reauthenticateCurrentUserWithGoogle();
+      setReauthNote(
+        lang === "ar"
+          ? "تم تأكيد الهوية بنجاح. اضغط الآن على «إعادة المحاولة لإكمال الحذف»."
+          : lang === "fr"
+            ? "Identité vérifiée. Cliquez maintenant sur « Réessayer la suppression »."
+            : "Identity re-verified. Now click Retry Deletion to complete."
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : copy.saveErrorToast;
+      setReauthNote(msg);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleSendReauthEmailLink = async () => {
+    if (!user?.email || busyAction) return;
+    setBusyAction(true);
+    setReauthNote("");
+    try {
+      await sendEmailSignInLink(user.email);
+      setReauthNote(
+        lang === "ar"
+          ? "أُرسل رابط تحقق إلى بريدك الإلكتروني. افتحه ثم عُد لإكمال حذف الحساب."
+          : lang === "fr"
+            ? "Un lien de vérification a été envoyé à votre e-mail. Ouvrez-le puis revenez terminer la suppression."
+            : "A verification link was sent to your email. Open it, then return to finish deleting your account."
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : copy.saveErrorToast;
+      setReauthNote(msg);
     } finally {
       setBusyAction(false);
     }
@@ -611,13 +701,100 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
               <button
                 type="button"
                 disabled={busyAction}
-                onClick={() => void handleDeleteAccount()}
+                onClick={() => {
+                  setConfirmDelete((v) => !v);
+                  setDeleteResult(null);
+                  setReauthNote("");
+                }}
                 className="min-h-[42px] px-4 rounded-xl border border-[var(--status-err)]/35 bg-[var(--status-err-bg)] text-xs font-extrabold text-[var(--status-err)] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{copy.deleteAccountBtn}</span>
               </button>
             </div>
+
+            {confirmDelete && (
+              <div className="rounded-xl border border-[var(--status-err)]/40 bg-[var(--status-err-bg)] p-3.5 space-y-2.5">
+                <p className="text-xs font-bold text-[var(--status-err)] leading-relaxed">
+                  {copy.deleteConfirmMsg}
+                </p>
+
+                {deleteResult && !deleteResult.ok && (
+                  <div className="rounded-lg border border-[var(--status-err)]/30 bg-[var(--bg-card)] p-2.5 space-y-2">
+                    <p className="text-xs font-semibold text-[var(--status-err)] leading-relaxed">
+                      {formatDeletionStageError(deleteResult, lang)}
+                    </p>
+                    {deleteResult.requiresReauth && (
+                      <div className="flex flex-wrap gap-2">
+                        {hasGoogleProvider && (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => void handleReauthGoogle()}
+                            className="min-h-[38px] px-3 rounded-lg bg-[#0E1546] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
+                          >
+                            {lang === "ar"
+                              ? "إعادة التحقق عبر Google"
+                              : lang === "fr"
+                                ? "Réauthentifier avec Google"
+                                : "Reauthenticate with Google"}
+                          </button>
+                        )}
+                        {user.email && !hasGoogleProvider && (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => void handleSendReauthEmailLink()}
+                            className="min-h-[38px] px-3 rounded-lg bg-[#0E1546] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
+                          >
+                            {lang === "ar"
+                              ? "إرسال رابط تحقق إلى البريد"
+                              : lang === "fr"
+                                ? "Envoyer un lien de vérification"
+                                : "Send verification link"}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {reauthNote && (
+                      <p className="text-[11px] font-semibold text-[var(--text-primary)]">{reauthNote}</p>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => void handleDeleteAccount()}
+                    className="min-h-[40px] px-4 rounded-lg bg-[var(--status-err)] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {busyAction && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                    <span>
+                      {deleteResult && !deleteResult.ok
+                        ? lang === "ar"
+                          ? "إعادة المحاولة لإكمال الحذف"
+                          : lang === "fr"
+                            ? "Réessayer la suppression"
+                            : "Retry Deletion"
+                        : copy.deleteAccountBtn}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => {
+                      setConfirmDelete(false);
+                      setDeleteResult(null);
+                      setReauthNote("");
+                    }}
+                    className="min-h-[40px] px-3.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] text-xs font-bold text-[var(--text-primary)] cursor-pointer"
+                  >
+                    {lang === "ar" ? "إلغاء" : lang === "fr" ? "Annuler" : "Cancel"}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           onOpenAuth && (

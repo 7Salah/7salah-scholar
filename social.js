@@ -788,10 +788,12 @@ function postModal(defaultKind){
      rd.onerror=()=>rej(new Error("Read failed"));
      rd.readAsDataURL(chosenFile);
     });
+    const idToken=await window.ScholarAuth?.getFreshIdToken?.();
+    if(!idToken)throw new Error(sTr("يرجى تسجيل الدخول لرفع الوسائط","Sign in to upload media","Connectez-vous pour envoyer un média"));
     const upRes=await fetch("/api/community/media",{
      method:"POST",
-     headers:{"Content-Type":"application/json"},
-     body:JSON.stringify({userId:me.id,fileName:chosenFile.name,mimeType:chosenFile.type,dataUrl})
+     headers:{"Content-Type":"application/json","Authorization":`Bearer ${idToken}`},
+     body:JSON.stringify({fileName:chosenFile.name,mimeType:chosenFile.type,dataUrl})
     });
     const upData=await upRes.json().catch(()=>({}));
     if(!upRes.ok||!upData.mediaUrl)throw new Error(upData.error||sTr("فشل رفع الوسائط","Media upload failed"));

@@ -1,10 +1,14 @@
 import type { Express, Request, Response } from "express";
 import type { DecodedIdToken } from "firebase-admin/auth";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { adminAuth } from "./lib/firebase-admin.ts";
 import { isDisposableEmail, isValidEmailFormat, normalizeEmail } from "./lib/disposable-emails.ts";
 import { db } from "./db/index.ts";
-import { users as sqlUsers } from "./db/schema.ts";
+import {
+  institutionMembers,
+  institutions,
+  users as sqlUsers
+} from "./db/schema.ts";
 import {
   addFeedbackRecord,
   addLinkReportRecord,
@@ -100,7 +104,15 @@ function getClientIpOrRateLimit(req: Request, res: Response, bucket: string, max
   return ip;
 }
 
-export function registerAccountRoutes(app: Express) {
+export interface AccountRoutesDeps {
+  onPurgeNetworkUser?: (uid: string) => {
+    markedPendingPolicyCount: number;
+    quarantinedFilenames: string[];
+    txId: string;
+  };
+}
+
+export function registerAccountRoutes(app: Express, deps: AccountRoutesDeps = {}) {
   // Check if an email is valid and non-disposable before Firebase Email Link sign-in
   app.post("/api/auth/check-email", (req, res) => {
     const ip = getClientIpOrRateLimit(req, res, "auth_check_email", 20);
@@ -179,7 +191,7 @@ export function registerAccountRoutes(app: Express) {
     res.json({ ok: true, quota, isAdmin });
   });
 
-  // Delete user's server-side data (analytics, daily user counters, waitlist, SQL user row)
+  // Delete user's server-side data (transactional SQL identity + memberships first, analytics second)
   app.delete("/api/account/me", async (req, res) => {
     const ip = getClientIpOrRateLimit(req, res, "account_delete", 10);
     if (!ip) return;
@@ -193,15 +205,62 @@ export function registerAccountRoutes(app: Express) {
     const uid = authRes.user.uid;
     const email = authRes.user.email;
 
-    deleteUserAnalyticsData(uid, email);
-
     try {
-      await db.delete(sqlUsers).where(eq(sqlUsers.uid, uid));
-    } catch {
-      // Ignore if SQL user row does not exist or SQL is unavailable
-    }
+      const removedMemberships = await db.transaction(async (tx) => {
+        // institution_members.member_key has no FK to users.uid, so remove explicitly inside the same tx.
+        const deletedRows = await tx
+          .delete(institutionMembers)
+          .where(eq(institutionMembers.memberKey, uid))
+          .returning({ institutionId: institutionMembers.institutionId });
 
-    res.json({ ok: true });
+        const countsByInstitution = new Map<number, number>();
+        for (const row of deletedRows) {
+          countsByInstitution.set(
+            row.institutionId,
+            (countsByInstitution.get(row.institutionId) || 0) + 1
+          );
+        }
+
+        for (const [institutionId, decrementBy] of countsByInstitution.entries()) {
+          await tx
+            .update(institutions)
+            .set({
+              memberCount: sql`GREATEST(0, ${institutions.memberCount} - ${decrementBy})`,
+              updatedAt: new Date()
+            })
+            .where(eq(institutions.id, institutionId));
+        }
+
+        await tx.delete(sqlUsers).where(eq(sqlUsers.uid, uid));
+        return deletedRows.length;
+      });
+
+      // Only run JSON/manifest & analytics cleanup after the SQL transaction succeeds.
+      const networkCleanup = deps.onPurgeNetworkUser ? deps.onPurgeNetworkUser(uid) : null;
+      deleteUserAnalyticsData(uid, email);
+
+      res.json({
+        ok: true,
+        removedMemberships,
+        ...(networkCleanup
+          ? {
+              networkCleanup: {
+                txId: networkCleanup.txId,
+                markedPendingPolicyCount: networkCleanup.markedPendingPolicyCount,
+                quarantinedFilesCount: networkCleanup.quarantinedFilenames.length
+              }
+            }
+          : {}),
+        // Firebase Auth deletion remains client-driven pending project ownership confirmation for Admin SDK IAM.
+        authDeletionMode: "client_reauth_required"
+      });
+    } catch (error) {
+      console.error("[account-delete] Transactional server cleanup failed; user may safely retry.", error);
+      res.status(503).json({
+        code: "ACCOUNT_DELETION_RETRY",
+        error: "Account deletion could not be completed on the server. Please retry."
+      });
+    }
   });
 
   // ---- Waitlist ("Premium coming soon", zero payment) ----

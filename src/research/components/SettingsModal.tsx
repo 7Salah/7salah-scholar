@@ -13,7 +13,19 @@ import {
   Trash2,
   X
 } from "lucide-react";
-import { deleteCurrentAuthUser, signOutScholar } from "../../lib/firebase";
+import {
+  clearBrowserAccountStorage,
+  formatDeletionStageError,
+  runStagedAccountDeletion,
+  type AccountDeletionResult
+} from "../../lib/accountDeletionFlow";
+import {
+  deleteCurrentAuthUser,
+  getCurrentUserProviderIds,
+  reauthenticateCurrentUserWithGoogle,
+  sendEmailSignInLink,
+  signOutScholar
+} from "../../lib/firebase";
 import type { AppLanguage } from "../../lib/languageStore";
 import { deleteServerAccountData } from "../api";
 import { deleteAllUserFirestoreData } from "../firestoreService";
@@ -57,6 +69,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [deletedOk, setDeletedOk] = useState(false);
+  const [deleteResult, setDeleteResult] = useState<AccountDeletionResult | null>(null);
+  const [reauthNote, setReauthNote] = useState("");
 
   if (!open) return null;
 
@@ -91,28 +105,100 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  const providerIds = user ? getCurrentUserProviderIds() : [];
+  const hasGoogleProvider = providerIds.includes("google.com");
+
   const handleDeleteAccount = async () => {
-    if (!user) return;
+    if (!user || deleting) return;
     setDeleting(true);
     setError("");
+    setDeleteResult(null);
+    setReauthNote("");
     try {
-      await deleteAllUserFirestoreData(user.uid);
-      await deleteServerAccountData(uiLang);
-      clearAllHistory();
-      await deleteCurrentAuthUser();
+      const result = await runStagedAccountDeletion(user.uid, {
+        deleteFirestore: async (uid) => {
+          await deleteAllUserFirestoreData(uid);
+        },
+        deleteServer: async () => {
+          await deleteServerAccountData(uiLang);
+        },
+        revokeSupabaseSession: async (uid) => {
+          const [{ revokeSupabaseBeforeAccountDeletion }, chatMod] = await Promise.all([
+            import("../../lib/unifiedAuthLifecycle"),
+            import("../../lib/supabaseChat")
+          ]);
+          return revokeSupabaseBeforeAccountDeletion(uid, {
+            getSupabaseSessionUserId: async () => (await chatMod.getCurrentChatSessionUser())?.id ?? null,
+            signOutSupabaseGlobal: () => chatMod.signOutChatSessionGlobal()
+          });
+        },
+        clearLocal: (uid) => {
+          clearAllHistory();
+          clearBrowserAccountStorage(uid);
+        },
+        deleteAuth: async () => {
+          await deleteCurrentAuthUser();
+        }
+      });
+
+      if (!result.ok) {
+        setDeleteResult(result);
+        setError(formatDeletionStageError(result, appLang));
+        return;
+      }
+
       setDeletedOk(true);
       onAccountDeleted();
+      if (result.supabaseAccountDeletionPending) {
+        const { formatSupabasePendingDeletionNotice } = await import("../../lib/unifiedAuthLifecycle");
+        setError(formatSupabasePendingDeletionNotice(appLang));
+      }
       setTimeout(() => {
         setConfirmDelete(false);
         setDeletedOk(false);
+        setDeleteResult(null);
         onClose();
-      }, 1000);
-    } catch (err: any) {
-      if (err?.code === "auth/requires-recent-login") {
-        setError(t.deleteReauthError);
-      } else {
-        setError(err?.message || t.genericError);
-      }
+      }, result.supabaseAccountDeletionPending ? 4000 : 1000);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleReauthGoogle = async () => {
+    if (!user || deleting) return;
+    setDeleting(true);
+    setReauthNote("");
+    try {
+      await reauthenticateCurrentUserWithGoogle();
+      setReauthNote(
+        appLang === "ar"
+          ? "تم تأكيد هويتك بنجاح. اضغط الآن لإكمال حذف الحساب."
+          : appLang === "fr"
+            ? "Identité confirmée. Cliquez maintenant pour terminer la suppression."
+            : "Identity verified. Click retry to finish deleting your account."
+      );
+    } catch (err) {
+      setReauthNote(err instanceof Error ? err.message : t.genericError);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleSendReauthEmailLink = async () => {
+    if (!user?.email || deleting) return;
+    setDeleting(true);
+    setReauthNote("");
+    try {
+      await sendEmailSignInLink(user.email);
+      setReauthNote(
+        appLang === "ar"
+          ? "أُرسل رابط تحقق إلى بريدك الإلكتروني. افتحه ثم أعد المحاولة."
+          : appLang === "fr"
+            ? "Lien de vérification envoyé à votre e-mail. Ouvrez-le puis réessayez."
+            : "Verification link sent to your email. Open it and retry."
+      );
+    } catch (err) {
+      setReauthNote(err instanceof Error ? err.message : t.genericError);
     } finally {
       setDeleting(false);
     }
@@ -314,17 +400,64 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
               {error && (
-                <p className="text-xs font-semibold text-[var(--status-err)]">{error}</p>
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-[var(--status-err)] leading-relaxed">{error}</p>
+                  {deleteResult?.requiresReauth && (
+                    <div className="flex flex-wrap gap-2">
+                      {hasGoogleProvider && (
+                        <button
+                          type="button"
+                          disabled={deleting}
+                          onClick={() => void handleReauthGoogle()}
+                          className="min-h-[38px] px-3 rounded-lg bg-[#0E1546] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
+                        >
+                          {appLang === "ar"
+                            ? "إعادة التحقق عبر Google"
+                            : appLang === "fr"
+                              ? "Réauthentifier avec Google"
+                              : "Reauthenticate with Google"}
+                        </button>
+                      )}
+                      {user.email && !hasGoogleProvider && (
+                        <button
+                          type="button"
+                          disabled={deleting}
+                          onClick={() => void handleSendReauthEmailLink()}
+                          className="min-h-[38px] px-3 rounded-lg bg-[#0E1546] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
+                        >
+                          {appLang === "ar"
+                            ? "إرسال رابط تحقق إلى البريد"
+                            : appLang === "fr"
+                              ? "Envoyer un lien de vérification"
+                              : "Send verification link"}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {reauthNote && (
+                    <p className="text-[11px] font-semibold text-[var(--text-primary)]">{reauthNote}</p>
+                  )}
+                </div>
               )}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={deleting}
-                  onClick={handleDeleteAccount}
-                  className="flex-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-[var(--status-err)] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  onClick={() => void handleDeleteAccount()}
+                  className="flex-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-[var(--status-err)] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
                 >
                   {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{deleting ? t.deletingAccountBtn : t.deleteConfirmYes}</span>
+                  <span>
+                    {deleting
+                      ? t.deletingAccountBtn
+                      : deleteResult && !deleteResult.ok
+                        ? appLang === "ar"
+                          ? "إعادة المحاولة"
+                          : appLang === "fr"
+                            ? "Réessayer"
+                            : "Retry"
+                        : t.deleteConfirmYes}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -332,8 +465,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={() => {
                     setConfirmDelete(false);
                     setError("");
+                    setDeleteResult(null);
+                    setReauthNote("");
                   }}
-                  className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)]"
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
                 >
                   {t.deleteConfirmCancel}
                 </button>

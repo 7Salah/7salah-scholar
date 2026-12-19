@@ -340,6 +340,23 @@ export async function signOutChatSession(): Promise<void> {
   await withChatTimeout(client.auth.signOut());
 }
 
+export async function signOutChatSessionGlobal(): Promise<void> {
+  const client = getSupabaseClient();
+  const { clearChatBrowserCaches } = await import("./unifiedAuthLifecycle");
+  if (!client) {
+    clearChatBrowserCaches();
+    return;
+  }
+  try {
+    const res = await withChatTimeout(client.auth.signOut({ scope: "global" }));
+    if (res?.error) {
+      throw new ChatServiceError(res.error.message, "SERVER");
+    }
+  } finally {
+    clearChatBrowserCaches();
+  }
+}
+
 // ---- Profile & Directory ----
 
 export async function fetchMyChatProfile(

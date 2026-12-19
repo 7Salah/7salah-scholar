@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import type { Request } from "express";
 import { normalizeEmail } from "./lib/disposable-emails.ts";
+import { writeJsonAtomic } from "./lib/mediaUploadSecurity.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(
@@ -105,14 +106,12 @@ function loadUsageStore(): UsageStore {
 const usageStore: UsageStore = loadUsageStore();
 let persistTimer: NodeJS.Timeout | null = null;
 
-function flushUsageStoreNow() {
+function flushUsageStoreNow(throwOnError = false) {
   try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = USAGE_PATH + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(usageStore, null, 2), "utf8");
-    fs.renameSync(tmp, USAGE_PATH);
+    writeJsonAtomic(USAGE_PATH, usageStore);
   } catch (err) {
     console.error("[usage-analytics] persist failed:", err);
+    if (throwOnError) throw err;
   }
 }
 
@@ -428,19 +427,44 @@ export function addLinkReportRecord(params: {
 
 // ---- Account Deletion Purge ----
 export function deleteUserAnalyticsData(uid: string, email?: string) {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  const prevUser = usageStore.users[uid];
+  const prevQuotaByDay: Array<[string, number]> = [];
+  const prevWaitlist: Array<[string, WaitlistRecord]> = [];
+
   delete usageStore.users[uid];
   for (const day of Object.keys(usageStore.dailyQuota)) {
-    if (usageStore.dailyQuota[day]) {
-      delete usageStore.dailyQuota[day][`uid:${uid}`];
+    const qKey = `uid:${uid}`;
+    if (usageStore.dailyQuota[day] && Object.prototype.hasOwnProperty.call(usageStore.dailyQuota[day], qKey)) {
+      prevQuotaByDay.push([day, usageStore.dailyQuota[day][qKey]]);
+      delete usageStore.dailyQuota[day][qKey];
     }
   }
   const norm = normalizeEmail(email || "");
   for (const [k, v] of Object.entries(usageStore.waitlist)) {
     if (v.uid === uid || k === `uid:${uid}` || (norm && v.email === norm)) {
+      prevWaitlist.push([k, v]);
       delete usageStore.waitlist[k];
     }
   }
-  flushUsageStoreNow();
+
+  try {
+    flushUsageStoreNow(true);
+  } catch (err) {
+    // Roll back in-memory state if atomic disk write failed so runtime and disk remain consistent.
+    if (prevUser !== undefined) usageStore.users[uid] = prevUser;
+    for (const [day, count] of prevQuotaByDay) {
+      usageStore.dailyQuota[day] = usageStore.dailyQuota[day] || {};
+      usageStore.dailyQuota[day][`uid:${uid}`] = count;
+    }
+    for (const [k, v] of prevWaitlist) {
+      usageStore.waitlist[k] = v;
+    }
+    throw err;
+  }
 }
 
 // ---- Admin Metrics Aggregation ----

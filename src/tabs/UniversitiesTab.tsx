@@ -440,10 +440,13 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
     async (signal) => {
       if (hasConfiguredApiBackend()) {
         try {
+          const authToken = user ? await getFreshIdToken().catch(() => null) : null;
+          const instHeaders: Record<string, string> = {};
+          if (authToken) instHeaders.Authorization = `Bearer ${authToken}`;
           const [instSettled, facetsSettled] = await Promise.allSettled([
             fetchJsonWithTimeout<{ institutions: NationalInstitution[] }>(
-              `/api/institutions?memberKey=${encodeURIComponent(actor.memberKey)}`,
-              { signal },
+              "/api/institutions",
+              { signal, headers: instHeaders },
               8000
             ),
             fetchJsonWithTimeout<{
@@ -653,25 +656,40 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
     if (joiningId === inst.id) return;
     setJoiningId(inst.id);
     try {
-      const token = await getFreshIdToken();
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const token = user ? await getFreshIdToken().catch(() => null) : null;
+      if (!token) {
+        setRefreshError(
+          lang === "ar"
+            ? "سجّل الدخول بحسابك للانضمام إلى الجامعة أو مغادرتها."
+            : lang === "fr"
+              ? "Connectez-vous pour rejoindre ou quitter un établissement."
+              : "Sign in to join or leave an institution."
+        );
+        return;
+      }
 
       const res = await fetchWithTimeout(
         `/api/institutions/${encodeURIComponent(inst.slug || String(inst.id))}/join`,
         {
           method: inst.joined ? "DELETE" : "POST",
-          headers,
-          body: JSON.stringify({
-            memberKey: actor.memberKey,
-            memberName: actor.memberName,
-            memberHandle: actor.memberHandle,
-            setAsPrimary: true
-          })
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify(
+            inst.joined
+              ? {}
+              : {
+                  memberName: actor.memberName,
+                  memberHandle: actor.memberHandle,
+                  setAsPrimary: true
+                }
+          )
         },
         8000
       );
       if (res.ok) {
+        setRefreshError(null);
         const payload = await res.json();
         const nextJoined = !inst.joined;
         const nextCount =
@@ -693,6 +711,14 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
           curr && curr.kind === "national" && curr.item.id === inst.id
             ? { kind: "national", item: { ...curr.item, joined: nextJoined, memberCount: nextCount } }
             : curr
+        );
+      } else if (res.status === 401 || res.status === 403) {
+        setRefreshError(
+          lang === "ar"
+            ? "تعذّر التحقق من الجلسة أو صلاحية العضوية. أعد تسجيل الدخول وحاول مجدداً."
+            : lang === "fr"
+              ? "Session ou autorisation invalide. Reconnectez-vous et réessayez."
+              : "Could not verify your session or membership permission. Please sign in again."
         );
       }
     } catch {

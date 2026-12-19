@@ -354,9 +354,13 @@ export async function fetchOwnerRemoteUpdates(
     () => ({ posts: [] })
   );
 
-  const connTask = fetchJsonWithTimeout<ConnectionsBundle>(
-    `/api/connections?peerId=${encodeURIComponent(viewerId)}`
-  ).catch(() => ({ connections: [], incoming: [], outgoing: [], accepted: [] }));
+  const authTokenForSelf = await getFreshIdToken().catch(() => null);
+  const connTask = authTokenForSelf
+    ? fetchJsonWithTimeout<ConnectionsBundle>(
+        "/api/connections",
+        { headers: { Authorization: `Bearer ${authTokenForSelf}` } }
+      ).catch(() => ({ connections: [], incoming: [], outgoing: [], accepted: [] }))
+    : Promise.resolve({ connections: [], incoming: [], outgoing: [], accepted: [] });
 
   const directoryTask = fetchJsonWithTimeout<{ profiles?: Array<Record<string, any>> }>(
     "/api/directory"
@@ -545,9 +549,12 @@ export async function fetchVisitorProfileBundle(
     fetchJsonWithTimeout<{ posts?: RawServerPost[] }>("/api/community/feed").catch(() => ({
       posts: []
     })),
-    fetchJsonWithTimeout<ConnectionsBundle>(
-      `/api/connections?peerId=${encodeURIComponent(targetId)}`
-    ).catch(() => ({ connections: [], incoming: [], outgoing: [], accepted: [] })),
+    Promise.resolve<ConnectionsBundle>({
+      connections: [],
+      incoming: [],
+      outgoing: [],
+      accepted: []
+    }),
     fetchJsonWithTimeout<{ profiles?: Array<Record<string, any>> }>("/api/directory").catch(
       () => ({ profiles: [] })
     )
@@ -715,19 +722,22 @@ export async function saveRealProfile(
     }
   }
 
-  if (profile.institutionSlug) {
+  if (profile.institutionSlug && token) {
     try {
       await fetchJsonWithTimeout(
         `/api/institutions/${encodeURIComponent(profile.institutionSlug)}/join`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
           body: JSON.stringify({
-            memberKey: profile.id,
-            displayName: profile.name,
-            handle: profile.username,
+            memberName: profile.name,
+            memberHandle: profile.username,
             faculty: profile.faculty || "",
-            level: profile.level || ""
+            academicLevel: profile.level || "",
+            setAsPrimary: true
           })
         }
       );
@@ -1000,7 +1010,7 @@ export async function compressImageForUpload(
 
 export async function uploadMomentMedia(
   file: File,
-  userId: string,
+  _userId: string,
   signal?: AbortSignal,
   lang: Language = "ar"
 ): Promise<{ mediaUrl: string; mediaType: "image" | "video" }> {
@@ -1071,11 +1081,21 @@ export async function uploadMomentMedia(
   }
   const timer = window.setTimeout(() => controller.abort(), 45000);
   try {
+    const idToken = await getFreshIdToken();
+    if (!idToken) {
+      throw new ApiHttpError(
+        "Sign in required before uploading media.",
+        401,
+        "UNAUTHORIZED"
+      );
+    }
     const res = await fetch(resolveApiUrl("/api/community/media"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${idToken}`
+      },
       body: JSON.stringify({
-        userId,
         fileName: file.name,
         mimeType: effectiveMime || file.type,
         dataUrl
@@ -1117,6 +1137,14 @@ export async function uploadMomentMedia(
   }
 }
 
+async function getSocialAuthHeaders(includeJson = true): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {};
+  if (includeJson) headers["Content-Type"] = "application/json";
+  const idToken = await getFreshIdToken().catch(() => null);
+  if (idToken) headers.Authorization = `Bearer ${idToken}`;
+  return headers;
+}
+
 export async function recordPostView(
   postId: string,
   viewerId: string,
@@ -1126,12 +1154,13 @@ export async function recordPostView(
   if (authorId && authorId === viewerId) return null;
   if (hasRecordedPostView(viewerId, postId)) return null;
   try {
+    const headers = await getSocialAuthHeaders(true);
     const res = await fetchJsonWithTimeout<{ views?: number }>(
       `/api/community/posts/${encodeURIComponent(postId)}/view`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ viewerId })
+        headers,
+        body: JSON.stringify({})
       }
     );
     markPostViewRecorded(viewerId, postId);
@@ -1153,11 +1182,11 @@ export async function createRealPost(params: {
   lang: Language;
 }): Promise<ProfilePost> {
   const { profile, title, body, subject, kind, doi, mediaUrl, mediaType, lang } = params;
+  const headers = await getSocialAuthHeaders(true);
   const res = await fetchJsonWithTimeout<{ post: RawServerPost }>("/api/community/posts", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
-      userId: profile.id,
       authorName: profile.name,
       authorHandle: profile.username,
       authorField: profile.major,
@@ -1184,13 +1213,14 @@ export async function createRealPost(params: {
   );
 }
 
-export async function toggleRealPostLike(postId: string, actorId: string): Promise<string[]> {
+export async function toggleRealPostLike(postId: string, _actorId: string): Promise<string[]> {
+  const headers = await getSocialAuthHeaders(true);
   const res = await fetchJsonWithTimeout<{ likes: string[] }>(
     `/api/community/posts/${encodeURIComponent(postId)}/like`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: actorId })
+      headers,
+      body: JSON.stringify({})
     }
   );
   return Array.isArray(res.likes) ? res.likes : [];
@@ -1201,14 +1231,14 @@ export async function addRealPostComment(
   actor: Pick<UserProfile, "id" | "name" | "username">,
   body: string
 ) {
+  const headers = await getSocialAuthHeaders(true);
   const res = await fetchJsonWithTimeout<{
     comment: ProfilePost["commentItems"][number];
     comments: ProfilePost["commentItems"];
   }>(`/api/community/posts/${encodeURIComponent(postId)}/comments`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
-      userId: actor.id,
       authorName: actor.name,
       authorHandle: actor.username,
       body
@@ -1218,10 +1248,11 @@ export async function addRealPostComment(
   return res;
 }
 
-export async function deleteRealPost(postId: string, actorId: string): Promise<void> {
+export async function deleteRealPost(postId: string, _actorId?: string): Promise<void> {
+  const headers = await getSocialAuthHeaders(false);
   await fetchJsonWithTimeout(
-    `/api/community/posts/${encodeURIComponent(postId)}?userId=${encodeURIComponent(actorId)}`,
-    { method: "DELETE" }
+    `/api/community/posts/${encodeURIComponent(postId)}`,
+    { method: "DELETE", headers }
   );
 }
 
@@ -1229,11 +1260,11 @@ export async function sendRealConnectionRequest(
   fromProfile: UserProfile,
   toPerson: { id: string; name: string; username: string; major?: string }
 ) {
+  const headers = await getSocialAuthHeaders(true);
   return fetchJsonWithTimeout("/api/connections/request", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
-      fromId: fromProfile.id,
       fromName: fromProfile.name,
       fromHandle: fromProfile.username,
       fromField: fromProfile.major,
@@ -1248,15 +1279,15 @@ export async function sendRealConnectionRequest(
 
 export async function respondRealConnectionRequest(
   connectionId: string,
-  peerId: string,
+  _peerId: string,
   action: "accept" | "decline"
 ) {
+  const headers = await getSocialAuthHeaders(true);
   return fetchJsonWithTimeout("/api/connections/respond", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       id: connectionId,
-      peerId,
       action
     })
   });

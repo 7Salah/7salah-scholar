@@ -29,6 +29,7 @@ import {
   X
 } from "lucide-react";
 import type { AppLanguage } from "../lib/languageStore";
+import { getFreshIdToken } from "../lib/firebase";
 import {
   awardClientDailyXp,
   getClientXpSummary,
@@ -562,12 +563,15 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
       if (recordedViewsRef.current.has(reelId)) return;
       recordedViewsRef.current.add(reelId);
       try {
+        const token = await getFreshIdToken().catch(() => null);
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = `Bearer ${token}`;
         const res = await fetchJsonWithTimeout<{ views?: number; counted?: boolean }>(
           `/api/community/posts/${encodeURIComponent(reelId)}/view`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ viewerId: actor.id })
+            headers,
+            body: JSON.stringify({})
           },
           8000
         );
@@ -608,12 +612,15 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
       }));
 
       try {
+        const token = await getFreshIdToken().catch(() => null);
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = `Bearer ${token}`;
         const res = await fetchJsonWithTimeout<{ likes: string[] }>(
           `/api/community/posts/${encodeURIComponent(reel.id)}/like`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ userId: actor.id })
+            headers,
+            body: JSON.stringify({})
           },
           8000
         );
@@ -647,13 +654,15 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
     setSendingComment(true);
     setCommentText("");
     try {
+      const token = await getFreshIdToken().catch(() => null);
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetchJsonWithTimeout<{ comments: ReelCommentItem[] }>(
         `/api/community/posts/${encodeURIComponent(commentTargetReel.id)}/comments`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
-            userId: actor.id,
             authorName: actor.name,
             authorHandle: actor.handle,
             body: text,
@@ -682,13 +691,15 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
     const mentionHandle = (peer.username || peer.id).replace(/^@+/, "");
     const text = `@${mentionHandle}${tagNote.trim() ? ` — ${tagNote.trim()}` : " 🎓"}`;
     try {
+      const token = await getFreshIdToken().catch(() => null);
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetchJsonWithTimeout<{ comments: ReelCommentItem[] }>(
         `/api/community/posts/${encodeURIComponent(shareReel.id)}/comments`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
-            userId: actor.id,
             authorName: actor.name,
             authorHandle: actor.handle,
             body: text,
@@ -737,13 +748,15 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
     setComposeError("");
     try {
       const uploaded = await uploadMomentMedia(videoFile, actor.id);
+      const token = await getFreshIdToken().catch(() => null);
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetchJsonWithTimeout<{ post: ReelItem }>(
         "/api/community/posts",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
-            userId: actor.id,
             authorName: actor.name,
             authorHandle: actor.handle,
             authorField: reelField.trim(),

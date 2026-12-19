@@ -56,14 +56,24 @@ create or replace function is_conversation_member(cid uuid)
 returns boolean language sql security definer stable set search_path=public as
 $$ select exists(select 1 from conversation_members where conversation_id=cid and user_id=auth.uid()) $$;
 
+create or replace function is_conversation_admin(cid uuid)
+returns boolean language sql security definer stable set search_path=public as
+$$ select exists(select 1 from conversation_members where conversation_id=cid and user_id=auth.uid() and role='admin') $$;
+
 alter table conversations enable row level security;
 alter table conversation_members enable row level security;
 alter table messages enable row level security;
 
+revoke update on conversations from authenticated;
+grant update(title, category, is_public, welcome_message) on conversations to authenticated;
+
+revoke update on conversation_members from authenticated;
+grant update(last_read_at) on conversation_members to authenticated;
+
 create policy "conv read" on conversations for select to authenticated
   using(is_conversation_member(id) or (kind='group' and is_public));
 create policy "conv update" on conversations for update to authenticated
-  using(is_conversation_member(id)) with check(is_conversation_member(id));
+  using(is_conversation_admin(id)) with check(is_conversation_admin(id));
 create policy "mem read" on conversation_members for select to authenticated
   using(is_conversation_member(conversation_id));
 create policy "mem update self" on conversation_members for update to authenticated
@@ -73,7 +83,12 @@ create policy "mem leave" on conversation_members for delete to authenticated
 create policy "msg read" on messages for select to authenticated
   using(is_conversation_member(conversation_id));
 create policy "msg send" on messages for insert to authenticated
-  with check(user_id=auth.uid() and is_conversation_member(conversation_id));
+  with check(
+    user_id=auth.uid()
+    and is_conversation_member(conversation_id)
+    and msg_type in ('text', 'quick_reply')
+    and metadata = '{}'::jsonb
+  );
 create policy "msg del" on messages for delete to authenticated
   using(user_id=auth.uid() and is_conversation_member(conversation_id));
 

@@ -23,6 +23,7 @@ import {
   X
 } from "lucide-react";
 import type { AppLanguage } from "../lib/languageStore";
+import { getFreshIdToken } from "../lib/firebase";
 import {
   awardClientDailyXp,
   getInfluentialVerifiedLabel,
@@ -386,6 +387,8 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
         );
       }
       const cachedFallback = readSwrCache<CommunityBundle>("community_bundle_v1");
+      const token = await getFreshIdToken().catch(() => null);
+      const authOnlyHeaders = token ? { Authorization: `Bearer ${token}` } : undefined;
       const results = await Promise.allSettled([
         fetchJsonWithTimeout<{ posts: CommunityPost[] }>("/api/community/feed", { signal }, 8000),
         fetchJsonWithTimeout<{ influencers: InfluencerItem[] }>(
@@ -395,13 +398,13 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
         ),
         fetchJsonWithTimeout<{ profiles: DirectoryProfile[] }>("/api/directory", { signal }, 8000),
         fetchJsonWithTimeout<{ rooms: StudyRoom[] }>(
-          `/api/rooms?peerId=${encodeURIComponent(actor.id)}`,
-          { signal },
+          "/api/rooms",
+          { signal, headers: authOnlyHeaders },
           8000
         ),
         fetchJsonWithTimeout<{ groups: AcademicGroup[] }>(
-          `/api/groups?peerId=${encodeURIComponent(actor.id)}`,
-          { signal },
+          "/api/groups",
+          { signal, headers: authOnlyHeaders },
           8000
         )
       ]);
@@ -480,12 +483,15 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
 
     const recordViewOnce = async (postId: string) => {
       try {
+        const token = await getFreshIdToken().catch(() => null);
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = `Bearer ${token}`;
         const res = await fetchJsonWithTimeout<{ views?: number }>(
           `/api/community/posts/${encodeURIComponent(postId)}/view`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ viewerId: actor.id })
+            headers,
+            body: JSON.stringify({})
           },
           8000
         );
@@ -559,14 +565,22 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
     };
   }, [composeOpen, roomModalOpen]);
 
+  const getAuthJsonHeaders = async (): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const token = await getFreshIdToken().catch(() => null);
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  };
+
   const handleToggleLike = async (postId: string) => {
     try {
+      const headers = await getAuthJsonHeaders();
       const res = await fetchJsonWithTimeout<{ likes: string[] }>(
         `/api/community/posts/${encodeURIComponent(postId)}/like`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: actor.id })
+          headers,
+          body: JSON.stringify({})
         },
         8000
       );
@@ -587,13 +601,13 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
     if (!text) return;
     setCommentDrafts((prev) => ({ ...prev, [postId]: "" }));
     try {
+      const headers = await getAuthJsonHeaders();
       const res = await fetchJsonWithTimeout<{ comments: CommunityComment[] }>(
         `/api/community/posts/${encodeURIComponent(postId)}/comments`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
-            userId: actor.id,
             authorName: actor.name,
             authorHandle: actor.handle,
             body: text
@@ -619,13 +633,13 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
     if (!postBody.trim() && !postTitle.trim()) return;
     setSubmittingPost(true);
     try {
+      const headers = await getAuthJsonHeaders();
       const res = await fetchJsonWithTimeout<{ post: CommunityPost }>(
         "/api/community/posts",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
-            userId: actor.id,
             authorName: actor.name,
             authorHandle: actor.handle,
             authorField: postField.trim(),
@@ -660,15 +674,15 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
     if (!roomTitle.trim()) return;
     setCreatingRoom(true);
     try {
+      const headers = await getAuthJsonHeaders();
       const res = await fetchJsonWithTimeout<{ room: StudyRoom }>(
         "/api/rooms",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
             title: roomTitle.trim(),
             field: roomField.trim() || "General",
-            hostId: actor.id,
             hostName: actor.name,
             hostHandle: actor.handle,
             visibility: "public"
@@ -697,13 +711,13 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
   const handleConnect = async (person: DirectoryProfile) => {
     setSentConnections((prev) => ({ ...prev, [person.id]: true }));
     try {
+      const headers = await getAuthJsonHeaders();
       await fetchJsonWithTimeout(
         "/api/connections/request",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
-            fromId: actor.id,
             fromName: actor.name,
             fromHandle: actor.handle,
             toId: person.id,
@@ -719,14 +733,14 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
   const handleJoinGroup = async (groupId: string) => {
     setJoinedGroups((prev) => ({ ...prev, [groupId]: true }));
     try {
+      const headers = await getAuthJsonHeaders();
       await fetchJsonWithTimeout(
         "/api/groups/join",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
             groupId,
-            userId: actor.id,
             name: actor.name,
             handle: actor.handle
           })
