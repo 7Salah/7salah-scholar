@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { CheckSquare, Clock, ExternalLink, ListChecks, Square } from "lucide-react";
 import { getStrings } from "../i18n";
 import { AcademicSource, BriefLanguage, StudyPlan } from "../types";
@@ -7,20 +7,19 @@ interface StudyPlanPanelProps {
   uiLang: BriefLanguage;
   plan: StudyPlan;
   sources: AcademicSource[];
+  completedSteps: number[];
+  onToggleStep: (stepNumber: number) => void;
 }
 
 export const StudyPlanPanel: React.FC<StudyPlanPanelProps> = ({
   uiLang,
   plan,
-  sources
+  sources,
+  completedSteps,
+  onToggleStep
 }) => {
   const t = getStrings(uiLang);
-  const [completed, setCompleted] = useState<Record<number, boolean>>({});
   const sourceMap = new Map(sources.map((s) => [s.id, s]));
-
-  const toggleStep = (stepNumber: number) => {
-    setCompleted((prev) => ({ ...prev, [stepNumber]: !prev[stepNumber] }));
-  };
 
   return (
     <section className="research-card p-4 sm:p-6 space-y-4">
@@ -38,7 +37,7 @@ export const StudyPlanPanel: React.FC<StudyPlanPanelProps> = ({
 
       <div className="space-y-3">
         {plan.steps.map((step) => {
-          const isDone = Boolean(completed[step.stepNumber]);
+          const isDone = completedSteps.includes(step.stepNumber);
           return (
             <div
               key={step.stepNumber}
@@ -51,7 +50,7 @@ export const StudyPlanPanel: React.FC<StudyPlanPanelProps> = ({
               <div className="flex items-start gap-3">
                 <button
                   type="button"
-                  onClick={() => toggleStep(step.stepNumber)}
+                  onClick={() => onToggleStep(step.stepNumber)}
                   className="mt-0.5 text-[var(--gold-dark)] shrink-0"
                   aria-label={step.title}
                 >

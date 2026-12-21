@@ -361,6 +361,7 @@ export const ResearchApp: React.FC = () => {
   const [askingFollowUp, setAskingFollowUp] = useState(false);
 
   const [studyPlan, setStudyPlan] = useState<StudyPlan | null>(null);
+  const [completedStudySteps, setCompletedStudySteps] = useState<number[]>([]);
   const [generatingStudyPlan, setGeneratingStudyPlan] = useState(false);
 
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
@@ -565,14 +566,16 @@ export const ResearchApp: React.FC = () => {
     brief: ResearchBrief,
     nextCache: Partial<Record<ExplanationLevel, LevelVariant>>,
     nextFollowUps: FollowUpMessage[],
-    nextPlan: StudyPlan | null
+    nextPlan: StudyPlan | null,
+    nextCompletedSteps: number[] = completedStudySteps
   ) => {
     if (!brief || typeof brief !== "object" || !brief.id) return;
     const entry: HistoryEntry = {
       brief,
       levelCache: nextCache,
       followUps: nextFollowUps,
-      studyPlan: nextPlan
+      studyPlan: nextPlan,
+      completedStudySteps: nextCompletedSteps
     };
     const updated = saveEntryToHistory(entry);
     setHistory(updated);
@@ -650,7 +653,8 @@ export const ResearchApp: React.FC = () => {
       setLevelCache(initialCache);
       setFollowUps([]);
       setStudyPlan(null);
-      syncEntryToHistory(brief, initialCache, [], null);
+      setCompletedStudySteps([]);
+      syncEntryToHistory(brief, initialCache, [], null, []);
       awardClientDailyXp("search");
 
       setTimeout(() => {
@@ -737,12 +741,22 @@ export const ResearchApp: React.FC = () => {
     try {
       const plan = await generateStudyPlan(currentBrief, briefLang);
       setStudyPlan(plan);
-      syncEntryToHistory(currentBrief, levelCache, followUps, plan);
+      setCompletedStudySteps([]);
+      syncEntryToHistory(currentBrief, levelCache, followUps, plan, []);
     } catch (err: any) {
       setBriefError(err?.message || t.genericError);
     } finally {
       setGeneratingStudyPlan(false);
     }
+  };
+
+  const handleToggleStudyStep = (stepNumber: number) => {
+    if (!currentBrief || !Number.isInteger(stepNumber) || stepNumber <= 0) return;
+    const next = completedStudySteps.includes(stepNumber)
+      ? completedStudySteps.filter((n) => n !== stepNumber)
+      : [...completedStudySteps, stepNumber];
+    setCompletedStudySteps(next);
+    syncEntryToHistory(currentBrief, levelCache, followUps, studyPlan, next);
   };
 
   const handleOpenHistoryEntry = (entry: HistoryEntry) => {
@@ -755,6 +769,7 @@ export const ResearchApp: React.FC = () => {
     setLevelCache(entry.levelCache || {});
     setFollowUps(entry.followUps || []);
     setStudyPlan(entry.studyPlan || null);
+    setCompletedStudySteps(Array.isArray(entry.completedStudySteps) ? entry.completedStudySteps.filter((n) => Number.isInteger(n) && n > 0) : []);
     setBriefError("");
     navigateTab("research");
   };
@@ -1323,6 +1338,8 @@ export const ResearchApp: React.FC = () => {
                         uiLang={briefLang}
                         plan={studyPlan}
                         sources={currentBrief.sources}
+                        completedSteps={completedStudySteps}
+                        onToggleStep={handleToggleStudyStep}
                       />
                     )}
 
