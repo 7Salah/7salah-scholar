@@ -47,6 +47,12 @@ import {
 import { resolveAppAssetUrl } from "../lib/mediaUrl";
 import { uploadMomentMedia } from "../profile/profileService";
 
+async function requireFirebaseAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getFreshIdToken();
+  if (!token) throw new Error("Authentication required.");
+  return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+}
+
 export interface ReelCommentItem {
   id: string;
   userId?: string;
@@ -612,14 +618,11 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
       }));
 
       try {
-        const token = await getFreshIdToken().catch(() => null);
-        const headers: Record<string, string> = { "Content-Type": "application/json" };
-        if (token) headers.Authorization = `Bearer ${token}`;
         const res = await fetchJsonWithTimeout<{ likes: string[] }>(
           `/api/community/posts/${encodeURIComponent(reel.id)}/like`,
           {
             method: "POST",
-            headers,
+            headers: await requireFirebaseAuthHeaders(),
             body: JSON.stringify({})
           },
           8000
@@ -654,14 +657,11 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
     setSendingComment(true);
     setCommentText("");
     try {
-      const token = await getFreshIdToken().catch(() => null);
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetchJsonWithTimeout<{ comments: ReelCommentItem[] }>(
         `/api/community/posts/${encodeURIComponent(commentTargetReel.id)}/comments`,
         {
           method: "POST",
-          headers,
+          headers: await requireFirebaseAuthHeaders(),
           body: JSON.stringify({
             authorName: actor.name,
             authorHandle: actor.handle,
@@ -691,14 +691,11 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
     const mentionHandle = (peer.username || peer.id).replace(/^@+/, "");
     const text = `@${mentionHandle}${tagNote.trim() ? ` — ${tagNote.trim()}` : " 🎓"}`;
     try {
-      const token = await getFreshIdToken().catch(() => null);
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetchJsonWithTimeout<{ comments: ReelCommentItem[] }>(
         `/api/community/posts/${encodeURIComponent(shareReel.id)}/comments`,
         {
           method: "POST",
-          headers,
+          headers: await requireFirebaseAuthHeaders(),
           body: JSON.stringify({
             authorName: actor.name,
             authorHandle: actor.handle,

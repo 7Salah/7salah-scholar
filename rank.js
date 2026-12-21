@@ -106,7 +106,7 @@ async function lvPick(k) {
     }
   }
   try {
-    const pr = await SC.sb.from("profiles").select("*").eq("id", SC.user.id).maybeSingle();
+    const pr = await SC.sb.from("profiles").select("id,academic_level,level_set,level_verified,hide_rank,points,name,username,university,verified,avatar_url").eq("id", SC.user.id).maybeSingle();
     if (pr.data) SC.me = pr.data;
   } catch (_) {}
   toast(
@@ -188,7 +188,7 @@ async function rankView(v) {
   await syncProf();
   if (SC.user && SC.sb) {
     try {
-      const pr = await SC.sb.from("profiles").select("*").eq("id", SC.user.id).maybeSingle();
+      const pr = await SC.sb.from("profiles").select("id,academic_level,level_set,level_verified,hide_rank,points,name,username,university,verified,avatar_url").eq("id", SC.user.id).maybeSingle();
       if (pr.data) SC.me = pr.data;
     } catch (_) {}
   }
