@@ -62,11 +62,15 @@ export function normalizeSupabaseUrl(rawUrl: string): string {
 }
 
 export function resolveSupabasePublicConfig(): SupabasePublicConfig | null {
+  // Primary config source: Vite env vars, read with direct member access so
+  // Vite statically replaces them at dev/build time (optional chaining here
+  // silently disables that replacement). window.SUPA below is a last-resort
+  // fallback only, for legacy pages that define it before the bundle loads.
   let envUrl = "";
   let envKey = "";
   try {
-    envUrl = String((import.meta as unknown as { env?: Record<string, string> })?.env?.VITE_SUPABASE_URL || "");
-    envKey = String((import.meta as unknown as { env?: Record<string, string> })?.env?.VITE_SUPABASE_ANON_KEY || "");
+    envUrl = String(import.meta.env.VITE_SUPABASE_URL || "");
+    envKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY || "");
   } catch {
     // Ignore outside Vite runtime
   }
