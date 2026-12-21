@@ -17,6 +17,16 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Backfill base profile columns when profiles predates this schema
+-- (CREATE TABLE IF NOT EXISTS above does not add columns to an existing table).
+-- username stays nullable here so legacy rows are not broken; the signup
+-- trigger always sets it for new accounts.
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS username text,
+  ADD COLUMN IF NOT EXISTS bio text,
+  ADD COLUMN IF NOT EXISTS avatar_url text,
+  ADD COLUMN IF NOT EXISTS verified boolean NOT NULL DEFAULT false;
+
 -- Extend profiles with Student vs Institution account distinctions
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS account_type text NOT NULL DEFAULT 'student',
@@ -43,6 +53,32 @@ BEGIN
     ALTER TABLE public.profiles
       ADD CONSTRAINT profiles_welcome_message_len_check
       CHECK (welcome_message IS NULL OR char_length(welcome_message) <= 500);
+  END IF;
+
+  -- Constraints matching the CREATE TABLE definitions, for legacy profiles
+  -- tables that received the base columns from the backfill above. A NULL
+  -- username (legacy row) passes the format check and the unique constraint.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'profiles_username_format_check'
+  ) THEN
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_username_format_check
+      CHECK (username ~ '^[a-z0-9_]{3,20}$');
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'profiles_username_unique'
+  ) THEN
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_username_unique UNIQUE (username);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'profiles_bio_len_check'
+  ) THEN
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_bio_len_check
+      CHECK (bio IS NULL OR char_length(bio) <= 300);
   END IF;
 END $$;
 
