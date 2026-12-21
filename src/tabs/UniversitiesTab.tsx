@@ -138,15 +138,7 @@ function buildMapsDestination(name: string, parts: Array<string | undefined | nu
 }
 
 function getActorMeta(user: User | null) {
-  let memberKey = user?.uid || "";
-  if (!memberKey) {
-    try {
-      memberKey = localStorage.getItem("7s_peer_id") || "";
-    } catch {}
-  }
-  if (!memberKey) memberKey = "guest_scholar";
   return {
-    memberKey,
     memberName: user?.displayName || "Scholar",
     memberHandle: (user?.email?.split("@")[0] || "scholar").toLowerCase()
   };
@@ -660,10 +652,10 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
       if (!token) {
         setRefreshError(
           lang === "ar"
-            ? "سجّل الدخول بحسابك للانضمام إلى الجامعة أو مغادرتها."
+            ? "سجّل الدخول بحسابك للانضمام إلى الجامعة أو مغادرتها. التصفح متاح كضيف."
             : lang === "fr"
-              ? "Connectez-vous pour rejoindre ou quitter un établissement."
-              : "Sign in to join or leave an institution."
+              ? "Connectez-vous pour rejoindre ou quitter un établissement. La consultation reste disponible en invité."
+              : "Sign in to join or leave an institution. Browsing remains available as a guest."
         );
         return;
       }

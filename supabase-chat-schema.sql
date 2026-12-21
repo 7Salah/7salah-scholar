@@ -414,6 +414,43 @@ CREATE POLICY "msg_delete_own" ON public.messages
   FOR DELETE TO authenticated
   USING (user_id = auth.uid() AND public.is_conversation_member(conversation_id));
 
+-- 7A. Protected institution message types (ported selectively from PR #1).
+-- Column-level write restrictions from main are kept as-is above: conversation
+-- admins may update only title/category/is_public/welcome_message, and members
+-- may update only last_read_at (guarded by trigger). PR #1's narrower grants
+-- are intentionally NOT applied because they would break those main features.
+
+-- Resolve the caller's institution status without depending on profile SELECT policies.
+CREATE OR REPLACE FUNCTION public.is_verified_institution()
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND p.account_type = 'institution'
+      AND p.institution_verified = true
+  );
+$$;
+
+-- Only verified institution accounts may emit institution-only message types.
+-- Main's metadata guard is preserved: clients still cannot inject metadata.
+DROP POLICY IF EXISTS "msg_insert_member" ON public.messages;
+CREATE POLICY "msg_insert_member" ON public.messages
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND public.is_conversation_member(conversation_id)
+    AND metadata = '{}'::jsonb
+    AND (msg_type IN ('text', 'quick_reply') OR (
+      msg_type IN ('welcome', 'announcement')
+      AND public.is_verified_institution()
+    ))
+  );
+
 -- 8. Triggers to maintain conversation timestamps and previews automatically
 CREATE OR REPLACE FUNCTION public.touch_conversation_on_message()
 RETURNS trigger
@@ -585,6 +622,25 @@ AS $$
   WHERE conversation_id = cid
     AND user_id = auth.uid();
 $$;
+
+-- 9A. Restrict callable helpers and RPCs to authenticated chat accounts
+-- (ported from PR #1). SECURITY DEFINER functions must not retain
+-- PostgreSQL's default PUBLIC EXECUTE, so guests/anon cannot call them.
+REVOKE ALL ON FUNCTION public.is_conversation_member(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.is_conversation_admin(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.is_verified_institution() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.start_direct_chat(uuid, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.create_study_group_chat(text, boolean) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.join_public_group_chat(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mark_conversation_read(uuid) FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.is_conversation_member(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_conversation_admin(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_verified_institution() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.start_direct_chat(uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_study_group_chat(text, boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.join_public_group_chat(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.mark_conversation_read(uuid) TO authenticated;
 
 -- 10. Enable Supabase Realtime publication for live chat updates
 DO $$
