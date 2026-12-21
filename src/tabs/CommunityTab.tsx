@@ -128,6 +128,8 @@ interface AcademicGroup {
   university?: string;
   description?: string;
   members: Array<{ id: string; name: string }>;
+  isVerifiedCreator?: boolean;
+  isVerifiedMember?: boolean;
 }
 
 interface CommunityBundle {
@@ -157,6 +159,8 @@ const COPY: Record<
     tabResearchers: string;
     tabRooms: string;
     influencersTitle: string;
+    suggestedPeopleTitle: string;
+    suggestedPeopleSubtitle: string;
     newPostBtn: string;
     newRoomBtn: string;
     liveChatBtn: string;
@@ -173,8 +177,14 @@ const COPY: Record<
     sendComment: string;
     connectBtn: string;
     connectSent: string;
+    connectSending: string;
+    connectError: string;
+    connectLoginRequired: string;
     joinGroupBtn: string;
     joinedGroupBtn: string;
+    joinSending: string;
+    joinError: string;
+    joinLoginRequired: string;
     composeTitle: string;
     postTitlePh: string;
     postBodyPh: string;
@@ -198,6 +208,8 @@ const COPY: Record<
     tabResearchers: "الباحثون والشبكة",
     tabRooms: "الغرف والمجموعات",
     influencersTitle: "طلبة وباحثون مؤثرون",
+    suggestedPeopleTitle: "أشخاص قد تعرفهم",
+    suggestedPeopleSubtitle: "تعرّف على طلبة وباحثين في الدليل الأكاديمي وأرسل طلبات التواصل.",
     newPostBtn: "مشاركة جديدة",
     newRoomBtn: "إنشاء غرفة",
     liveChatBtn: "المحادثات الفورية",
@@ -220,8 +232,14 @@ const COPY: Record<
     sendComment: "نشر",
     connectBtn: "تواصل",
     connectSent: "تم الإرسال ✓",
+    connectSending: "جارٍ الإرسال…",
+    connectError: "تعذّر إرسال الطلب. تحقق من اتصالك وحاول مجددًا.",
+    connectLoginRequired: "سجّل الدخول بحسابك لإرسال طلب تواصل.",
     joinGroupBtn: "انضمام",
     joinedGroupBtn: "منضم ✓",
+    joinSending: "جارٍ الانضمام…",
+    joinError: "تعذّر الانضمام إلى المجموعة. قد تكون خاصة وتحتاج دعوة، أو تحقق من اتصالك وحاول مجددًا.",
+    joinLoginRequired: "سجّل الدخول بحسابك للانضمام إلى المجموعة.",
     composeTitle: "نشر في المجتمع الأكاديمي",
     postTitlePh: "عنوان المشاركة (اختياري)",
     postBodyPh: "شارك فكرة بحثية، سؤالاً، أو لحظة من جامعتك...",
@@ -244,6 +262,8 @@ const COPY: Record<
     tabResearchers: "Researchers",
     tabRooms: "Rooms & Groups",
     influencersTitle: "Influential Scholars",
+    suggestedPeopleTitle: "People you may know",
+    suggestedPeopleSubtitle: "Discover students and researchers in the academic directory and send connection requests.",
     newPostBtn: "New Post",
     newRoomBtn: "Create Room",
     liveChatBtn: "Live Chat",
@@ -266,8 +286,14 @@ const COPY: Record<
     sendComment: "Reply",
     connectBtn: "Connect",
     connectSent: "Requested ✓",
+    connectSending: "Sending…",
+    connectError: "Could not send the request. Check your connection and try again.",
+    connectLoginRequired: "Sign in to send a connection request.",
     joinGroupBtn: "Join",
     joinedGroupBtn: "Joined ✓",
+    joinSending: "Joining…",
+    joinError: "Could not join the group. It may be private and need an invite, or check your connection and try again.",
+    joinLoginRequired: "Sign in to join this group.",
     composeTitle: "Share to Academic Community",
     postTitlePh: "Post title (optional)",
     postBodyPh: "Share a research note, question, or campus moment...",
@@ -290,6 +316,8 @@ const COPY: Record<
     tabResearchers: "Chercheurs",
     tabRooms: "Salles & Groupes",
     influencersTitle: "Étudiants & Chercheurs actifs",
+    suggestedPeopleTitle: "Personnes que vous connaissez peut-être",
+    suggestedPeopleSubtitle: "Découvrez les étudiants et chercheurs de l'annuaire académique et envoyez-leur une demande de connexion.",
     newPostBtn: "Publier",
     newRoomBtn: "Nouvelle salle",
     liveChatBtn: "Messagerie",
@@ -312,8 +340,14 @@ const COPY: Record<
     sendComment: "Envoyer",
     connectBtn: "Se connecter",
     connectSent: "Envoyée ✓",
+    connectSending: "Envoi…",
+    connectError: "Envoi impossible. Vérifiez votre connexion et réessayez.",
+    connectLoginRequired: "Connectez-vous pour envoyer une demande de connexion.",
     joinGroupBtn: "Rejoindre",
     joinedGroupBtn: "Membre ✓",
+    joinSending: "Adhésion…",
+    joinError: "Adhésion impossible. Le groupe est peut-être privé et nécessite une invitation, ou vérifiez votre connexion.",
+    joinLoginRequired: "Connectez-vous pour rejoindre ce groupe.",
     composeTitle: "Nouvelle publication",
     postTitlePh: "Titre (optionnel)",
     postBodyPh: "Partagez une note, une question ou un moment du campus...",
@@ -370,7 +404,12 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
 
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [sentConnections, setSentConnections] = useState<Record<string, boolean>>({});
+  const [connectingPeople, setConnectingPeople] = useState<Record<string, boolean>>({});
+  const [connectionErrors, setConnectionErrors] = useState<Record<string, string>>({});
+  // Only groups the server confirmed as joined in this session; never optimistic.
   const [joinedGroups, setJoinedGroups] = useState<Record<string, boolean>>({});
+  const [joiningGroups, setJoiningGroups] = useState<Record<string, boolean>>({});
+  const [groupJoinErrors, setGroupJoinErrors] = useState<Record<string, string>>({});
   const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
   const [brokenMedia, setBrokenMedia] = useState<Record<string, boolean>>({});
   const recordedViewsRef = useRef<Set<string>>(new Set());
@@ -709,14 +748,21 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
   };
 
   const handleConnect = async (person: DirectoryProfile) => {
-    setSentConnections((prev) => ({ ...prev, [person.id]: true }));
+    if (connectingPeople[person.id] || sentConnections[person.id]) return;
+    if (!user?.uid) {
+      setConnectionErrors((prev) => ({ ...prev, [person.id]: copy.connectLoginRequired }));
+      return;
+    }
+    setConnectingPeople((prev) => ({ ...prev, [person.id]: true }));
+    setConnectionErrors((prev) => ({ ...prev, [person.id]: "" }));
     try {
-      const headers = await getAuthJsonHeaders();
+      const token = await getFreshIdToken().catch(() => null);
+      if (!token) throw new Error("Authentication required.");
       await fetchJsonWithTimeout(
         "/api/connections/request",
         {
           method: "POST",
-          headers,
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({
             fromName: actor.name,
             fromHandle: actor.handle,
@@ -727,27 +773,50 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
         },
         8000
       );
-    } catch {}
+      setSentConnections((prev) => ({ ...prev, [person.id]: true }));
+    } catch {
+      setConnectionErrors((prev) => ({ ...prev, [person.id]: copy.connectError }));
+    } finally {
+      setConnectingPeople((prev) => ({ ...prev, [person.id]: false }));
+    }
   };
 
-  const handleJoinGroup = async (groupId: string) => {
-    setJoinedGroups((prev) => ({ ...prev, [groupId]: true }));
+  const handleJoinGroup = async (group: AcademicGroup) => {
+    if (joiningGroups[group.id] || joinedGroups[group.id]) return;
+    if (!user?.uid) {
+      setGroupJoinErrors((prev) => ({ ...prev, [group.id]: copy.joinLoginRequired }));
+      return;
+    }
+    setJoiningGroups((prev) => ({ ...prev, [group.id]: true }));
+    setGroupJoinErrors((prev) => ({ ...prev, [group.id]: "" }));
     try {
-      const headers = await getAuthJsonHeaders();
-      await fetchJsonWithTimeout(
+      const token = await getFreshIdToken().catch(() => null);
+      if (!token) throw new Error("Authentication required.");
+      const res = await fetchJsonWithTimeout<{ group?: AcademicGroup }>(
         "/api/groups/join",
         {
           method: "POST",
-          headers,
-          body: JSON.stringify({
-            groupId,
-            name: actor.name,
-            handle: actor.handle
-          })
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ groupId: group.id })
         },
         8000
       );
-    } catch {}
+      if (!res?.group?.isVerifiedMember && !res?.group?.isVerifiedCreator) {
+        throw new Error("Join not confirmed by server.");
+      }
+      setJoinedGroups((prev) => ({ ...prev, [group.id]: true }));
+      communitySwr.setData((prev) => ({
+        posts: prev?.posts || [],
+        influencers: prev?.influencers || [],
+        profiles: prev?.profiles || [],
+        rooms: prev?.rooms || [],
+        groups: (prev?.groups || []).map((g) => (g.id === group.id ? { ...g, ...res.group } : g))
+      }));
+    } catch {
+      setGroupJoinErrors((prev) => ({ ...prev, [group.id]: copy.joinError }));
+    } finally {
+      setJoiningGroups((prev) => ({ ...prev, [group.id]: false }));
+    }
   };
 
   return (
@@ -857,6 +926,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={copy.searchPlaceholder}
+                aria-label={copy.searchPlaceholder}
                 className="w-full min-h-[40px] ps-10 pe-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[var(--gold)] text-sm text-[var(--text-primary)]"
               />
             </div>
@@ -877,6 +947,29 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                   </button>
                 ))}
               </div>
+            )}
+          </div>
+        )}
+        {activeSubView === "feed" && bundle && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <p className="text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]" aria-live="polite">
+              {lang === "ar"
+                ? `عرض ${posts.length} من ${bundle.posts.length} منشورًا`
+                : lang === "fr"
+                  ? `${posts.length} sur ${bundle.posts.length} publications`
+                  : `Showing ${posts.length} of ${bundle.posts.length} posts`}
+            </p>
+            {(search || kindFilter !== "all") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setKindFilter("all");
+                }}
+                className="min-h-[32px] px-3 rounded-lg border border-[var(--gold)]/50 bg-[var(--tag-bg)] text-[11px] font-extrabold text-[var(--tag-text)] hover:border-[var(--gold)] transition-colors cursor-pointer"
+              >
+                {lang === "ar" ? "مسح التصفية" : lang === "fr" ? "Effacer les filtres" : "Clear filters"}
+              </button>
             )}
           </div>
         )}
@@ -998,7 +1091,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                         {inf.name}
                       </span>
                       {inf.verified && (
-                        <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
+                        <BadgeCheck aria-label={lang === "ar" ? "حساب موثّق" : lang === "fr" ? "Compte vérifié" : "Verified account"} className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
                       )}
                       {inf.isInfluentialVerified && (
                         <Award
@@ -1024,8 +1117,23 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
       {bundle && activeSubView === "feed" && (
         <div className="space-y-3">
           {posts.length === 0 ? (
-            <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)]">
-              {copy.emptyFeed}
+            <div className="research-card p-8 text-center space-y-3" role="status">
+              <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--gold-text)] flex items-center justify-center">
+                <MessageSquare className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <p className="text-sm font-semibold text-[var(--text-secondary)]">{copy.emptyFeed}</p>
+              {(search || kindFilter !== "all") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setKindFilter("all");
+                  }}
+                  className="min-h-[38px] px-4 rounded-xl border border-[var(--gold)]/55 bg-[var(--tag-bg)] text-xs font-extrabold text-[var(--tag-text)] hover:border-[var(--gold)] cursor-pointer"
+                >
+                  {lang === "ar" ? "عرض جميع المنشورات" : lang === "fr" ? "Afficher toutes les publications" : "Show all posts"}
+                </button>
+              )}
             </div>
           ) : (
             posts.map((post) => {
@@ -1066,7 +1174,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                             {post.authorName}
                           </span>
                           {post.authorVerified && (
-                            <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
+                            <BadgeCheck aria-label={lang === "ar" ? "حساب موثّق" : lang === "fr" ? "Compte vérifié" : "Verified account"} className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
                           )}
                           {post.isInfluentialVerified && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] text-[10px] font-extrabold shrink-0">
@@ -1191,6 +1299,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                         }
                       }}
                       placeholder={copy.commentPlaceholder}
+                        aria-label={copy.commentPlaceholder}
                       className="flex-1 min-h-[36px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs text-[var(--text-primary)]"
                     />
                     <button
@@ -1211,13 +1320,27 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
 
       {/* Subview 2: Researchers */}
       {bundle && activeSubView === "researchers" && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <section className="space-y-3" aria-labelledby="suggested-people-title">
+          <div className="research-card p-4 sm:p-5">
+            <div className="flex items-center gap-2 mb-1">
+              <div className="w-9 h-9 rounded-xl bg-[var(--tag-bg)] border border-[var(--tag-border)] text-[var(--gold-text)] flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <h2 id="suggested-people-title" className="text-base font-extrabold text-[var(--text-primary)]">
+                {copy.suggestedPeopleTitle}
+              </h2>
+            </div>
+            <p className="text-xs leading-6 text-[var(--text-secondary)]">
+              {copy.suggestedPeopleSubtitle}
+            </p>
+          </div>
           {researchers.length === 0 ? (
-            <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)] col-span-full">
+            <div className="research-card p-8 text-center text-sm font-semibold text-[var(--text-secondary)]">
               {copy.emptyResearchers}
             </div>
           ) : (
-            researchers.map((person) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {researchers.map((person) => {
               const initial = Array.from(person.name || "S")[0] || "S";
               const isSent = Boolean(sentConnections[person.id]);
               return (
@@ -1250,10 +1373,10 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                           {person.name}
                         </span>
                         {person.verified && (
-                          <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
+                          <BadgeCheck aria-label={lang === "ar" ? "حساب موثّق" : lang === "fr" ? "Compte vérifié" : "Verified account"} className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
                         )}
                         {person.isProfessor && (
-                          <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" />
+                          <GraduationCap aria-label={lang === "ar" ? "أستاذ" : lang === "fr" ? "Enseignant" : "Professor"} className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" />
                         )}
                         {person.accountType === "institution" && (
                           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]/70 text-[10px] font-extrabold shrink-0">
@@ -1275,7 +1398,8 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                     </div>
                   </button>
                   {person.id !== actor.id && (
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                    <div className="flex items-center gap-1.5">
                       {onOpenChat && (
                         <button
                           type="button"
@@ -1290,7 +1414,8 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                       )}
                       <button
                         type="button"
-                        disabled={isSent}
+                        disabled={isSent || Boolean(connectingPeople[person.id])}
+                        aria-busy={Boolean(connectingPeople[person.id])}
                         onClick={() => void handleConnect(person)}
                         className={`min-h-[36px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
                           isSent
@@ -1298,16 +1423,29 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                             : "btn-gold-gradient"
                         }`}
                       >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        <span>{isSent ? copy.connectSent : copy.connectBtn}</span>
+                        <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>
+                          {isSent
+                            ? copy.connectSent
+                            : connectingPeople[person.id]
+                              ? copy.connectSending
+                              : copy.connectBtn}
+                        </span>
                       </button>
+                    </div>
+                    {connectionErrors[person.id] && (
+                      <p role="alert" className="text-[11px] leading-5 text-red-600 text-end">
+                        {connectionErrors[person.id]}
+                      </p>
+                    )}
                     </div>
                   )}
                 </article>
               );
-            })
+            })}
+            </div>
           )}
-        </div>
+        </section>
       )}
 
       {/* Subview 3: Rooms & Groups */}
@@ -1345,8 +1483,10 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
 
               {bundle.groups.map((grp) => {
                 const isMember =
-                  Boolean(joinedGroups[grp.id]) ||
-                  grp.members.some((m) => m.id === actor.id);
+                  Boolean(user?.uid) &&
+                  (Boolean(grp.isVerifiedMember) ||
+                    Boolean(grp.isVerifiedCreator) ||
+                    Boolean(joinedGroups[grp.id]));
                 return (
                   <article key={grp.id} className="research-card p-4 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
@@ -1366,16 +1506,27 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                     )}
                     <button
                       type="button"
-                      disabled={isMember}
-                      onClick={() => void handleJoinGroup(grp.id)}
+                      disabled={isMember || Boolean(joiningGroups[grp.id])}
+                      aria-busy={Boolean(joiningGroups[grp.id])}
+                      aria-label={isMember ? copy.joinedGroupBtn : copy.joinGroupBtn}
+                      onClick={() => void handleJoinGroup(grp)}
                       className={`min-h-[36px] px-4 rounded-xl text-xs font-extrabold cursor-pointer ${
                         isMember
                           ? "bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)]"
                           : "btn-gold-gradient"
                       }`}
                     >
-                      {isMember ? copy.joinedGroupBtn : copy.joinGroupBtn}
+                      {isMember
+                        ? copy.joinedGroupBtn
+                        : joiningGroups[grp.id]
+                          ? copy.joinSending
+                          : copy.joinGroupBtn}
                     </button>
+                    {groupJoinErrors[grp.id] && (
+                      <p role="alert" className="text-[11px] leading-5 text-red-600">
+                        {groupJoinErrors[grp.id]}
+                      </p>
+                    )}
                   </article>
                 );
               })}
@@ -1437,6 +1588,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
               value={postTitle}
               onChange={(e) => setPostTitle(e.target.value)}
               placeholder={copy.postTitlePh}
+              aria-label={copy.postTitlePh}
               className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
             />
             <input
@@ -1444,6 +1596,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
               value={postField}
               onChange={(e) => setPostField(e.target.value)}
               placeholder={copy.postFieldPh}
+              aria-label={copy.postFieldPh}
               className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
             />
             <textarea
@@ -1451,6 +1604,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
               value={postBody}
               onChange={(e) => setPostBody(e.target.value)}
               placeholder={copy.postBodyPh}
+              aria-label={copy.postBodyPh}
               className="w-full p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
             />
             <button
@@ -1501,6 +1655,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
               value={roomTitle}
               onChange={(e) => setRoomTitle(e.target.value)}
               placeholder={copy.roomTitlePh}
+              aria-label={copy.roomTitlePh}
               className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
             />
             <input
@@ -1508,6 +1663,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
               value={roomField}
               onChange={(e) => setRoomField(e.target.value)}
               placeholder={copy.roomFieldPh}
+              aria-label={copy.roomFieldPh}
               className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-sm text-[var(--text-primary)]"
             />
             <button
