@@ -14,7 +14,8 @@
     "test:account-deletion-postgres": "node --import tsx scripts/test-account-deletion-postgres.mjs",
     "lint": "tsc --noEmit",
     "test:ai-quota-postgres": "node scripts/test-ai-quota-postgres.mjs",
-    "test:live-voice-client": "node --import tsx scripts/test-live-voice-client.mjs"
+    "test:live-voice-client": "node --import tsx scripts/test-live-voice-client.mjs",
+    "test:room-identity": "node --import tsx scripts/test-room-identity.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",
