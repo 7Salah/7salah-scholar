@@ -115,7 +115,7 @@ function loadEnvFiles() {
     } catch {}
   }
   if (!process.env.GEMINI_API_KEY) {
-    const altKey = process.env.API_KEY || process.env.VITE_GEMINI_API_KEY;
+    const altKey = process.env.API_KEY;
     if (altKey) process.env.GEMINI_API_KEY = altKey;
   }
 }
@@ -1057,13 +1057,8 @@ async function startServer() {
       store.profiles[uid].verified = true;
       changed = true;
     }
-    const adminByHandle = Object.values(store.profiles).find(
-      (p) => p.username.toLowerCase() === "208sportiv"
-    );
-    if (adminByHandle && !adminByHandle.verified) {
-      adminByHandle.verified = true;
-      changed = true;
-    }
+    // Verified status follows the authenticated admin uid only; a claimable
+    // username must never grant it (PR #1 guard, ported 2026-12-21).
     if (changed) scheduleSave();
   };
 
@@ -1228,8 +1223,7 @@ async function startServer() {
     const hasCoverUrl = Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl");
     const instIdRaw = Number(req.body?.institutionId);
     const username = cleanHandle(req.body?.username || prev?.username || id);
-    const isAdminAccount =
-      (callerIsAdmin && actor.uid === id) || (callerIsAdmin && username.toLowerCase() === "208sportiv");
+    const isAdminAccount = callerIsAdmin && actor.uid === id;
     const next: ScholarProfile = {
       id,
       username,
@@ -1514,8 +1508,8 @@ async function startServer() {
       field: cleanStr(req.body?.field || "General", 80),
       description: cleanStr(req.body?.description || "", 400),
       hostId: actor.uid,
-      hostName: cleanStr(prof?.name || req.body?.hostName || actor.name || "Scholar", 80),
-      hostHandle: cleanHandle(prof?.username || req.body?.hostHandle || "scholar"),
+      hostName: cleanStr(prof?.name || actor.name || "Scholar", 80),
+      hostHandle: cleanHandle(prof?.username || "scholar"),
       visibility: req.body?.visibility === "private" ? "private" : "public",
       scheduledAt: req.body?.scheduledAt ? cleanStr(req.body.scheduledAt, 40) : null,
       durationMin: Math.min(240, Math.max(15, Number(req.body?.durationMin) || 60)),
@@ -2157,8 +2151,7 @@ async function startServer() {
         return {
           ...item,
           xp: snap.xp,
-          dailyXp: snap.dailyXp,
-          dailyLimit: snap.dailyLimit,
+          // Daily XP is owner-only progress data; never in this public list.
           isInfluentialVerified: snap.isInfluentialVerified,
           score,
           badge
@@ -2376,7 +2369,7 @@ async function startServer() {
 
   // ---- HTTP + WebSocket Server ----
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   const liveWss = createLiveVoiceWss();
 
   server.on("upgrade", (req, socket, head) => {

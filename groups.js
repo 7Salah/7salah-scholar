@@ -69,7 +69,7 @@ async function discoverModal(){
  const joinPrivate=async()=>{
   const code=inv.value.trim();if(!code||!window.Net)return;
   try{
-   const r=await Net.apiPost("/api/groups/join",{inviteCode:code,userId:me.id,name:me.name,handle:me.username});
+   const r=await Net.apiPost("/api/groups/join",{inviteCode:code,name:me.name,handle:me.username});
    m.remove();openChat(r.group.id,"👥 "+r.group.title);
   }catch(e){toast(e.message||gTr("رمز الدعوة غير صحيح","Invalid invite code","Code invalide"))}
  };
@@ -100,7 +100,7 @@ async function discoverModal(){
       h("div",{class:"meta",dir:"auto"},[g.field&&Net.discLabel(g.field),lvName(g.level),g.university,(g.members||[]).length+" "+gTr("أعضاء","members","membres")].filter(Boolean).join(" · ")),
       h("div",{class:"btns"},
        h("button",{class:"btn fill",type:"button",onclick:async()=>{
-        await Net.apiPost("/api/groups/join",{groupId:g.id,userId:me.id,name:me.name,handle:me.username});
+        await Net.apiPost("/api/groups/join",{groupId:g.id,name:me.name,handle:me.username});
         m.remove();openChat(g.id,"👥 "+g.title);
        }},gTr("فتح / انضمام","Open / Join","Rejoindre")),
        g.roomId&&window.joinStudyRoom?h("button",{class:"btn",type:"button",onclick:()=>{m.remove();joinStudyRoom(g.roomId)}},ic("video"),gTr("غرفة فيديو","Video Room","Vidéo")):null
