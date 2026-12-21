@@ -15,7 +15,8 @@
     "lint": "tsc --noEmit",
     "test:ai-quota-postgres": "node scripts/test-ai-quota-postgres.mjs",
     "test:live-voice-client": "node --import tsx scripts/test-live-voice-client.mjs",
-    "test:room-identity": "node --import tsx scripts/test-room-identity.mjs"
+    "test:room-identity": "node --import tsx scripts/test-room-identity.mjs",
+    "test:data-reduction": "node --import tsx scripts/test-data-reduction.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",

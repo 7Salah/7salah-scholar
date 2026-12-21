@@ -35,6 +35,13 @@ import {
   verifyLocalMediaAttachmentOwnership,
   type VerifiedActor
 } from "./src/lib/socialAuthz.ts";
+import {
+  checkMediaUploadQuota,
+  currentMediaUsage,
+  mediaUploadDay,
+  recordMediaUpload,
+  type MediaUploadUsage
+} from "./src/lib/mediaUploadQuota.ts";
 import { isDatabaseConfigured } from "./src/db/index.ts";
 import {
   getUserAcademicBundle,
@@ -263,6 +270,7 @@ interface NetworkStore {
   posts: CommunityPostRecord[];
   groups: AcademicGroupRecord[];
   groupMessages: Record<string, GroupMessageRecord[]>;
+  mediaUploadUsage: Record<string, MediaUploadUsage>;
 }
 
 function emptyStore(): NetworkStore {
@@ -274,7 +282,8 @@ function emptyStore(): NetworkStore {
     roomShared: {},
     posts: [],
     groups: [],
-    groupMessages: {}
+    groupMessages: {},
+    mediaUploadUsage: {}
   };
 }
 
@@ -350,6 +359,8 @@ function purgeUserFromNetworkStore(uid: string) {
   store.posts = next.posts;
   store.groups = next.groups;
   store.groupMessages = next.groupMessages;
+  store.mediaUploadUsage =
+    (next as unknown as NetworkStore).mediaUploadUsage || store.mediaUploadUsage || {};
   return {
     txId: result.txId,
     markedPendingPolicyCount: result.markedPendingPolicyCount,
@@ -781,10 +792,27 @@ async function startServer() {
     }
   });
 
+  const safeSqlRoom = (room: Record<string, any>) => ({
+    id: room.id,
+    roomCode: room.roomCode,
+    title: room.title,
+    field: room.field,
+    university: room.university,
+    institutionId: room.institutionId,
+    description: room.description,
+    visibility: room.visibility,
+    status: room.status,
+    hostName: room.hostName,
+    focusDurationMin: room.focusDurationMin,
+    durationMin: room.durationMin,
+    scheduledAt: room.scheduledAt,
+    createdAt: room.createdAt
+  });
+
   app.get("/api/sql/rooms", async (_req, res) => {
     try {
       const rows = await listOpenSqlRooms();
-      res.json({ rooms: rows });
+      res.json({ rooms: rows.map((room) => safeSqlRoom(room as Record<string, any>)) });
     } catch (err) {
       console.error("[sql/rooms:list]", err);
       res.status(500).json({ error: "Unable to load study rooms." });
@@ -806,7 +834,19 @@ async function startServer() {
         res.status(404).json({ error: "Study room not found." });
         return;
       }
-      res.json({ room });
+      // A private room's code is an invitation credential, not a
+      // substitute for authentication (ported from PR #1).
+      if (room.visibility === "private") {
+        const authRes = await socialAuth.resolveOptionalActor(req);
+        if (!authRes.actor) {
+          res.status(authRes.status || 401).json({
+            code: authRes.code || "AUTH_REQUIRED",
+            error: "Sign in to access this private study room."
+          });
+          return;
+        }
+      }
+      res.json({ room: safeSqlRoom(room as Record<string, any>) });
     } catch (err) {
       console.error("[sql/rooms:get]", err);
       res.status(500).json({ error: "Unable to look up study room." });
@@ -890,7 +930,8 @@ async function startServer() {
   app.get("/api/directory", (req, res) => {
     const q = cleanStr(req.query.q, 80).toLowerCase();
     const field = cleanStr(req.query.field, 80).toLowerCase();
-    let list = Object.values(store.profiles);
+    // Banned accounts never appear in the public directory.
+    let list = Object.values(store.profiles).filter((profile) => !profile.banned);
     if (field) {
       list = list.filter((p) => (p.field || "").toLowerCase().includes(field));
     }
@@ -902,14 +943,27 @@ async function startServer() {
       );
     }
     list.sort((a, b) => b.updatedAt - a.updatedAt);
+    // Explicit public columns only: no ban state, no daily XP, no
+    // moderator flag, nothing a future profile field might add by default.
     res.json({
       profiles: list.slice(0, 60).map((p) => {
         const snap = buildUserIntegritySnapshot(p);
         return {
-          ...p,
+          id: p.id,
+          name: p.name,
+          username: p.username,
+          field: p.field,
+          level: p.level,
+          university: p.university,
+          avatar: p.avatar,
+          avatarUrl: p.avatarUrl,
+          accountType: p.accountType,
+          institutionCategory: p.institutionCategory,
+          institutionVerified: p.institutionVerified,
+          verified: p.verified,
+          isProfessor: p.isProfessor,
+          bio: p.bio,
           xp: snap.xp,
-          dailyXp: snap.dailyXp,
-          dailyLimit: snap.dailyLimit,
           isInfluentialVerified: snap.isInfluentialVerified,
           online: onlinePeers.has(p.id)
         };
@@ -917,19 +971,21 @@ async function startServer() {
     });
   });
 
-  app.get("/api/directory/:idOrHandle", (req, res) => {
+  app.get("/api/directory/:idOrHandle", async (req, res) => {
     const rawKey = cleanStr(req.params.idOrHandle, 120);
     const key = rawKey.toLowerCase().replace(/^@+/, "");
-    let profile =
+    let profile: ScholarProfile | undefined =
       store.profiles[rawKey] ||
       Object.values(store.profiles).find(
-        (p) => p.id.toLowerCase() === key || p.username.toLowerCase() === key
+        (p) => !p.banned && (p.id.toLowerCase() === key || p.username.toLowerCase() === key)
       );
+    if (profile?.banned) profile = undefined;
     if (!profile) {
       const fromPost = store.posts.find(
         (p) =>
-          p.userId.toLowerCase() === key ||
-          cleanHandle(p.authorHandle).toLowerCase() === key
+          (p.userId.toLowerCase() === key ||
+            cleanHandle(p.authorHandle).toLowerCase() === key) &&
+          !store.profiles[p.userId]?.banned
       );
       if (fromPost) {
         profile = {
@@ -950,14 +1006,36 @@ async function startServer() {
       return;
     }
     const snap = buildUserIntegritySnapshot(profile);
+    // Daily XP is the owner's own progress data: only a verified actor
+    // looking at their own profile receives it.
+    const authRes = await socialAuth.resolveOptionalActor(req);
+    const isOwner = Boolean(authRes.actor && authRes.actor.uid === profile.id);
     res.json({
       profile: {
-        ...profile,
+        id: profile.id,
+        name: profile.name,
+        username: profile.username,
+        field: profile.field,
+        level: profile.level,
+        university: profile.university,
+        avatar: profile.avatar,
+        avatarUrl: profile.avatarUrl,
+        coverUrl: profile.coverUrl,
+        researchField: profile.researchField,
+        institutionId: profile.institutionId,
+        institutionSlug: profile.institutionSlug,
+        faculty: profile.faculty,
+        academicTitle: profile.academicTitle,
+        bio: profile.bio,
+        accountType: profile.accountType,
+        institutionCategory: profile.institutionCategory,
+        institutionVerified: profile.institutionVerified,
+        verified: profile.verified,
+        isProfessor: profile.isProfessor,
         xp: snap.xp,
-        dailyXp: snap.dailyXp,
-        dailyLimit: snap.dailyLimit,
         isInfluentialVerified: snap.isInfluentialVerified,
-        online: onlinePeers.has(profile.id)
+        online: onlinePeers.has(profile.id),
+        ...(isOwner ? { dailyXp: snap.dailyXp, dailyLimit: snap.dailyLimit } : {})
       }
     });
   });
@@ -1601,6 +1679,20 @@ async function startServer() {
       });
       return;
     }
+    // Daily quota (20 uploads / 100MB per verified account, from PR #1),
+    // checked only after every existing security gate has passed.
+    const uploadDay = mediaUploadDay();
+    const dailyUsage = currentMediaUsage(store.mediaUploadUsage[ownerUid], uploadDay);
+    const quota = checkMediaUploadQuota(dailyUsage, buf.length);
+    if (!quota.allowed) {
+      res.status(429).json({
+        code: "MEDIA_DAILY_QUOTA_EXCEEDED",
+        error: "تم بلوغ الحد اليومي لرفع الوسائط. حاول مجدداً غداً.",
+        uploadsRemaining: quota.uploadsRemaining,
+        bytesRemaining: quota.bytesRemaining
+      });
+      return;
+    }
     let writtenTargetPath: string | null = null;
     try {
       fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -1622,6 +1714,10 @@ async function startServer() {
         createdAt: new Date().toISOString(),
         retentionStatus: "active"
       });
+      // Count the upload only once the file and its ownership manifest
+      // are durably stored; failed uploads never consume quota.
+      store.mediaUploadUsage[ownerUid] = recordMediaUpload(dailyUsage, buf.length);
+      scheduleSave();
       res.json({
         mediaUrl: `/uploads/${filename}`,
         mediaType: isVideo ? "video" : "image",
@@ -2076,6 +2172,22 @@ async function startServer() {
   });
 
   // ---- Public & Private Academic Groups ----
+  // Group responses never carry the invite code or creator id to anyone
+  // but the verified creator (who legitimately shares the invitation).
+  // Membership is reported as flags relative to the verified actor.
+  const safeGroup = (group: AcademicGroupRecord, actor: VerifiedActor | null) => {
+    const isVerifiedCreator = Boolean(actor && group.creatorId === actor.uid);
+    const { inviteCode, creatorId: _creatorId, ...publicGroup } = group;
+    return {
+      ...publicGroup,
+      isVerifiedCreator,
+      isVerifiedMember: Boolean(
+        actor && group.members.some((member) => member.id === actor.uid)
+      ),
+      ...(isVerifiedCreator ? { inviteCode } : {})
+    };
+  };
+
   app.get("/api/groups", async (req, res) => {
     const field = cleanStr(req.query.field, 80).toLowerCase();
     const q = cleanStr(req.query.q, 80).toLowerCase();
@@ -2094,7 +2206,7 @@ async function startServer() {
       );
     }
     groups.sort((a, b) => b.lastAt - a.lastAt);
-    res.json({ groups });
+    res.json({ groups: groups.map((group) => safeGroup(group, authRes.actor)) });
   });
 
   app.post("/api/groups", async (req, res) => {
@@ -2150,7 +2262,9 @@ async function startServer() {
     };
     store.groups.unshift(group);
     scheduleSave();
-    res.json({ group, room });
+    // The creator receives the invite code they just created (legacy
+    // client shows it in a toast); creatorId still never leaves.
+    res.json({ group: safeGroup(group, actor), room });
   });
 
   app.post("/api/groups/join", async (req, res) => {
@@ -2189,7 +2303,7 @@ async function startServer() {
       group.lastAt = Date.now();
       scheduleSave();
     }
-    res.json({ group });
+    res.json({ group: safeGroup(group, actor) });
   });
 
   app.get("/api/groups/:id/messages", async (req, res) => {
