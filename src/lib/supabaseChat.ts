@@ -105,6 +105,13 @@ export function formatChatError(err: unknown, lang: AppLanguage): string {
   const code = err instanceof ChatServiceError ? err.code : undefined;
   const rawMsg = err instanceof Error ? err.message : String(err || "");
 
+  // Official-room/moderation refusals are already translated to a specific
+  // Arabic message by translateModerationError below; keep that specificity
+  // instead of collapsing it into the generic permission text.
+  if (lang === "ar" && /[\u0600-\u06FF]/.test(rawMsg)) {
+    return rawMsg;
+  }
+
   if (code === "NOT_CONFIGURED") {
     return lang === "ar"
       ? "إعدادات Supabase غير متوفرة أو المفتاح غير صالح."
@@ -1008,4 +1015,416 @@ export function subscribeToMyConversations(params: {
   return () => {
     void client.removeChannel(channel);
   };
+}
+
+// ---- Official rooms & hybrid moderation ----
+// Backed by section 11 of supabase-chat-schema.sql. The actor is always
+// derived server-side from auth.uid(); no function here accepts or sends an
+// actor/reporter/appellant identifier. Joining requires a confirmed email;
+// guests may browse but cannot join.
+
+export type OfficialRoomScope = "university" | "faculty" | "specialty" | "year" | "subject";
+export type RoomMemberRole = "member" | "moderator" | "admin";
+
+export interface OfficialRoom {
+  id: string;
+  title: string;
+  roomScope: OfficialRoomScope | null;
+  universityId: string | null;
+  facultyId: string | null;
+  specialtyId: string | null;
+  subjectId: string | null;
+  studyYear: number | null;
+  memberCount: number;
+  myRole: RoomMemberRole | null;
+  isMember: boolean;
+  isMuted: boolean;
+  mutedUntil: string | null;
+  isBanned: boolean;
+  /** Alias of isBanned, matching the room-list UI contract. */
+  banned: boolean;
+  bannedAt: string | null;
+  /** Latest ban action against me in this room, for submitting an appeal. */
+  banActionId: string | null;
+  isPublic: boolean;
+  lastAt: string;
+}
+
+export type ModerationActionType =
+  | "mute"
+  | "unmute"
+  | "ban"
+  | "unban"
+  | "delete_message"
+  | "appoint_moderator"
+  | "remove_moderator"
+  | "resolve_report";
+
+export interface ModerationAction {
+  id: string;
+  conversationId: string;
+  actorId: string | null;
+  targetUserId: string | null;
+  action: ModerationActionType;
+  reason: string | null;
+  messageId: string | null;
+  reportId: string | null;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export type ChatReportStatus = "reviewed" | "dismissed" | "actioned";
+
+/**
+ * Translate stable RPC refusal codes (section 11 of the schema) into clear
+ * Arabic messages. Unknown errors fall through to the generic formatter.
+ */
+export function translateModerationError(rawMessage: string): ChatServiceError {
+  const msg = rawMessage || "";
+  const denied = (arabic: string) => new ChatServiceError(arabic, "PERMISSION_DENIED");
+
+  if (/AUTH_REQUIRED|authentication required|jwt/i.test(msg)) {
+    return new ChatServiceError(
+      "سجّل الدخول أولًا: الضيف يتصفح الغرف الرسمية فقط ولا يمكنه الانضمام إليها.",
+      "AUTH_REQUIRED"
+    );
+  }
+  if (/EMAIL_NOT_CONFIRMED|confirm your email/i.test(msg)) {
+    return denied("أكّد بريدك الإلكتروني أولًا، فالانضمام إلى الغرف الرسمية يتطلب بريدًا مؤكدًا.");
+  }
+  if (/MEMBER_BANNED|banned from this room/i.test(msg)) {
+    return denied("أنت محظور من هذه الغرفة، ولا يمكنك الانضمام أو النشر فيها. يمكنك الطعن في قرار الحظر.");
+  }
+  if (/MEMBER_MUTED|muted in this room/i.test(msg)) {
+    return denied("أنت مكتوم مؤقتًا في هذه الغرفة، ولا يمكنك النشر حتى انتهاء مدة الكتم.");
+  }
+  if (/MODERATOR_REQUIRED|ADMIN_REQUIRED/i.test(msg)) {
+    return denied("هذا الإجراء متاح لمشرفي الغرفة أو مديرها فقط.");
+  }
+  if (/TARGET_IS_ADMIN|admins cannot be moderated/i.test(msg)) {
+    return denied("لا يمكن اتخاذ إجراء إشرافي ضد مدير الغرفة.");
+  }
+  if (/SELF_REPORT|SELF_MODERATION/i.test(msg)) {
+    return denied("لا يمكنك تنفيذ هذا الإجراء على نفسك.");
+  }
+  if (/NOT_A_MEMBER|only room members/i.test(msg)) {
+    return denied("انضم إلى الغرفة أولًا، فهذا الإجراء متاح للأعضاء فقط.");
+  }
+  if (/TARGET_NOT_MEMBER/i.test(msg)) {
+    return denied("المستخدم المستهدَف ليس عضوًا في هذه الغرفة.");
+  }
+  if (/APPEAL_ALREADY_OPEN|one_open_per_action/i.test(msg)) {
+    return denied("لديك طعن مفتوح مسبقًا على هذا الإجراء، انتظر قراره قبل تقديم طعن جديد.");
+  }
+  if (/APPEAL_NOT_ALLOWED/i.test(msg)) {
+    return denied("لا يمكنك الطعن في هذا الإجراء؛ الطعن متاح فقط للعضو المستهدَف به.");
+  }
+  if (/REASON_REQUIRED|APPEAL_BODY_REQUIRED/i.test(msg)) {
+    return new ChatServiceError("اكتب سببًا واضحًا (3 أحرف على الأقل) قبل الإرسال.", "SERVER");
+  }
+  if (/INVALID_DURATION/i.test(msg)) {
+    return new ChatServiceError("مدة الكتم يجب أن تكون بين دقيقة واحدة و30 يومًا.", "SERVER");
+  }
+  if (/NOT_MUTED/i.test(msg)) {
+    return denied("هذا العضو غير مكتوم حاليًا.");
+  }
+  if (/NOT_BANNED/i.test(msg)) {
+    return denied("هذا العضو غير محظور حاليًا.");
+  }
+  if (/ALREADY_MODERATOR/i.test(msg)) {
+    return denied("هذا العضو مشرف في الغرفة مسبقًا.");
+  }
+  if (/NOT_MODERATOR/i.test(msg)) {
+    return denied("هذا العضو ليس مشرفًا في الغرفة.");
+  }
+  if (/OFFICIAL_ROOM_NOT_FOUND|MESSAGE_NOT_FOUND|REPORT_NOT_FOUND|not found/i.test(msg)) {
+    return new ChatServiceError("لم يُعثر على العنصر المطلوب، ربما حُذف أو تغيّر.", "SERVER");
+  }
+  if (/row-level security|permission denied/i.test(msg)) {
+    return denied("لا تملك صلاحية تنفيذ هذا الإجراء في هذه الغرفة.");
+  }
+  return new ChatServiceError(msg || "حدث خطأ غير متوقع في الإشراف.", "SERVER");
+}
+
+async function callModerationRpc<T>(
+  rpcName: string,
+  params: Record<string, unknown>
+): Promise<T> {
+  const client = requireClient();
+  const res = await withChatTimeout(client.rpc(rpcName, params));
+  if (res.error) {
+    throw translateModerationError(res.error.message);
+  }
+  return res.data as T;
+}
+
+function cleanModerationReason(reason: string | undefined, required: boolean): string | null {
+  const cleaned = (reason || "").trim().slice(0, 500);
+  if (required && cleaned.length < 3) {
+    throw new ChatServiceError("اكتب سببًا واضحًا (3 أحرف على الأقل) قبل الإرسال.", "SERVER");
+  }
+  return cleaned || null;
+}
+
+function normalizeOfficialRoomRow(row: Record<string, unknown>): OfficialRoom {
+  const scopeRaw = String(row.room_scope || "").toLowerCase();
+  const roomScope: OfficialRoomScope | null =
+    scopeRaw === "university" ||
+    scopeRaw === "faculty" ||
+    scopeRaw === "specialty" ||
+    scopeRaw === "year" ||
+    scopeRaw === "subject"
+      ? scopeRaw
+      : null;
+  const roleRaw = String(row.my_role || "").toLowerCase();
+  const myRole: RoomMemberRole | null =
+    roleRaw === "member" || roleRaw === "moderator" || roleRaw === "admin" ? roleRaw : null;
+  const textOrNull = (value: unknown): string | null =>
+    typeof value === "string" && value.trim() ? value : null;
+
+  return {
+    id: String(row.conversation_id || ""),
+    title: String(row.title || ""),
+    roomScope,
+    universityId: textOrNull(row.university_id),
+    facultyId: textOrNull(row.faculty_id),
+    specialtyId: textOrNull(row.specialty_id),
+    subjectId: textOrNull(row.subject_id),
+    studyYear: typeof row.study_year === "number" ? row.study_year : null,
+    memberCount: Number(row.member_count || 0),
+    myRole,
+    isMember: Boolean(row.is_member),
+    isMuted: Boolean(row.is_muted),
+    mutedUntil: textOrNull(row.muted_until),
+    isBanned: Boolean(row.is_banned),
+    banned: Boolean(row.is_banned),
+    bannedAt: textOrNull(row.banned_at),
+    banActionId: textOrNull(row.ban_action_id),
+    isPublic: Boolean(row.is_public),
+    lastAt: String(row.last_at || new Date().toISOString())
+  };
+}
+
+export async function fetchOfficialRooms(): Promise<OfficialRoom[]> {
+  const rows = await callModerationRpc<Array<Record<string, unknown>>>(
+    "list_official_rooms",
+    {}
+  );
+  return (rows || []).map(normalizeOfficialRoomRow).filter((room) => room.id);
+}
+
+/** Join as plain member. Requires a confirmed email; banned members are rejected. */
+export async function joinOfficialRoom(conversationId: string): Promise<void> {
+  await callModerationRpc<null>("join_official_room", {
+    p_conversation_id: conversationId
+  });
+}
+
+/** Report a message. Returns the report id (existing open report if repeated). */
+export async function reportMessage(messageId: string, reason: string): Promise<string> {
+  const reportId = await callModerationRpc<string>("report_message", {
+    p_message_id: messageId,
+    p_reason: cleanModerationReason(reason, true)
+  });
+  return String(reportId);
+}
+
+/** Report a room member. Returns the report id (existing open report if repeated). */
+export async function reportMember(
+  conversationId: string,
+  targetUserId: string,
+  reason: string
+): Promise<string> {
+  const reportId = await callModerationRpc<string>("report_member", {
+    p_conversation_id: conversationId,
+    p_target_user_id: targetUserId,
+    p_reason: cleanModerationReason(reason, true)
+  });
+  return String(reportId);
+}
+
+export async function muteMember(
+  conversationId: string,
+  targetUserId: string,
+  minutes: number,
+  reason: string
+): Promise<string> {
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 43200) {
+    throw new ChatServiceError("مدة الكتم يجب أن تكون بين دقيقة واحدة و30 يومًا.", "SERVER");
+  }
+  const actionId = await callModerationRpc<string>("moderate_mute", {
+    p_conversation_id: conversationId,
+    p_target_user_id: targetUserId,
+    p_minutes: Math.floor(minutes),
+    p_reason: cleanModerationReason(reason, true)
+  });
+  return String(actionId);
+}
+
+export async function unmuteMember(
+  conversationId: string,
+  targetUserId: string,
+  reason?: string
+): Promise<string> {
+  const actionId = await callModerationRpc<string>("moderate_unmute", {
+    p_conversation_id: conversationId,
+    p_target_user_id: targetUserId,
+    p_reason: cleanModerationReason(reason, false)
+  });
+  return String(actionId);
+}
+
+export async function banMember(
+  conversationId: string,
+  targetUserId: string,
+  reason: string
+): Promise<string> {
+  const actionId = await callModerationRpc<string>("moderate_ban", {
+    p_conversation_id: conversationId,
+    p_target_user_id: targetUserId,
+    p_reason: cleanModerationReason(reason, true)
+  });
+  return String(actionId);
+}
+
+export async function unbanMember(
+  conversationId: string,
+  targetUserId: string,
+  reason?: string
+): Promise<string> {
+  const actionId = await callModerationRpc<string>("moderate_unban", {
+    p_conversation_id: conversationId,
+    p_target_user_id: targetUserId,
+    p_reason: cleanModerationReason(reason, false)
+  });
+  return String(actionId);
+}
+
+/** Moderator/admin hard-delete of a message, logged in moderation_actions. */
+export async function deleteMessageModerated(
+  messageId: string,
+  reason: string
+): Promise<string> {
+  const actionId = await callModerationRpc<string>("moderate_delete_message", {
+    p_message_id: messageId,
+    p_reason: cleanModerationReason(reason, true)
+  });
+  return String(actionId);
+}
+
+/** Room admin only: promote a plain member to local moderator (logged). */
+export async function appointModerator(
+  conversationId: string,
+  targetUserId: string,
+  reason?: string
+): Promise<string> {
+  const actionId = await callModerationRpc<string>("appoint_moderator", {
+    p_conversation_id: conversationId,
+    p_target_user_id: targetUserId,
+    p_reason: cleanModerationReason(reason, false)
+  });
+  return String(actionId);
+}
+
+/** Room admin only: demote a local moderator back to plain member (logged). */
+export async function removeModerator(
+  conversationId: string,
+  targetUserId: string,
+  reason?: string
+): Promise<string> {
+  const actionId = await callModerationRpc<string>("remove_moderator", {
+    p_conversation_id: conversationId,
+    p_target_user_id: targetUserId,
+    p_reason: cleanModerationReason(reason, false)
+  });
+  return String(actionId);
+}
+
+/** Close a report as reviewed/dismissed/actioned (room staff only, logged). */
+export async function resolveChatReport(
+  reportId: string,
+  status: ChatReportStatus,
+  reason?: string
+): Promise<string> {
+  const actionId = await callModerationRpc<string>("resolve_report", {
+    p_report_id: reportId,
+    p_status: status,
+    p_reason: cleanModerationReason(reason, false)
+  });
+  return String(actionId);
+}
+
+/** Appeal a punitive action taken against you. One open appeal per action. */
+export async function submitAppeal(actionId: string, body: string): Promise<string> {
+  const cleaned = (body || "").trim().slice(0, 1000);
+  if (cleaned.length < 3) {
+    throw new ChatServiceError("اكتب نص الطعن بوضوح (3 أحرف على الأقل) قبل الإرسال.", "SERVER");
+  }
+  const appealId = await callModerationRpc<string>("submit_appeal", {
+    p_action_id: actionId,
+    p_body: cleaned
+  });
+  return String(appealId);
+}
+
+function normalizeModerationActionRow(row: Record<string, unknown>): ModerationAction {
+  const actionRaw = String(row.action || "").toLowerCase();
+  const known: ModerationActionType[] = [
+    "mute",
+    "unmute",
+    "ban",
+    "unban",
+    "delete_message",
+    "appoint_moderator",
+    "remove_moderator",
+    "resolve_report"
+  ];
+  const textOrNull = (value: unknown): string | null =>
+    typeof value === "string" && value.trim() ? value : null;
+
+  return {
+    id: String(row.id || ""),
+    conversationId: String(row.conversation_id || ""),
+    actorId: textOrNull(row.actor_id),
+    targetUserId: textOrNull(row.target_user_id),
+    action: known.includes(actionRaw as ModerationActionType)
+      ? (actionRaw as ModerationActionType)
+      : "mute",
+    reason: textOrNull(row.reason),
+    messageId: textOrNull(row.message_id),
+    reportId: textOrNull(row.report_id),
+    details:
+      row.details && typeof row.details === "object"
+        ? (row.details as Record<string, unknown>)
+        : {},
+    createdAt: String(row.created_at || new Date().toISOString())
+  };
+}
+
+/**
+ * Read the moderation log. RLS limits rows to room staff (for their rooms)
+ * and to members targeted by an action; no client-side actor filter is sent.
+ */
+export async function fetchModerationActions(
+  conversationId?: string,
+  limit = 50
+): Promise<ModerationAction[]> {
+  const client = requireClient();
+  let query = client
+    .from("moderation_actions")
+    .select(
+      "id,conversation_id,actor_id,target_user_id,action,reason,message_id,report_id,details,created_at"
+    )
+    .order("created_at", { ascending: false })
+    .limit(Math.min(Math.max(limit, 1), 200));
+  if (conversationId) {
+    query = query.eq("conversation_id", conversationId);
+  }
+  const res = await withChatTimeout(query);
+  if (res.error) {
+    throw translateModerationError(res.error.message);
+  }
+  return ((res.data || []) as Array<Record<string, unknown>>)
+    .map(normalizeModerationActionRow)
+    .filter((action) => action.id);
 }
