@@ -515,17 +515,17 @@ async function startServer() {
     if (!originHeader) return "*";
     const normalized = originHeader.trim().replace(/\/+$/, "");
     if (explicitCorsOrigins.has(normalized)) return normalized;
+    // Deployment decision (2026-12-22): GitHub Pages is the only official
+    // web origin (https://7salah.github.io, in the explicit set above and
+    // extendable via CORS_ORIGINS for a future custom domain). Hosting
+    // platform suffixes (*.github.io, *.pages.dev, *.run.app,
+    // *.onrender.com) are NOT trusted: any tenant of those platforms
+    // could otherwise call this API from a browser. Localhost stays
+    // allowed for local development only.
     try {
       const parsed = new URL(normalized);
       const h = parsed.hostname.toLowerCase();
-      if (
-        h === "localhost" ||
-        h === "127.0.0.1" ||
-        h.endsWith(".run.app") ||
-        h.endsWith(".onrender.com") ||
-        h.endsWith(".pages.dev") ||
-        h.endsWith(".github.io")
-      ) {
+      if (h === "localhost" || h === "127.0.0.1") {
         return normalized;
       }
     } catch {
@@ -604,7 +604,59 @@ async function startServer() {
     }
     next();
   });
-  app.use(express.json({ limit: "30mb" }));
+  // JSON body limits (deployment decision 2026-12-22): no large global
+  // parser before authentication. The general parser is small; the only
+  // routes that legitimately receive multi-megabyte base64 payloads get
+  // their own parser mounted AFTER an authentication check, so an
+  // unauthenticated caller cannot make the server buffer/parse tens of
+  // megabytes. Route handlers re-run their full authorization checks.
+  const requireMediaUploadAuth = async (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (req.method !== "POST") return next();
+    const authRes = await resolveOptionalAuth(req);
+    if (authRes.disposableEmail) {
+      res.status(403).json({
+        code: "DISPOSABLE_EMAIL",
+        error: "لا يُسمح برفع الوسائط باستخدام بريد إلكتروني مؤقت."
+      });
+      return;
+    }
+    if (authRes.invalidToken || !authRes.user) {
+      res.status(401).json({
+        code: "UNAUTHORIZED",
+        error: "يرجى تسجيل الدخول بحساب موثّق قبل رفع الصور أو الفيديو."
+      });
+      return;
+    }
+    next();
+  };
+  const requireAuthenticatedJson = (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (req.method !== "POST") return next();
+    return requireAuth(req as AuthRequest, res, next);
+  };
+  app.use(
+    "/api/community/media",
+    requireMediaUploadAuth,
+    express.json({ limit: "30mb" })
+  );
+  app.use(
+    "/api/admin/institutions/:id/media",
+    requireAuthenticatedJson,
+    express.json({ limit: "8mb" })
+  );
+  app.use(
+    "/api/admin/institutions/import",
+    requireAuthenticatedJson,
+    express.json({ limit: "5mb" })
+  );
+  app.use(express.json({ limit: "2mb" }));
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   app.use("/uploads", applyCorsHeaders, uploadsGuard, express.static(UPLOADS_DIR, { maxAge: "7d" }));
   app.use("/7salah-scholar/uploads", applyCorsHeaders, uploadsGuard, express.static(UPLOADS_DIR, { maxAge: "7d" }));

@@ -206,14 +206,26 @@ assert.match(mediaQuota, /MEDIA_DAILY_UPLOAD_LIMIT = 20/);
 assert.match(mediaQuota, /MEDIA_DAILY_BYTE_LIMIT = 100 \* 1024 \* 1024/);
 assert.match(mediaUpload, /MEDIA_DAILY_QUOTA_EXCEEDED/);
 assert.match(mediaUpload, /store\.mediaUploadUsage\[ownerUid\]/);
-// Adapted 2026-12-21: this branch parses JSON globally (30mb) and mounts
-// CORS on /api; PR #1's media-specific authenticated parser and explicit-only
-// CORS are NOT present. Those remain documented deployment-hardening items
-// (suffix origins *.github.io/*.pages.dev/*.run.app/*.onrender.com are still
-// trusted), so assert the current explicit-origin set and /api CORS mount
-// without pretending the stronger PR #1 shape exists.
+// Deployment decision 2026-12-22 (Pages + Render, Workers stopped):
+// CORS trusts only the explicit official origin set (https://7salah.github.io
+// plus CORS_ORIGINS) and localhost for development; hosting-platform
+// suffixes are not trusted. JSON parsing is small globally (2mb) and the
+// large media parsers mount only after an authentication check.
 assert.match(source, /app\.use\("\/api", applyCorsHeaders\)/);
-assert.match(source, /app\.use\(express\.json\(\{ limit: "30mb" \}\)\)/);
+assert.match(source, /"https:\/\/7salah\.github\.io"/);
+assert.doesNotMatch(source, /endsWith\("\.(?:run\.app|onrender\.com|pages\.dev|github\.io)"\)/);
+assert.match(source, /app\.use\(express\.json\(\{ limit: "2mb" \}\)\)/);
+assert.doesNotMatch(source, /^\s*app\.use\(express\.json\(\{ limit: "30mb" \}\)\);$/m);
+const mediaParserMount = source.indexOf('"/api/community/media",');
+assert.ok(mediaParserMount >= 0, "media parser mount must exist");
+assert.match(
+  source.slice(mediaParserMount, mediaParserMount + 200),
+  /requireMediaUploadAuth,\s*express\.json\(\{ limit: "30mb" \}\)/
+);
+assert.ok(
+  mediaParserMount < source.indexOf('app.use(express.json({ limit: "2mb" }))'),
+  "authenticated media parser must mount before the small global parser"
+);
 assert.match(mediaUpload, /const ownerUid = authRes\.user\.uid/);
 assert.match(mediaUpload, /verifyMediaMagicBytes\(buf, mime\)/);
 
