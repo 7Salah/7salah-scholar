@@ -2,21 +2,21 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --navy-deep: #050A2E;
-  --navy-mid: #0E1546;
-  --navy-accent: #14226B;
-  --gold: #D4AE74;
-  --gold-dark: #C99A5B;
-  --gold-text: #8B642B;
-  --tag-bg: #F7EEDD;
-  --tag-border: #D4AE74;
-  --tag-text: #5E421A;
-  --bg-page: #F5F6FB;
+  --navy-deep: #4C1D95;
+  --navy-mid: #7C3AED;
+  --navy-accent: #8B5CF6;
+  --gold: #FFB020;
+  --gold-dark: #F59E0B;
+  --gold-text: #B45309;
+  --tag-bg: #FFF3D6;
+  --tag-border: #FFB020;
+  --tag-text: #92400E;
+  --bg-page: #FFFBF2;
   --bg-card: #FFFFFF;
-  --bg-surface: #EFF2FA;
-  --border-card: #E4E7F1;
-  --text-primary: #050A2E;
-  --text-secondary: #4D5B7C;
+  --bg-surface: #FFF7E6;
+  --border-card: #E5E7EB;
+  --text-primary: #4C1D95;
+  --text-secondary: #6B7280;
   --status-ok: #15803D;
   --status-ok-bg: rgba(21, 128, 61, 0.1);
   --status-warn: #A16207;
@@ -24,10 +24,10 @@
   --status-err: #B91C1C;
   --status-err-bg: rgba(185, 28, 28, 0.1);
   --status-neutral-bg: #EEF2F8;
-  --card-radius: 18px;
-  --card-shadow: 0 10px 30px -12px rgba(5, 10, 46, 0.10);
+  --card-radius: 22px;
+  --card-shadow: 0 5px 0 rgba(229,231,235,1);
   --avatar-ring-inner: #FFFFFF;
-  --avatar-ring-outer: #D4AE74;
+  --avatar-ring-outer: #FFB020;
   --fino-orange: #FF8A3D;
   --fino-orange-dark: #E56B1F;
   --fino-teal: #14B8A6;
@@ -39,15 +39,15 @@
 
 .dark {
   --gold-text: #E7C893;
-  --tag-bg: rgba(212, 174, 116, 0.14);
-  --tag-border: rgba(212, 174, 116, 0.48);
+  --tag-bg: rgba(255, 176, 32, 0.14);
+  --tag-border: rgba(255, 176, 32, 0.48);
   --tag-text: #F4E2C1;
-  --bg-page: #050A2E;
-  --bg-card: #0E1546;
-  --bg-surface: #14226B;
-  --border-card: rgba(212, 174, 116, 0.22);
+  --bg-page: #2E1065;
+  --bg-card: #3B1470;
+  --bg-surface: #4C1D95;
+  --border-card: rgba(255, 176, 32, 0.22);
   --text-primary: #FFFFFF;
-  --text-secondary: #BAC5E3;
+  --text-secondary: #DDD6FE;
   --status-ok: #4ADE80;
   --status-ok-bg: rgba(74, 222, 128, 0.14);
   --status-warn: #FACC15;
@@ -57,7 +57,7 @@
   --status-neutral-bg: rgba(255, 255, 255, 0.08);
   --card-shadow: 0 14px 36px -14px rgba(2, 4, 18, 0.65);
   --avatar-ring-inner: #FFFFFF;
-  --avatar-ring-outer: #D4AE74;
+  --avatar-ring-outer: #FFB020;
 }
 
 html,
@@ -84,7 +84,7 @@ body {
   }
 
   :focus-visible {
-    outline: 2px solid var(--gold);
+    outline: 3px solid var(--fino-teal);
     outline-offset: 2px;
   }
 }
@@ -92,7 +92,7 @@ body {
 .profile-card,
 .research-card {
   background-color: var(--bg-card);
-  border: 1px solid var(--border-card);
+  border: 2px solid var(--border-card);border-bottom-width:5px;
   border-radius: var(--card-radius);
   box-shadow: var(--card-shadow);
 }
@@ -102,14 +102,17 @@ body {
 }
 
 .btn-gold-gradient {
-  background: linear-gradient(135deg, #E5C793 0%, #D4AE74 48%, #C99A5B 100%);
-  color: #050A2E;
+  background: #58CC02;
+  color: #FFFFFF;
+  border-bottom: 5px solid #46A302;
+  border-radius: 16px;
+  font-weight: 800;
 }
 
 .btn-gold-gradient:hover {
   filter: brightness(1.04);
   transform: translateY(-1px);
-  box-shadow: 0 8px 20px -6px rgba(212, 174, 116, 0.55);
+  box-shadow: 0 6px 0 #46A302;
 }
 
 .btn-gold-gradient:active {
@@ -175,8 +178,8 @@ body {
 @media (hover: hover) {
   .interactive-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 16px 34px -14px rgba(5, 10, 46, 0.16);
-    border-color: rgba(212, 174, 116, 0.65);
+    box-shadow: 0 16px 34px -14px rgba(76, 29, 149, 0.16);
+    border-color: #FFC93C;
   }
 }
 
@@ -200,7 +203,7 @@ body {
   background: linear-gradient(
     90deg,
     var(--bg-surface) 0%,
-    rgba(212, 174, 116, 0.16) 48%,
+    rgba(255, 176, 32, 0.16) 48%,
     var(--bg-surface) 100%
   );
   background-size: 220% 100%;

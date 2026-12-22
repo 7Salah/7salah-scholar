@@ -1394,10 +1394,10 @@ export const ChatTab: React.FC<ChatTabProps> = ({
     <div className={variant === "guest" ? "research-card p-5 space-y-3" : "p-2.5 space-y-2"}>
       <div className="px-1.5 flex items-center justify-between text-[11px] font-extrabold text-[var(--text-secondary)] uppercase">
         <span className="inline-flex items-center gap-1.5">
-          <Landmark className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+          <Landmark className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
           <span>{oc.heading}</span>
         </span>
-        {officialRoomsLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C99A5B]" />}
+        {officialRoomsLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F59E0B]" />}
       </div>
 
       {!authUser && (
@@ -1418,7 +1418,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
             type="button"
             onClick={() => void loadOfficialRooms()}
             aria-label={`${copy.retryBtn}: ${oc.heading}`}
-            className="px-2 py-1 rounded-lg bg-[#0E1546] text-[#F4D992] shrink-0 inline-flex items-center gap-1 cursor-pointer"
+            className="px-2 py-1 rounded-lg bg-[#7C3AED] text-[#FFE29A] shrink-0 inline-flex items-center gap-1 cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
             <span>{copy.retryBtn}</span>
@@ -1445,7 +1445,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                   key={room.id}
                   className={`p-2.5 rounded-xl border space-y-1.5 ${
                     room.id === selectedConvId
-                      ? "bg-[#0E1546] text-white border-[#D4AE74]"
+                      ? "bg-[#7C3AED] text-white border-[#FFB020]"
                       : "bg-[var(--bg-surface)] border-[var(--border-card)] text-[var(--text-primary)]"
                   }`}
                 >
@@ -1465,7 +1465,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                           : ""}
                       </div>
                     </div>
-                    <span className="px-1.5 py-0.5 rounded bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]/70 text-[10px] font-extrabold shrink-0">
+                    <span className="px-1.5 py-0.5 rounded bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020]/70 text-[10px] font-extrabold shrink-0">
                       {oc.scopeLabels[scope]}
                     </span>
                   </div>
@@ -1495,7 +1495,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                             openModeration({ kind: "appeal", actionId: banActionId })
                           }
                           aria-label={`${oc.appealBtn}: ${room.title}`}
-                          className="min-h-[34px] px-3 rounded-lg bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] text-[11px] font-extrabold cursor-pointer"
+                          className="min-h-[34px] px-3 rounded-lg bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020] text-[11px] font-extrabold cursor-pointer"
                         >
                           {oc.appealBtn}
                         </button>
@@ -1571,7 +1571,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-4">
       {/* Header Banner */}
-      <section className="rounded-[22px] bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] text-white p-4 sm:p-5 border border-[#D4AE74]/45 shadow-[var(--card-shadow)]">
+      <section className="rounded-[22px] bg-gradient-to-br from-[#4C1D95] via-[#7C3AED] to-[#8B5CF6] text-white p-4 sm:p-5 border border-[#FFB020]/45 shadow-[var(--card-shadow)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <GeometricLogo size={46} className="shrink-0 shadow-md" title={copy.title} />
@@ -1580,7 +1580,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                 <h1 className="text-lg sm:text-xl font-extrabold text-white truncate">
                   {copy.title}
                 </h1>
-                <span className="px-2 py-0.5 rounded-lg bg-[#D4AE74]/20 border border-[#D4AE74]/60 text-[#F4D992] text-[11px] font-extrabold whitespace-nowrap">
+                <span className="px-2 py-0.5 rounded-lg bg-[#FFB020]/20 border border-[#FFB020]/60 text-[#FFE29A] text-[11px] font-extrabold whitespace-nowrap">
                   {copy.realtimeTag}
                 </span>
               </div>
@@ -1593,8 +1593,8 @@ export const ChatTab: React.FC<ChatTabProps> = ({
               <span
                 className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 ${
                   myProfile.accountType === "institution"
-                    ? "bg-[#D4AE74] text-[#050A2E] border-[#F4D992]"
-                    : "bg-white/10 text-[#F4D992] border-[#D4AE74]/50"
+                    ? "bg-[#FFB020] text-[#4C1D95] border-[#FFE29A]"
+                    : "bg-white/10 text-[#FFE29A] border-[#FFB020]/50"
                 }`}
               >
                 {myProfile.accountType === "institution" ? (
@@ -1631,9 +1631,9 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                   <button
                     type="button"
                     onClick={() => setVerifyModalOpen(true)}
-                    className="min-h-[38px] px-3 rounded-xl bg-white/10 hover:bg-white/18 border border-[#D4AE74]/50 text-[#F7EEDD] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[38px] px-3 rounded-xl bg-white/10 hover:bg-white/18 border border-[#FFB020]/50 text-[#FFF3D6] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Building2 className="w-3.5 h-3.5 text-[#D4AE74]" />
+                    <Building2 className="w-3.5 h-3.5 text-[#FFB020]" />
                     <span>{copy.verifyInstBtn}</span>
                   </button>
                 )}
@@ -1659,7 +1659,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-4">
           <section className="research-card p-5 sm:p-6 space-y-4">
             <div className="flex items-start gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#0E1546] border border-[#D4AE74] text-[#F4D992] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-[#7C3AED] border border-[#FFB020] text-[#FFE29A] flex items-center justify-center shrink-0">
                 <MessageSquare className="w-5 h-5" />
               </div>
               <div>
@@ -1685,7 +1685,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                   }}
                   className={`min-h-[38px] px-2 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
                     authMode === mode
-                      ? "bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]"
+                      ? "bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -1709,7 +1709,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                   dir="ltr"
                   value={authEmail}
                   onChange={(e) => setAuthEmail(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm text-[var(--text-primary)]"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-sm text-[var(--text-primary)]"
                 />
               </div>
 
@@ -1724,7 +1724,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                     minLength={6}
                     value={authPassword}
                     onChange={(e) => setAuthPassword(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm text-[var(--text-primary)]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-sm text-[var(--text-primary)]"
                   />
                 </div>
               )}
@@ -1741,7 +1741,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                       maxLength={60}
                       value={authName}
                       onChange={(e) => setAuthName(e.target.value)}
-                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm text-[var(--text-primary)]"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-sm text-[var(--text-primary)]"
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1774,7 +1774,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
               )}
 
               <div className="rounded-xl bg-[var(--tag-bg)] border border-[var(--tag-border)] px-3 py-2 text-[11.5px] font-semibold text-[var(--text-secondary)] flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#C99A5B] shrink-0" />
+                <ShieldCheck className="w-4 h-4 text-[#F59E0B] shrink-0" />
                 <span>{copy.studentRoleNotice}</span>
               </div>
 
@@ -1822,7 +1822,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
           {/* Directory Preview (Public Read) */}
           <section className="research-card p-5 space-y-3">
             <h3 className="text-sm font-extrabold text-[var(--text-primary)] flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-[#C99A5B]" />
+              <Building2 className="w-4 h-4 text-[#F59E0B]" />
               <span>{copy.directoryHeading}</span>
             </h3>
             {directory.length === 0 ? (
@@ -1845,7 +1845,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${
                             p.accountType === "institution"
-                              ? "bg-[#0E1546] text-[#F4D992]"
+                              ? "bg-[#7C3AED] text-[#FFE29A]"
                               : "bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-card)]"
                           }`}
                         >
@@ -1891,7 +1891,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={copy.searchPlaceholder}
-                  className="w-full min-h-[42px] ps-9 pe-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-xs sm:text-sm text-[var(--text-primary)]"
+                  className="w-full min-h-[42px] ps-9 pe-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-xs sm:text-sm text-[var(--text-primary)]"
                 />
               </div>
 
@@ -1909,7 +1909,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                     onClick={() => setFilterType(tab.key)}
                     className={`min-h-[34px] px-2 rounded-lg text-[11px] font-extrabold border transition-colors cursor-pointer ${
                       filterType === tab.key
-                        ? "bg-[#0E1546] text-[#F4D992] border-[#D4AE74]"
+                        ? "bg-[#7C3AED] text-[#FFE29A] border-[#FFB020]"
                         : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
                     }`}
                   >
@@ -1924,7 +1924,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                   <button
                     type="button"
                     onClick={() => void loadSidebarData(authUser)}
-                    className="px-2 py-1 rounded-lg bg-[#0E1546] text-[#F4D992] shrink-0 inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2 py-1 rounded-lg bg-[#7C3AED] text-[#FFE29A] shrink-0 inline-flex items-center gap-1 cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3" />
                     <span>{copy.retryBtn}</span>
@@ -1939,7 +1939,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
               <div className="p-2.5 space-y-1.5">
                 <div className="px-1.5 flex items-center justify-between text-[11px] font-extrabold text-[var(--text-secondary)] uppercase">
                   <span>{copy.conversationsHeading}</span>
-                  {listLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C99A5B]" />}
+                  {listLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F59E0B]" />}
                 </div>
 
                 {filteredConversations.length === 0 ? (
@@ -1961,15 +1961,15 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                         onClick={() => setSelectedConvId(conv.id)}
                         className={`w-full min-h-[58px] p-2.5 rounded-xl text-start flex items-center gap-2.5 transition-colors cursor-pointer border ${
                           selected
-                            ? "bg-[#0E1546] text-white border-[#D4AE74]"
-                            : "bg-[var(--bg-surface)] hover:border-[#D4AE74]/65 border-transparent text-[var(--text-primary)]"
+                            ? "bg-[#7C3AED] text-white border-[#FFB020]"
+                            : "bg-[var(--bg-surface)] hover:border-[#FFB020]/65 border-transparent text-[var(--text-primary)]"
                         }`}
                       >
                         <div
                           className={`w-10 h-10 rounded-full flex items-center justify-center font-extrabold text-xs shrink-0 border ${
                             isInst
-                              ? "bg-[#050A2E] text-[#F4D992] border-[#D4AE74]"
-                              : "bg-[#14226B] text-white border-[#D4AE74]/60"
+                              ? "bg-[#4C1D95] text-[#FFE29A] border-[#FFB020]"
+                              : "bg-[#8B5CF6] text-white border-[#FFB020]/60"
                           }`}
                         >
                           {conv.kind === "group" ? (
@@ -2017,7 +2017,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                                     : copy.studentBadge)}
                             </span>
                             {conv.unreadCount > 0 && (
-                              <span className="w-2 h-2 rounded-full bg-[#D4AE74] shrink-0" />
+                              <span className="w-2 h-2 rounded-full bg-[#FFB020] shrink-0" />
                             )}
                           </div>
                         </div>
@@ -2091,7 +2091,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${
                                 isInst
-                                  ? "bg-[#0E1546] text-[#F4D992]"
+                                  ? "bg-[#7C3AED] text-[#FFE29A]"
                                   : "bg-[var(--tag-bg)] text-[var(--tag-text)]"
                               }`}
                             >
@@ -2111,7 +2111,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleStartDirectChat(person)}
-                          className="min-h-[34px] px-2.5 rounded-lg bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] text-[11px] font-extrabold shrink-0 cursor-pointer"
+                          className="min-h-[34px] px-2.5 rounded-lg bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020] text-[11px] font-extrabold shrink-0 cursor-pointer"
                         >
                           {copy.startChatBtn}
                         </button>
@@ -2156,8 +2156,8 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                     <div
                       className={`w-10 h-10 rounded-full flex items-center justify-center font-extrabold text-sm shrink-0 border ${
                         isInstitutionThread
-                          ? "bg-[#050A2E] text-[#F4D992] border-[#D4AE74]"
-                          : "bg-[#14226B] text-white border-[#D4AE74]/70"
+                          ? "bg-[#4C1D95] text-[#FFE29A] border-[#FFB020]"
+                          : "bg-[#8B5CF6] text-white border-[#FFB020]/70"
                       }`}
                     >
                       {activeConversation.kind === "group" ? (
@@ -2191,7 +2191,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                         <span
                           className={`px-2 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${
                             isInstitutionThread
-                              ? "bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]"
+                              ? "bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020]"
                               : "bg-[var(--tag-bg)] text-[var(--tag-text)]"
                           }`}
                         >
@@ -2220,7 +2220,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                   {/* Institution Conversation Category Classification */}
                   {isInstitutionThread && (
                     <div className="flex items-center gap-1.5">
-                      <Tag className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+                      <Tag className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
                       <select
                         aria-label={copy.categoryLabel}
                         value={activeConversation.category}
@@ -2243,7 +2243,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                 {/* Institution Welcome Banner */}
                 {isInstitutionThread && activeConversation.welcomeMessage && (
                   <div className="px-4 py-2.5 bg-[var(--tag-bg)] border-b border-[var(--tag-border)] flex items-start gap-2 text-xs text-[var(--text-primary)] shrink-0">
-                    <Sparkles className="w-4 h-4 text-[#C99A5B] shrink-0 mt-0.5" />
+                    <Sparkles className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <span className="font-extrabold text-[var(--gold-text)] me-1.5">
                         {copy.welcomeLabel}:
@@ -2260,7 +2260,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                     <button
                       type="button"
                       onClick={() => void loadActiveMessages(activeConversation.id)}
-                      className="min-h-[30px] px-2.5 rounded-lg bg-[#0E1546] text-[#F4D992] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      className="min-h-[30px] px-2.5 rounded-lg bg-[#7C3AED] text-[#FFE29A] inline-flex items-center gap-1 shrink-0 cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>{copy.retryBtn}</span>
@@ -2301,9 +2301,9 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                           <div
                             className={`max-w-[84%] sm:max-w-[74%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed shadow-xs border ${
                               isMine
-                                ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]/70"
+                                ? "bg-[#7C3AED] text-[#FFF3D6] border-[#FFB020]/70"
                                 : isWelcome || isAnnouncement
-                                  ? "bg-[var(--tag-bg)] text-[var(--text-primary)] border-[#D4AE74]"
+                                  ? "bg-[var(--tag-bg)] text-[var(--text-primary)] border-[#FFB020]"
                                   : "bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-card)]"
                             }`}
                           >
@@ -2311,7 +2311,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                               <div className="flex items-center gap-1 mb-1 text-[11px] font-extrabold text-[var(--gold-text)]">
                                 <span>{sender?.name || copy.studentBadge}</span>
                                 {sender?.accountType === "institution" && (
-                                  <ShieldCheck className="w-3 h-3 text-[#C99A5B]" />
+                                  <ShieldCheck className="w-3 h-3 text-[#F59E0B]" />
                                 )}
                               </div>
                             )}
@@ -2433,7 +2433,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                           type="button"
                           disabled={sending}
                           onClick={() => void handleSendText(replyText, "quick_reply")}
-                          className="min-h-[34px] px-3 rounded-xl bg-[var(--tag-bg)] border border-[var(--tag-border)] hover:border-[#D4AE74] text-xs font-bold text-[var(--tag-text)] cursor-pointer disabled:opacity-60"
+                          className="min-h-[34px] px-3 rounded-xl bg-[var(--tag-bg)] border border-[var(--tag-border)] hover:border-[#FFB020] text-xs font-bold text-[var(--tag-text)] cursor-pointer disabled:opacity-60"
                         >
                           {replyText}
                         </button>
@@ -2463,7 +2463,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                             })
                           }
                           aria-label={`${oc.appealBtn}: ${selectedOfficialRoom.title}`}
-                          className="min-h-[30px] px-2.5 rounded-lg bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] text-[11px] font-extrabold cursor-pointer"
+                          className="min-h-[30px] px-2.5 rounded-lg bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020] text-[11px] font-extrabold cursor-pointer"
                         >
                           {oc.appealBtn}
                         </button>
@@ -2495,7 +2495,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
                           ? oc.composerMuted
                           : copy.composerPlaceholder
                     }
-                    className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm text-[var(--text-primary)]"
+                    className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-sm text-[var(--text-primary)]"
                   />
                   <button
                     type="submit"
@@ -2521,7 +2521,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
             dir={isRtl ? "rtl" : "ltr"}
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-50 bg-[#050A2E]/78 flex items-center justify-center p-3"
+            className="fixed inset-0 z-50 bg-[#4C1D95]/78 flex items-center justify-center p-3"
             onClick={(e) => {
               if (e.target === e.currentTarget) setGroupModalOpen(false);
             }}
@@ -2580,7 +2580,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
             dir={isRtl ? "rtl" : "ltr"}
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-50 bg-[#050A2E]/78 flex items-center justify-center p-3"
+            className="fixed inset-0 z-50 bg-[#4C1D95]/78 flex items-center justify-center p-3"
             onClick={(e) => {
               if (e.target === e.currentTarget) setVerifyModalOpen(false);
             }}
@@ -2591,7 +2591,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-extrabold text-[var(--text-primary)] flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#C99A5B]" />
+                  <ShieldCheck className="w-4 h-4 text-[#F59E0B]" />
                   <span>{copy.verifyModalTitle}</span>
                 </h3>
                 <button
@@ -2698,7 +2698,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={oc.dialogTitles[moderationAction.kind]}
-            className="fixed inset-0 z-50 bg-[#050A2E]/78 flex items-center justify-center p-3"
+            className="fixed inset-0 z-50 bg-[#4C1D95]/78 flex items-center justify-center p-3"
             onClick={(e) => {
               if (e.target === e.currentTarget && !moderationBusy) setModerationAction(null);
             }}
@@ -2709,7 +2709,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-extrabold text-[var(--text-primary)] flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
+                  <ShieldCheck className="w-4 h-4 text-[#F59E0B]" aria-hidden="true" />
                   <span>{oc.dialogTitles[moderationAction.kind]}</span>
                 </h3>
                 <button
@@ -2833,7 +2833,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="animate-toast-in fixed bottom-20 md:bottom-6 inset-x-4 mx-auto w-fit z-50 max-w-md px-4 py-2.5 rounded-2xl bg-[#050A2E] text-[#F7EEDD] border border-[#D4AE74] shadow-xl text-xs sm:text-sm font-bold text-center"
+          className="animate-toast-in fixed bottom-20 md:bottom-6 inset-x-4 mx-auto w-fit z-50 max-w-md px-4 py-2.5 rounded-2xl bg-[#4C1D95] text-[#FFF3D6] border border-[#FFB020] shadow-xl text-xs sm:text-sm font-bold text-center"
         >
           {toastMsg}
         </div>

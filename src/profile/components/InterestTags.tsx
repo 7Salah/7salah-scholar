@@ -33,7 +33,7 @@ export function InterestTags({
           id="interests-heading"
           className="text-[15.5px] sm:text-[17px] font-extrabold text-[var(--text-primary)] inline-flex items-center gap-2"
         >
-          <Star className="w-4 h-4 sm:w-5 sm:h-5 text-[#C99A5B] fill-[#D4AE74]" aria-hidden="true" />
+          <Star className="w-4 h-4 sm:w-5 sm:h-5 text-[#F59E0B] fill-[#FFB020]" aria-hidden="true" />
           <span>{copy.interestsTitle}</span>
         </h2>
 
@@ -42,9 +42,9 @@ export function InterestTags({
             type="button"
             onClick={onEditClick}
             aria-label={copy.editProfile}
-            className="min-h-[32px] px-2.5 rounded-lg bg-[var(--bg-surface)] hover:border-[#D4AE74] border border-[var(--border-card)] text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 transition-colors cursor-pointer"
+            className="min-h-[32px] px-2.5 rounded-lg bg-[var(--bg-surface)] hover:border-[#FFB020] border border-[var(--border-card)] text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 transition-colors cursor-pointer"
           >
-            <Pencil className="w-3 h-3 text-[#C99A5B]" aria-hidden="true" />
+            <Pencil className="w-3 h-3 text-[#F59E0B]" aria-hidden="true" />
             <span className="hidden sm:inline">{copy.editProfile}</span>
           </button>
         )}
@@ -78,7 +78,7 @@ export function InterestTags({
         <button
           type="button"
           onClick={onEditClick}
-          className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl border-2 border-dashed border-[#D4AE74] bg-[var(--tag-bg)]/55 hover:bg-[var(--tag-bg)] text-[var(--tag-text)] font-bold text-[13.5px] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl border-2 border-dashed border-[#FFB020] bg-[var(--tag-bg)]/55 hover:bg-[var(--tag-bg)] text-[var(--tag-text)] font-bold text-[13.5px] flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{copy.emptyInterestsCta}</span>

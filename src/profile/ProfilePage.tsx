@@ -441,7 +441,7 @@ export function ProfilePage({
     return (
       <div dir={copy.dir} className="max-w-xl mx-auto px-3 py-10">
         <div className="profile-card p-6 sm:p-8 text-center space-y-3">
-          <AlertCircle className="w-10 h-10 text-[#C99A5B] mx-auto" aria-hidden="true" />
+          <AlertCircle className="w-10 h-10 text-[#F59E0B] mx-auto" aria-hidden="true" />
           <h1 className="text-lg font-extrabold text-[var(--text-primary)]">
             {copy.profileNotFoundTitle}
           </h1>
@@ -468,9 +468,9 @@ export function ProfilePage({
             <button
               type="button"
               onClick={onBackToResearch}
-              className="min-h-[36px] px-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-card)] hover:border-[#D4AE74] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[36px] px-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-card)] hover:border-[#FFB020] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180 text-[#C99A5B]" aria-hidden="true" />
+              <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180 text-[#F59E0B]" aria-hidden="true" />
               <span>{copy.backToResearch}</span>
             </button>
           )}
@@ -481,7 +481,7 @@ export function ProfilePage({
             <button
               type="button"
               onClick={onOpenAdmin}
-              className="min-h-[36px] px-3 rounded-xl border border-[#D4AE74] bg-gradient-to-r from-[#D4AE74]/20 to-[#E5C793]/25 text-[#725313] dark:text-[#E5C793] text-xs font-extrabold inline-flex items-center gap-1.5 hover:brightness-95 transition cursor-pointer"
+              className="min-h-[36px] px-3 rounded-xl border border-[#FFB020] bg-gradient-to-r from-[#FFB020]/20 to-[#E5C793]/25 text-[#725313] dark:text-[#E5C793] text-xs font-extrabold inline-flex items-center gap-1.5 hover:brightness-95 transition cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{copy.adminDashboardBtn}</span>
@@ -503,11 +503,11 @@ export function ProfilePage({
               title={copy.openSettingsLabel}
               className={`min-h-[36px] px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                 activeTab === "settings"
-                  ? "bg-[#0E1546] text-[#E5C793] border-[#D4AE74]"
-                  : "bg-[var(--bg-card)] border-[var(--border-card)] text-[var(--text-primary)] hover:border-[#D4AE74]"
+                  ? "bg-[#7C3AED] text-[#E5C793] border-[#FFB020]"
+                  : "bg-[var(--bg-card)] border-[var(--border-card)] text-[var(--text-primary)] hover:border-[#FFB020]"
               }`}
             >
-              <Settings className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+              <Settings className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
               <span className="hidden sm:inline">{copy.tabSettings}</span>
             </button>
           )}
@@ -525,7 +525,7 @@ export function ProfilePage({
                 onClick={() => handleLanguageChange(code)}
                 className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-extrabold uppercase transition-colors cursor-pointer ${
                   lang === code
-                    ? "bg-[#0E1546] text-[#E5C793]"
+                    ? "bg-[#7C3AED] text-[#E5C793]"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -538,9 +538,9 @@ export function ProfilePage({
 
       {/* Non-blocking Guest Sign-In Banner when Signed Out */}
       {isOwner && !user && (
-        <div className="profile-card px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-[#D4AE74]/55 bg-[var(--tag-bg)]/40">
+        <div className="profile-card px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-[#FFB020]/55 bg-[var(--tag-bg)]/40">
           <div className="flex items-start gap-2.5 min-w-0">
-            <Sparkles className="w-4 h-4 text-[#C99A5B] shrink-0 mt-0.5" aria-hidden="true" />
+            <Sparkles className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="min-w-0">
               <p className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
                 {copy.guestNoticeTitle}
@@ -712,7 +712,7 @@ export function ProfilePage({
 
             {history.length === 0 ? (
               <div className="profile-card p-6 sm:p-8 text-center space-y-3">
-                <FlaskConical className="w-8 h-8 text-[#C99A5B] mx-auto" aria-hidden="true" />
+                <FlaskConical className="w-8 h-8 text-[#F59E0B] mx-auto" aria-hidden="true" />
                 <p className="text-sm text-[var(--text-secondary)]">{copy.researchTabEmpty}</p>
                 {onBackToResearch && (
                   <button
@@ -754,9 +754,9 @@ export function ProfilePage({
                       <button
                         type="button"
                         onClick={() => onOpenResearchEntry(entry)}
-                        className="min-h-[38px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#D4AE74] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="min-h-[38px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#FFB020] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <BookOpen className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+                        <BookOpen className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
                         <span>{copy.openResearchBtn}</span>
                         <ExternalLink className="w-3 h-3 opacity-75" aria-hidden="true" />
                       </button>
@@ -779,7 +779,7 @@ export function ProfilePage({
 
             {/* Incoming Requests (Owner Only) */}
             {isOwner && connections.incoming.length > 0 && (
-              <div className="profile-card p-4 space-y-2.5 border-[#D4AE74]/60">
+              <div className="profile-card p-4 space-y-2.5 border-[#FFB020]/60">
                 <h3 className="text-xs font-extrabold text-[var(--gold-text)] uppercase">
                   {copy.incomingRequestsTitle} ({connections.incoming.length})
                 </h3>
@@ -877,7 +877,7 @@ export function ProfilePage({
                           onClick={() => onSelectProfileHandle?.(person.username || person.id)}
                           className="flex items-center gap-2.5 min-w-0 text-start cursor-pointer"
                         >
-                          <div className="w-9 h-9 rounded-full overflow-hidden border border-[#D4AE74] bg-gradient-to-br from-[#0E1546] to-[#14226B] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                          <div className="w-9 h-9 rounded-full overflow-hidden border border-[#FFB020] bg-gradient-to-br from-[#7C3AED] to-[#8B5CF6] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
                             {person.avatarUrl && !brokenDirectoryAvatars[person.avatarUrl] ? (
                               <img
                                 src={resolveAppAssetUrl(person.avatarUrl)}
@@ -903,7 +903,7 @@ export function ProfilePage({
                                 <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
                               )}
                               {person.isProfessor && (
-                                <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" />
+                                <GraduationCap className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
                               )}
                             </div>
                             <div className="text-xs text-[var(--text-secondary)] truncate">
@@ -1004,7 +1004,7 @@ export function ProfilePage({
         <div
           role="status"
           aria-live="polite"
-          className="animate-toast-in fixed bottom-20 md:bottom-6 inset-x-4 mx-auto w-fit z-50 max-w-md px-4 py-3 rounded-2xl bg-[#050A2E] text-[#F7EEDD] border border-[#D4AE74] shadow-xl text-xs sm:text-sm font-bold text-center"
+          className="animate-toast-in fixed bottom-20 md:bottom-6 inset-x-4 mx-auto w-fit z-50 max-w-md px-4 py-3 rounded-2xl bg-[#4C1D95] text-[#FFF3D6] border border-[#FFB020] shadow-xl text-xs sm:text-sm font-bold text-center"
         >
           {toastMsg}
         </div>

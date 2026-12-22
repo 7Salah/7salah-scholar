@@ -345,7 +345,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClose();
                 onOpenProfile();
               }}
-              className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#D4AE74]/60 bg-[var(--tag-bg)] text-xs font-bold text-[var(--tag-text)] hover:brightness-95 cursor-pointer"
+              className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#FFB020]/60 bg-[var(--tag-bg)] text-xs font-bold text-[var(--tag-text)] hover:brightness-95 cursor-pointer"
             >
               {t.viewProfileBtn}
             </button>
@@ -409,7 +409,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           type="button"
                           disabled={deleting}
                           onClick={() => void handleReauthGoogle()}
-                          className="min-h-[38px] px-3 rounded-lg bg-[#0E1546] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
+                          className="min-h-[38px] px-3 rounded-lg bg-[#7C3AED] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
                         >
                           {appLang === "ar"
                             ? "إعادة التحقق عبر Google"
@@ -423,7 +423,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           type="button"
                           disabled={deleting}
                           onClick={() => void handleSendReauthEmailLink()}
-                          className="min-h-[38px] px-3 rounded-lg bg-[#0E1546] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
+                          className="min-h-[38px] px-3 rounded-lg bg-[#7C3AED] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
                         >
                           {appLang === "ar"
                             ? "إرسال رابط تحقق إلى البريد"

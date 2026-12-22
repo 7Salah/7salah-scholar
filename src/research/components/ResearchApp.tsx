@@ -836,6 +836,10 @@ export const ResearchApp: React.FC = () => {
             </span>
           </button>
 
+          <div className="hidden sm:flex items-center gap-2 shrink-0" aria-label="سلسلة الدراسة والنقاط">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF3D6] border-2 border-[#FFC93C] px-2.5 py-1 text-xs font-black text-[#92400E]">🔥 ابدأ اليوم</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#EDE9FE] border-2 border-[#C4B5FD] px-2.5 py-1 text-xs font-black text-[#6D28D9]">⭐ XP</span>
+          </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
@@ -844,11 +848,11 @@ export const ResearchApp: React.FC = () => {
               title={labelChat}
               className={`min-h-[36px] min-w-[36px] sm:min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === "chat"
-                  ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
+                  ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#FFF3D6]"
                   : "border-[var(--gold)]/55 bg-[var(--tag-bg)] text-[var(--gold-text)] hover:border-[var(--gold)]"
               }`}
             >
-              <MessageSquare className="w-4 h-4 shrink-0" />
+              <MessageSquare className="w-6 h-6 shrink-0" style={{color:"#14B8A6"}} />
               <span className="hidden sm:inline">{labelChat}</span>
             </button>
 
@@ -858,7 +862,7 @@ export const ResearchApp: React.FC = () => {
                 onClick={() => navigateTab("admin")}
                 className={`min-h-[36px] sm:min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeTab === "admin"
-                    ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
+                    ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#FFF3D6]"
                     : "border-[var(--gold)]/55 bg-[var(--tag-bg)] text-[var(--gold-text)] hover:border-[var(--gold)]"
                 }`}
               >
@@ -873,7 +877,7 @@ export const ResearchApp: React.FC = () => {
                 onClick={() => navigateTab("profile", null)}
                 className={`min-h-[36px] sm:min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeTab === "profile"
-                    ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
+                    ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#FFF3D6]"
                     : "border-[var(--gold)]/55 bg-[var(--tag-bg)] text-[var(--tag-text)] hover:border-[var(--gold)]"
                 }`}
               >
@@ -915,7 +919,7 @@ export const ResearchApp: React.FC = () => {
               }
               className={`min-h-[36px] min-w-[36px] sm:min-h-[38px] px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 settingsOpen
-                  ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#F7EEDD]"
+                  ? "border-[var(--gold)] bg-[var(--navy-deep)] text-[#FFF3D6]"
                   : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--gold)]"
               }`}
             >
@@ -995,7 +999,7 @@ export const ResearchApp: React.FC = () => {
             onClick={() => openChatWithTarget(null)}
             className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeTab === "chat"
-                ? "bg-[#0E1546] text-[#F4D992] shadow-xs border border-[#D4AE74]"
+                ? "bg-[#7C3AED] text-[#FFE29A] shadow-xs border border-[#FFB020]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
@@ -1009,7 +1013,7 @@ export const ResearchApp: React.FC = () => {
               onClick={() => navigateTab("reels")}
               className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === "reels"
-                  ? "bg-[#0E1546] text-[#F4D992] shadow-xs border border-[#D4AE74]"
+                  ? "bg-[#7C3AED] text-[#FFE29A] shadow-xs border border-[#FFB020]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
@@ -1076,7 +1080,7 @@ export const ResearchApp: React.FC = () => {
               onClick={() => navigateTab("admin")}
               className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === "admin"
-                  ? "bg-[#0E1546] text-[#F7EEDD] shadow-xs border border-[#D4AE74]"
+                  ? "bg-[#7C3AED] text-[#FFF3D6] shadow-xs border border-[#FFB020]"
                   : "text-[var(--gold-text)] hover:bg-[var(--tag-bg)] border border-[var(--gold)]/45"
               }`}
             >
@@ -1166,8 +1170,8 @@ export const ResearchApp: React.FC = () => {
           {REELS_ENABLED && activeTab === "reels" && (
             <Suspense
               fallback={
-                <div className="mx-auto w-full max-w-[460px] h-[calc(100dvh-11.5rem)] min-h-[480px] rounded-[26px] bg-[#050A2E] border border-[#D4AE74]/40 flex items-center justify-center">
-                  <div className="w-10 h-10 rounded-full border-2 border-[#D4AE74]/40 border-t-[#D4AE74] animate-spin" />
+                <div className="mx-auto w-full max-w-[460px] h-[calc(100dvh-11.5rem)] min-h-[480px] rounded-[26px] bg-[#4C1D95] border border-[#FFB020]/40 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-full border-2 border-[#FFB020]/40 border-t-[#FFB020] animate-spin" />
                 </div>
               }
             >
@@ -1450,7 +1454,7 @@ export const ResearchApp: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="animate-toast-in fixed bottom-20 md:bottom-6 inset-x-4 mx-auto w-fit z-50 max-w-md px-4 py-2.5 rounded-2xl bg-[#050A2E] text-[#F7EEDD] border border-[#D4AE74] shadow-xl text-xs sm:text-sm font-bold text-center"
+          className="animate-toast-in fixed bottom-20 md:bottom-6 inset-x-4 mx-auto w-fit z-50 max-w-md px-4 py-2.5 rounded-2xl bg-[#4C1D95] text-[#FFF3D6] border border-[#FFB020] shadow-xl text-xs sm:text-sm font-bold text-center"
         >
           {researchToast}
         </div>
@@ -1499,13 +1503,13 @@ export const ResearchApp: React.FC = () => {
             type="button"
             onClick={() => navigateTab("home")}
             aria-current={activeTab === "home" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-extrabold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "home"
                 ? "bg-[#FFEDD5] text-[#C2410C] border-2 border-[#FF8A3D]/60 shadow-[0_3px_0_rgba(255,138,61,.45)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
-            <Home className="w-4 h-4 shrink-0" />
+            <Home className="w-6 h-6 shrink-0" style={{color:"#F97316"}} />
             <span className="whitespace-nowrap">{labelHome}</span>
           </button>
 
@@ -1513,13 +1517,13 @@ export const ResearchApp: React.FC = () => {
             type="button"
             onClick={() => navigateTab("research")}
             aria-current={isSearchCluster ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-extrabold transition-colors cursor-pointer text-center leading-tight ${
               isSearchCluster
                 ? "bg-[#FFEDD5] text-[#C2410C] border-2 border-[#FF8A3D]/60 shadow-[0_3px_0_rgba(255,138,61,.45)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
-            <Search className="w-4 h-4 shrink-0" />
+            <Search className="w-6 h-6 shrink-0" style={{color:"#1CB0F6"}} />
             <span className="whitespace-nowrap">{labelSearch}</span>
           </button>
 
@@ -1527,13 +1531,13 @@ export const ResearchApp: React.FC = () => {
             type="button"
             onClick={() => navigateTab("chat")}
             aria-current={activeTab === "chat" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-extrabold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "chat"
                 ? "bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/50 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
-            <MessageSquare className="w-4 h-4 shrink-0" />
+            <MessageSquare className="w-6 h-6 shrink-0" style={{color:"#14B8A6"}} />
             <span className="whitespace-nowrap">{labelChat}</span>
           </button>
 
@@ -1541,13 +1545,13 @@ export const ResearchApp: React.FC = () => {
             type="button"
             onClick={() => navigateTab("community")}
             aria-current={activeTab === "community" || activeTab === "reels" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-extrabold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "community" || activeTab === "reels"
                 ? "bg-[#FFEDD5] text-[#C2410C] border-2 border-[#FF8A3D]/60 shadow-[0_3px_0_rgba(255,138,61,.45)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
-            <Users className="w-4 h-4 shrink-0" />
+            <Users className="w-6 h-6 shrink-0" style={{color:"#8B5CF6"}} />
             <span className="whitespace-nowrap">{labelCommunity}</span>
           </button>
 
@@ -1555,13 +1559,13 @@ export const ResearchApp: React.FC = () => {
             type="button"
             onClick={() => navigateTab("profile", null)}
             aria-current={activeTab === "profile" ? "page" : undefined}
-            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
+            className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-extrabold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "profile"
                 ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/55 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
-            <UserIcon className="w-4 h-4 shrink-0" />
+            <UserIcon className="w-6 h-6 shrink-0" style={{color:"#FF4B8B"}} />
             <span className="whitespace-nowrap">{labelAccount}</span>
           </button>
         </div>

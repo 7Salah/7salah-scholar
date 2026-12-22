@@ -342,7 +342,7 @@ export function ProfilePosts({
                 setKind("moment");
                 setComposerOpen(true);
               }}
-              className="min-h-[38px] px-3 rounded-xl border border-[#D4AE74] bg-[var(--tag-bg)] text-[var(--gold-text)] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer hover:brightness-95 transition"
+              className="min-h-[38px] px-3 rounded-xl border border-[#FFB020] bg-[var(--tag-bg)] text-[var(--gold-text)] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer hover:brightness-95 transition"
             >
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{copy.postKindMoment}</span>
@@ -364,7 +364,7 @@ export function ProfilePosts({
 
       {/* Owner Post & Campus Moment Composer */}
       {isOwner && composerOpen && (
-        <form onSubmit={handleSubmitPost} className="profile-card p-4 sm:p-5 space-y-3 border-[#D4AE74]/60">
+        <form onSubmit={handleSubmitPost} className="profile-card p-4 sm:p-5 space-y-3 border-[#FFB020]/60">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-extrabold text-[var(--text-primary)]">
               {copy.newPostHeading}
@@ -397,7 +397,7 @@ export function ProfilePosts({
                 onClick={() => setKind(k)}
                 className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
                   kind === k
-                    ? "bg-[#0E1546] text-[#E5C793] border-[#D4AE74]"
+                    ? "bg-[#7C3AED] text-[#E5C793] border-[#FFB020]"
                     : "bg-[var(--bg-surface)] border-[var(--border-card)] text-[var(--text-secondary)]"
                 }`}
               >
@@ -412,7 +412,7 @@ export function ProfilePosts({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={copy.postTitlePlaceholder}
-            className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm text-[var(--text-primary)]"
+            className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-sm text-[var(--text-primary)]"
           />
 
           <textarea
@@ -421,7 +421,7 @@ export function ProfilePosts({
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder={copy.postBodyPlaceholder}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm leading-relaxed text-[var(--text-primary)] resize-y"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-sm leading-relaxed text-[var(--text-primary)] resize-y"
           />
 
           {/* Photo / Short Video Attachment for Campus Moments */}
@@ -438,9 +438,9 @@ export function ProfilePosts({
                 type="button"
                 disabled={compressingMedia || uploadingMedia}
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-[38px] px-3.5 rounded-xl border border-dashed border-[#D4AE74] bg-[var(--bg-surface)] hover:bg-[var(--tag-bg)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="min-h-[38px] px-3.5 rounded-xl border border-dashed border-[#FFB020] bg-[var(--bg-surface)] hover:bg-[var(--tag-bg)] text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
-                <Camera className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
+                <Camera className="w-4 h-4 text-[#F59E0B]" aria-hidden="true" />
                 <span>{copy.momentMediaBtn}</span>
               </button>
               {mediaPreviewUrl && !compressingMedia && !uploadingMedia && (
@@ -456,9 +456,9 @@ export function ProfilePosts({
             </div>
 
             {compressingMedia && (
-              <div className="px-3 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[#D4AE74]/50 flex items-center justify-between gap-2 text-xs font-bold text-[var(--text-primary)]">
+              <div className="px-3 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[#FFB020]/50 flex items-center justify-between gap-2 text-xs font-bold text-[var(--text-primary)]">
                 <span className="inline-flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#C99A5B]" aria-hidden="true" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[#F59E0B]" aria-hidden="true" />
                   <span>
                     {lang === "ar"
                       ? "جارٍ ضغط الصورة..."
@@ -539,7 +539,7 @@ export function ProfilePosts({
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder={copy.postSubjectPlaceholder}
-              className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-xs text-[var(--text-primary)]"
+              className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-xs text-[var(--text-primary)]"
             />
             <input
               type="text"
@@ -548,7 +548,7 @@ export function ProfilePosts({
               onChange={(e) => setDoi(e.target.value)}
               placeholder={copy.postDoiPlaceholder}
               dir="ltr"
-              className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-xs text-[var(--text-primary)]"
+              className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-xs text-[var(--text-primary)]"
             />
           </div>
 
@@ -599,7 +599,7 @@ export function ProfilePosts({
                   setKind("moment");
                   setComposerOpen(true);
                 }}
-                className="min-h-[42px] px-4 rounded-xl border border-[#D4AE74] bg-[var(--tag-bg)] text-[var(--gold-text)] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[42px] px-4 rounded-xl border border-[#FFB020] bg-[var(--tag-bg)] text-[var(--gold-text)] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{copy.postKindMoment}</span>
@@ -634,13 +634,13 @@ export function ProfilePosts({
                 data-post-id={post.id}
                 style={{ "--stagger-idx": idx } as CSSProperties}
                 className={`stagger-card interactive-card profile-card p-4 sm:p-5 ${
-                  post.pinned ? "border-[#D4AE74] shadow-sm" : ""
+                  post.pinned ? "border-[#FFB020] shadow-sm" : ""
                 }`}
               >
                 {/* Author Header Row */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-10 h-10 rounded-full overflow-hidden border border-[#D4AE74] bg-gradient-to-br from-[#0E1546] to-[#14226B] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-full overflow-hidden border border-[#FFB020] bg-gradient-to-br from-[#7C3AED] to-[#8B5CF6] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
                       {post.authorAvatarUrl && !brokenAvatars[post.authorAvatarUrl] ? (
                         <img
                           src={resolveAppAssetUrl(post.authorAvatarUrl)}
@@ -671,20 +671,20 @@ export function ProfilePosts({
                         {post.isInfluentialVerified && (
                           <span
                             title={copy.influentialVerifiedBadge}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] text-[10px] font-extrabold"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020] text-[10px] font-extrabold"
                           >
-                            <Award className="w-3 h-3 text-[#D4AE74]" aria-hidden="true" />
+                            <Award className="w-3 h-3 text-[#FFB020]" aria-hidden="true" />
                             <span>{copy.influentialVerifiedBadge}</span>
                           </span>
                         )}
                         {post.pinned && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--tag-bg)] border border-[#D4AE74]/60 text-[10.5px] font-extrabold text-[var(--gold-text)]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--tag-bg)] border border-[#FFB020]/60 text-[10.5px] font-extrabold text-[var(--gold-text)]">
                             <Pin className="w-3 h-3" aria-hidden="true" />
                             <span>{copy.pinnedBadge}</span>
                           </span>
                         )}
                         {isMoment && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0E1546]/10 dark:bg-[#E5C793]/15 text-[10.5px] font-extrabold text-[#0E1546] dark:text-[#E5C793]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#7C3AED]/10 dark:bg-[#E5C793]/15 text-[10.5px] font-extrabold text-[#7C3AED] dark:text-[#E5C793]">
                             {copy.postKindMoment}
                           </span>
                         )}
@@ -760,7 +760,7 @@ export function ProfilePosts({
                         target="_blank"
                         rel="noopener noreferrer"
                         dir="ltr"
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] hover:border-[#D4AE74] text-xs font-semibold text-[#2563EB] dark:text-[#E5C793]"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] hover:border-[#FFB020] text-xs font-semibold text-[#2563EB] dark:text-[#E5C793]"
                       >
                         <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                         <span className="truncate max-w-[260px]">{post.doi}</span>
@@ -842,7 +842,7 @@ export function ProfilePosts({
                       aria-label="bookmark"
                       className={`interactive-btn min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center cursor-pointer ${
                         post.saved
-                          ? "text-[#8B642B] dark:text-[#D4AE74] bg-[var(--tag-bg)]"
+                          ? "text-[#B45309] dark:text-[#FFB020] bg-[var(--tag-bg)]"
                           : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]"
                       }`}
                     >
@@ -889,7 +889,7 @@ export function ProfilePosts({
                           }
                         }}
                         placeholder={copy.writeCommentPlaceholder}
-                        className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-xs sm:text-[13px] text-[var(--text-primary)]"
+                        className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-xs sm:text-[13px] text-[var(--text-primary)]"
                       />
                       <button
                         type="button"

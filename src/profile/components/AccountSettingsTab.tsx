@@ -377,9 +377,9 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
           <button
             type="button"
             onClick={onEditIdentity}
-            className="min-h-[38px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#D4AE74] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+            className="min-h-[38px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#FFB020] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
           >
-            <Pencil className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+            <Pencil className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
             <span>{copy.editProfile}</span>
           </button>
         </div>
@@ -396,7 +396,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                 maxLength={80}
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm text-[var(--text-primary)]"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-sm text-[var(--text-primary)]"
               />
             </div>
 
@@ -411,7 +411,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                 maxLength={28}
                 value={handleInput}
                 onChange={(e) => setHandleInput(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm text-[var(--text-primary)]"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-sm text-[var(--text-primary)]"
               />
             </div>
 
@@ -427,7 +427,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                 value={universityInput}
                 placeholder={copy.universityPlaceholder}
                 onChange={(e) => setUniversityInput(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm text-[var(--text-primary)]"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-sm text-[var(--text-primary)]"
               />
               <datalist id={uniListId}>
                 {institutions.map((u) => (
@@ -450,7 +450,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                 value={majorInput}
                 placeholder={copy.majorPlaceholder}
                 onChange={(e) => setMajorInput(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm text-[var(--text-primary)]"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-sm text-[var(--text-primary)]"
               />
             </div>
           </div>
@@ -464,7 +464,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                 id="st-level"
                 value={levelInput}
                 onChange={(e) => setLevelInput(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-sm text-[var(--text-primary)]"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-sm text-[var(--text-primary)]"
               >
                 <option value="">{copy.notSpecified}</option>
                 {levelInput && !levelOptions.includes(levelInput) && (
@@ -505,7 +505,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                 onClick={() => onToggleDarkMode(false)}
                 className={`min-h-[42px] px-3 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   !darkMode
-                    ? "bg-[#0E1546] text-[#E5C793] border-[#D4AE74]"
+                    ? "bg-[#7C3AED] text-[#E5C793] border-[#FFB020]"
                     : "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-card)]"
                 }`}
               >
@@ -517,7 +517,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                 onClick={() => onToggleDarkMode(true)}
                 className={`min-h-[42px] px-3 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   darkMode
-                    ? "bg-[#0E1546] text-[#E5C793] border-[#D4AE74]"
+                    ? "bg-[#7C3AED] text-[#E5C793] border-[#FFB020]"
                     : "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-card)]"
                 }`}
               >
@@ -529,7 +529,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
 
           <div className="space-y-2">
             <label className="text-xs font-extrabold text-[var(--text-secondary)] flex items-center gap-1.5">
-              <Languages className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+              <Languages className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
               <span>{copy.languageLabel}</span>
             </label>
             <div className="grid grid-cols-3 gap-2">
@@ -546,7 +546,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                   onClick={() => onChangeLang(code)}
                   className={`min-h-[42px] px-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
                     lang === code
-                      ? "bg-[#0E1546] text-[#E5C793] border-[#D4AE74]"
+                      ? "bg-[#7C3AED] text-[#E5C793] border-[#FFB020]"
                       : "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-card)]"
                   }`}
                 >
@@ -561,7 +561,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       {/* 2. Privacy & Leaderboard Visibility */}
       <div className="profile-card p-4 sm:p-5 space-y-3">
         <div className="flex items-center gap-2">
-          <EyeOff className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
+          <EyeOff className="w-4 h-4 text-[#F59E0B]" aria-hidden="true" />
           <h3 className="text-sm font-extrabold text-[var(--text-primary)]">{copy.privacyTitle}</h3>
         </div>
         <button
@@ -581,7 +581,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
           </div>
           <span
             className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 inline-flex items-center ${
-              hideRank ? "bg-[#0E1546] justify-end" : "bg-[var(--border-card)] justify-start"
+              hideRank ? "bg-[#7C3AED] justify-end" : "bg-[var(--border-card)] justify-start"
             }`}
           >
             <span className="w-5 h-5 rounded-full bg-white shadow-xs" />
@@ -597,18 +597,18 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
           <button
             type="button"
             onClick={handleExportBackup}
-            className="min-h-[42px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#D4AE74] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[42px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#FFB020] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
             <span>{copy.exportBackupBtn}</span>
           </button>
 
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="min-h-[42px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#D4AE74] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[42px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#FFB020] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+            <Upload className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
             <span>{copy.importBackupBtn}</span>
           </button>
 
@@ -625,9 +625,9 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
 
           <a
             href={remindersHref()}
-            className="min-h-[42px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#D4AE74] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5"
+            className="min-h-[42px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#FFB020] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5"
           >
-            <Bell className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+            <Bell className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
             <span>{copy.remindersBtn}</span>
           </a>
 
@@ -636,12 +636,12 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
               type="button"
               onClick={() => void handleEnableNotifications()}
               disabled={notifPerm === "granted"}
-              className="min-h-[42px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#D4AE74] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-75 disabled:cursor-default"
+              className="min-h-[42px] px-3.5 rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[#FFB020] text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-75 disabled:cursor-default"
             >
               {notifPerm === "granted" ? (
                 <Check className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
               ) : (
-                <Bell className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+                <Bell className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
               )}
               <span>
                 {notifPerm === "granted"
@@ -664,7 +664,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       {/* 4. Account Security & Legal Links */}
       <div className="profile-card p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
+          <ShieldCheck className="w-4 h-4 text-[#F59E0B]" aria-hidden="true" />
           <h3 className="text-sm font-extrabold text-[var(--text-primary)]">
             {copy.accountSecurityTitle}
           </h3>
@@ -731,7 +731,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                             type="button"
                             disabled={busyAction}
                             onClick={() => void handleReauthGoogle()}
-                            className="min-h-[38px] px-3 rounded-lg bg-[#0E1546] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
+                            className="min-h-[38px] px-3 rounded-lg bg-[#7C3AED] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
                           >
                             {lang === "ar"
                               ? "إعادة التحقق عبر Google"
@@ -745,7 +745,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
                             type="button"
                             disabled={busyAction}
                             onClick={() => void handleSendReauthEmailLink()}
-                            className="min-h-[38px] px-3 rounded-lg bg-[#0E1546] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
+                            className="min-h-[38px] px-3 rounded-lg bg-[#7C3AED] text-[#E5C793] text-xs font-bold cursor-pointer disabled:opacity-60"
                           >
                             {lang === "ar"
                               ? "إرسال رابط تحقق إلى البريد"

@@ -91,7 +91,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({ emblemSrc }) => {
           willChange: "transform, opacity"
         }}
       >
-        فيينو 🦊
+        فيينو 
       </div>
     </div>
   );

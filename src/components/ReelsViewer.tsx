@@ -801,10 +801,10 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
       dir={dir}
       className={`relative mx-auto w-full ${
         standalone ? "max-w-[460px]" : "max-w-[440px]"
-      } h-[calc(100dvh-11.5rem)] min-h-[480px] max-h-[820px] rounded-[26px] overflow-hidden bg-[#050A2E] border border-[#D4AE74]/45 shadow-2xl select-none`}
+      } h-[calc(100dvh-11.5rem)] min-h-[480px] max-h-[820px] rounded-[26px] overflow-hidden bg-[#4C1D95] border border-[#FFB020]/45 shadow-2xl select-none`}
     >
       {/* Top Overlay Header Bar — Two clean rows so Suggested, Friends/Community, and +Post Reel never collide on mobile */}
-      <header className="absolute top-0 inset-x-0 z-20 px-3 pt-2.5 pb-2.5 bg-gradient-to-b from-[#050A2E]/95 via-[#050A2E]/82 to-transparent space-y-2">
+      <header className="absolute top-0 inset-x-0 z-20 px-3 pt-2.5 pb-2.5 bg-gradient-to-b from-[#4C1D95]/95 via-[#4C1D95]/82 to-transparent space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             {onBack && (
@@ -823,9 +823,9 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
             )}
             <span
               title={copy.dailyXpLabel}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#0E1546]/90 border border-[#D4AE74]/40 text-[11px] font-extrabold text-[#F4D992] tabular-nums shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#7C3AED]/90 border border-[#FFB020]/40 text-[11px] font-extrabold text-[#FFE29A] tabular-nums shrink-0"
             >
-              <Sparkles className="w-3 h-3 text-[#D4AE74]" />
+              <Sparkles className="w-3 h-3 text-[#FFB020]" />
               <span>
                 {xpSummary.dailyXp}/{xpSummary.dailyLimit} XP
               </span>
@@ -844,7 +844,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
 
         <div
           role="tablist"
-          className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#0E1546]/90 border border-white/15 backdrop-blur-md"
+          className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#7C3AED]/90 border border-white/15 backdrop-blur-md"
         >
           <button
             type="button"
@@ -853,7 +853,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
             onClick={() => setScope("suggested")}
             className={`min-h-[34px] px-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold text-center leading-tight whitespace-nowrap transition-colors cursor-pointer ${
               scope === "suggested"
-                ? "bg-[#14226B] text-[#F4D992] border border-[#D4AE74]/70"
+                ? "bg-[#8B5CF6] text-[#FFE29A] border border-[#FFB020]/70"
                 : "text-[#C5D1EE] hover:text-white border border-transparent"
             }`}
           >
@@ -866,7 +866,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
             onClick={() => setScope("friends")}
             className={`min-h-[34px] px-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold text-center leading-tight whitespace-nowrap transition-colors cursor-pointer ${
               scope === "friends"
-                ? "bg-[#14226B] text-[#F4D992] border border-[#D4AE74]/70"
+                ? "bg-[#8B5CF6] text-[#FFE29A] border border-[#FFB020]/70"
                 : "text-[#C5D1EE] hover:text-white border border-transparent"
             }`}
           >
@@ -877,9 +877,9 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
 
       {/* Initial Loading State */}
       {reelsSwr.loading && reels.length === 0 && (
-        <div className="h-full w-full flex flex-col items-center justify-center p-6 pt-24 text-center bg-gradient-to-b from-[#050A2E] via-[#0E1546] to-[#050A2E] space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-[#14226B] border border-[#D4AE74]/60 flex items-center justify-center shadow-lg">
-            <Loader2 className="w-7 h-7 text-[#F4D992] animate-spin" />
+        <div className="h-full w-full flex flex-col items-center justify-center p-6 pt-24 text-center bg-gradient-to-b from-[#4C1D95] via-[#7C3AED] to-[#4C1D95] space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-[#8B5CF6] border border-[#FFB020]/60 flex items-center justify-center shadow-lg">
+            <Loader2 className="w-7 h-7 text-[#FFE29A] animate-spin" />
           </div>
           <div className="space-y-1.5 max-w-xs">
             <p className="text-sm sm:text-base font-extrabold text-white">{copy.loadingTitle}</p>
@@ -890,9 +890,9 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
 
       {/* Error State */}
       {!reelsSwr.loading && reelsSwr.error && reels.length === 0 && (
-        <div className="h-full w-full flex flex-col items-center justify-center p-6 pt-24 text-center bg-[#050A2E] space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-[#14226B] border border-[#D4AE74]/50 flex items-center justify-center">
-            <AlertCircle className="w-7 h-7 text-[#F4D992]" />
+        <div className="h-full w-full flex flex-col items-center justify-center p-6 pt-24 text-center bg-[#4C1D95] space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#8B5CF6] border border-[#FFB020]/50 flex items-center justify-center">
+            <AlertCircle className="w-7 h-7 text-[#FFE29A]" />
           </div>
           <div className="space-y-1.5 max-w-xs">
             <p className="text-sm font-bold text-[#DCE5FB]">{copy.loadError}</p>
@@ -913,9 +913,9 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
 
       {/* Empty State */}
       {!reelsSwr.loading && !reelsSwr.error && reels.length === 0 && (
-        <div className="h-full w-full flex flex-col items-center justify-center p-6 pt-24 text-center bg-gradient-to-b from-[#050A2E] via-[#0E1546] to-[#050A2E] space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-[#14226B] border border-[#D4AE74]/60 flex items-center justify-center shadow-lg">
-            <Clapperboard className="w-7 h-7 text-[#F4D992]" />
+        <div className="h-full w-full flex flex-col items-center justify-center p-6 pt-24 text-center bg-gradient-to-b from-[#4C1D95] via-[#7C3AED] to-[#4C1D95] space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-[#8B5CF6] border border-[#FFB020]/60 flex items-center justify-center shadow-lg">
+            <Clapperboard className="w-7 h-7 text-[#FFE29A]" />
           </div>
           <div className="space-y-1.5 max-w-xs">
             <p className="text-sm sm:text-base font-extrabold text-white">
@@ -966,7 +966,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
               <article
                 key={reel.id}
                 data-reel-idx={idx}
-                className="relative h-full w-full snap-start snap-always flex items-center justify-center bg-gradient-to-b from-[#050A2E] via-[#0E1546] to-[#050A2E] overflow-hidden"
+                className="relative h-full w-full snap-start snap-always flex items-center justify-center bg-gradient-to-b from-[#4C1D95] via-[#7C3AED] to-[#4C1D95] overflow-hidden"
               >
                 {/* STRICT SINGLE-VIDEO MOUNT FOR LOW-END ANDROID MEMORY */}
                 {isActive && src && !hasVideoErr ? (
@@ -992,11 +992,11 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                         setVideoErrors((prev) => ({ ...prev, [reel.id]: false }));
                       }
                     }}
-                    className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B]"
+                    className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-[#4C1D95] via-[#7C3AED] to-[#8B5CF6]"
                   >
                     {isNear ? (
                       <>
-                        <Clapperboard className="w-10 h-10 text-[#D4AE74]/80 mb-3" />
+                        <Clapperboard className="w-10 h-10 text-[#FFB020]/80 mb-3" />
                         <p className="text-sm font-extrabold text-white max-w-xs line-clamp-2">
                           {reel.title}
                         </p>
@@ -1016,7 +1016,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                     type="button"
                     aria-label="Play"
                     onClick={() => setPaused(false)}
-                    className="absolute inset-0 m-auto w-16 h-16 rounded-full bg-[#050A2E]/65 border border-[#D4AE74]/70 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer"
+                    className="absolute inset-0 m-auto w-16 h-16 rounded-full bg-[#4C1D95]/65 border border-[#FFB020]/70 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer"
                   >
                     <Play className="w-7 h-7 fill-white ms-0.5" />
                   </button>
@@ -1025,7 +1025,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                 {/* Bottom Gradient Scrim for High-Contrast Readability */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-52 bg-gradient-to-t from-[#050A2E]/95 via-[#050A2E]/65 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-52 bg-gradient-to-t from-[#4C1D95]/95 via-[#4C1D95]/65 to-transparent"
                 />
 
                 {/* Thumb-Zone Action Rail (End Side) — 44x44+ touch targets */}
@@ -1035,7 +1035,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                     type="button"
                     aria-label={muted ? "Unmute" : "Mute"}
                     onClick={() => setMuted((m) => !m)}
-                    className="w-11 h-11 rounded-full bg-[#0E1546]/80 border border-white/20 text-white flex items-center justify-center backdrop-blur-md active:scale-95 transition-transform cursor-pointer"
+                    className="w-11 h-11 rounded-full bg-[#7C3AED]/80 border border-white/20 text-white flex items-center justify-center backdrop-blur-md active:scale-95 transition-transform cursor-pointer"
                   >
                     {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
                   </button>
@@ -1049,11 +1049,11 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                     <span
                       className={`w-11 h-11 rounded-full border flex items-center justify-center backdrop-blur-md ${
                         liked
-                          ? "bg-[#D4AE74]/25 border-[#D4AE74] text-[#F4D992]"
-                          : "bg-[#0E1546]/80 border-white/20 text-white"
+                          ? "bg-[#FFB020]/25 border-[#FFB020] text-[#FFE29A]"
+                          : "bg-[#7C3AED]/80 border-white/20 text-white"
                       }`}
                     >
-                      <Heart className={`w-5 h-5 ${liked ? "fill-[#F4D992]" : ""}`} />
+                      <Heart className={`w-5 h-5 ${liked ? "fill-[#FFE29A]" : ""}`} />
                     </span>
                     <span className="text-[11px] font-extrabold tabular-nums drop-shadow">
                       {(reel.likes || []).length}
@@ -1066,7 +1066,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                     onClick={() => setCommentsReelId(reel.id)}
                     className="min-w-[44px] min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-white active:scale-95 transition-transform cursor-pointer"
                   >
-                    <span className="w-11 h-11 rounded-full bg-[#0E1546]/80 border border-white/20 flex items-center justify-center backdrop-blur-md">
+                    <span className="w-11 h-11 rounded-full bg-[#7C3AED]/80 border border-white/20 flex items-center justify-center backdrop-blur-md">
                       <MessageCircle className="w-5 h-5" />
                     </span>
                     <span className="text-[11px] font-extrabold tabular-nums drop-shadow">
@@ -1084,7 +1084,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                     }}
                     className="min-w-[44px] min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-white active:scale-95 transition-transform cursor-pointer"
                   >
-                    <span className="w-11 h-11 rounded-full bg-[#0E1546]/80 border border-white/20 flex items-center justify-center backdrop-blur-md">
+                    <span className="w-11 h-11 rounded-full bg-[#7C3AED]/80 border border-white/20 flex items-center justify-center backdrop-blur-md">
                       <Share2 className="w-5 h-5" />
                     </span>
                     <span className="text-[10px] font-bold drop-shadow">@</span>
@@ -1100,11 +1100,11 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                     <span
                       className={`w-11 h-11 rounded-full border flex items-center justify-center backdrop-blur-md ${
                         isSaved
-                          ? "bg-[#D4AE74]/25 border-[#D4AE74] text-[#F4D992]"
-                          : "bg-[#0E1546]/80 border-white/20 text-white"
+                          ? "bg-[#FFB020]/25 border-[#FFB020] text-[#FFE29A]"
+                          : "bg-[#7C3AED]/80 border-white/20 text-white"
                       }`}
                     >
-                      <Bookmark className={`w-5 h-5 ${isSaved ? "fill-[#F4D992]" : ""}`} />
+                      <Bookmark className={`w-5 h-5 ${isSaved ? "fill-[#FFE29A]" : ""}`} />
                     </span>
                   </button>
                 </div>
@@ -1116,7 +1116,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                     onClick={() => onOpenProfile(reel.authorHandle || reel.userId)}
                     className="flex items-center gap-2.5 text-start cursor-pointer group"
                   >
-                    <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-[#D4AE74] bg-[#14226B] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-[#FFB020] bg-[#8B5CF6] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
                       {reel.authorAvatarUrl && !brokenAvatars[reel.authorAvatarUrl] ? (
                         <img
                           src={resolveMediaSrc(reel.authorAvatarUrl)}
@@ -1142,12 +1142,12 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                           <BadgeCheck className="w-4 h-4 fill-[#2563EB] text-white shrink-0" />
                         )}
                         {reel.authorLevel && (
-                          <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-bold text-[#F7EEDD]">
+                          <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-bold text-[#FFF3D6]">
                             {reel.authorLevel}
                           </span>
                         )}
                         {reel.isFriend && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-[#14226B]/90 border border-[#D4AE74]/50 text-[10px] font-bold text-[#F4D992] inline-flex items-center gap-0.5">
+                          <span className="px-1.5 py-0.5 rounded-full bg-[#8B5CF6]/90 border border-[#FFB020]/50 text-[10px] font-bold text-[#FFE29A] inline-flex items-center gap-0.5">
                             <Users className="w-2.5 h-2.5" />
                             <span>{copy.friendBadge}</span>
                           </span>
@@ -1155,8 +1155,8 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                       </div>
 
                       {reel.isInfluentialVerified && (
-                        <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0E1546]/95 text-[#F4D992] border border-[#D4AE74] text-[10px] font-extrabold">
-                          <Award className="w-3 h-3 text-[#D4AE74] shrink-0" />
+                        <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#7C3AED]/95 text-[#FFE29A] border border-[#FFB020] text-[10px] font-extrabold">
+                          <Award className="w-3 h-3 text-[#FFB020] shrink-0" />
                           <span>{influentialLabel}</span>
                         </div>
                       )}
@@ -1177,7 +1177,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
 
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-[#C5D1EE]">
                     {reel.field && (
-                      <span className="px-2 py-0.5 rounded-lg bg-[#14226B]/80 border border-[#D4AE74]/40 text-[#F4D992]">
+                      <span className="px-2 py-0.5 rounded-lg bg-[#8B5CF6]/80 border border-[#FFB020]/40 text-[#FFE29A]">
                         {reel.field}
                       </span>
                     )}
@@ -1186,7 +1186,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
                       <span>{reel.views ?? 0}</span>
                     </span>
                     {isActive && paused && (
-                      <span className="inline-flex items-center gap-1 text-[#F4D992]">
+                      <span className="inline-flex items-center gap-1 text-[#FFE29A]">
                         <Pause className="w-3 h-3" />
                       </span>
                     )}
@@ -1202,13 +1202,13 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
       {celebrateVisible && (
         <div
           role="status"
-          className="absolute inset-x-4 top-28 z-30 rounded-2xl bg-[#0E1546]/95 border border-[#D4AE74] p-3.5 shadow-2xl backdrop-blur-md flex items-center gap-3 animate-toast-in"
+          className="absolute inset-x-4 top-28 z-30 rounded-2xl bg-[#7C3AED]/95 border border-[#FFB020] p-3.5 shadow-2xl backdrop-blur-md flex items-center gap-3 animate-toast-in"
         >
           <div className="w-10 h-10 rounded-xl btn-gold-gradient flex items-center justify-center shrink-0">
-            <Award className="w-5 h-5 text-[#050A2E]" />
+            <Award className="w-5 h-5 text-[#4C1D95]" />
           </div>
           <div className="min-w-0 flex-1 text-start">
-            <p className="text-xs sm:text-sm font-extrabold text-[#F4D992]">
+            <p className="text-xs sm:text-sm font-extrabold text-[#FFE29A]">
               {copy.xpPublishCatTitle}
             </p>
             <p className="text-[11px] text-[#DCE5FB] mt-0.5 leading-snug">
@@ -1230,7 +1230,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
       {toast && !celebrateVisible && (
         <div
           role="status"
-          className="absolute top-28 inset-x-4 mx-auto w-fit z-30 px-3.5 py-2 rounded-xl bg-[#0E1546]/95 border border-[#D4AE74] text-[#F4D992] text-xs font-extrabold shadow-lg animate-toast-in"
+          className="absolute top-28 inset-x-4 mx-auto w-fit z-30 px-3.5 py-2 rounded-xl bg-[#7C3AED]/95 border border-[#FFB020] text-[#FFE29A] text-xs font-extrabold shadow-lg animate-toast-in"
         >
           {toast}
         </div>
@@ -1239,7 +1239,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
       {/* Bottom Sheet: Quick Comments */}
       {commentTargetReel && (
         <div
-          className="absolute inset-0 z-40 bg-[#050A2E]/65 backdrop-blur-xs flex items-end"
+          className="absolute inset-0 z-40 bg-[#4C1D95]/65 backdrop-blur-xs flex items-end"
           onClick={(e) => {
             if (e.target === e.currentTarget) setCommentsReelId(null);
           }}
@@ -1334,7 +1334,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
       {/* Bottom Sheet: Share & Tag a Colleague */}
       {shareReel && (
         <div
-          className="absolute inset-0 z-40 bg-[#050A2E]/65 backdrop-blur-xs flex items-end"
+          className="absolute inset-0 z-40 bg-[#4C1D95]/65 backdrop-blur-xs flex items-end"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShareReel(null);
           }}
@@ -1414,7 +1414,7 @@ export const ReelsViewer: React.FC<ReelsViewerProps> = ({
       {/* Modal: Publish New Short Reel */}
       {composeOpen && (
         <div
-          className="absolute inset-0 z-40 bg-[#050A2E]/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-2 sm:p-4"
+          className="absolute inset-0 z-40 bg-[#4C1D95]/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-2 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget && !publishing) setComposeOpen(false);
           }}

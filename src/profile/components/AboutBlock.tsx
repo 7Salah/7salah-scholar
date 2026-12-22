@@ -33,9 +33,9 @@ export function AboutBlock({
             <button
               type="button"
               onClick={onEditClick}
-              className="min-h-[32px] px-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-card)] hover:border-[#D4AE74] text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[32px] px-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-card)] hover:border-[#FFB020] text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
             >
-              <Pencil className="w-3 h-3 text-[#C99A5B]" aria-hidden="true" />
+              <Pencil className="w-3 h-3 text-[#F59E0B]" aria-hidden="true" />
               <span>{copy.editProfile}</span>
             </button>
           )}
@@ -49,7 +49,7 @@ export function AboutBlock({
           <button
             type="button"
             onClick={onEditClick}
-            className="w-full min-h-[46px] px-4 py-3 rounded-2xl border-2 border-dashed border-[#D4AE74] bg-[var(--tag-bg)]/55 hover:bg-[var(--tag-bg)] text-[var(--tag-text)] font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full min-h-[46px] px-4 py-3 rounded-2xl border-2 border-dashed border-[#FFB020] bg-[var(--tag-bg)]/55 hover:bg-[var(--tag-bg)] text-[var(--tag-text)] font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{copy.emptyBioCta}</span>
@@ -67,7 +67,7 @@ export function AboutBlock({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="p-3 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-card)] flex items-start gap-2.5">
-            <Landmark className="w-4 h-4 text-[#C99A5B] mt-0.5 shrink-0" aria-hidden="true" />
+            <Landmark className="w-4 h-4 text-[#F59E0B] mt-0.5 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[var(--text-secondary)]">
                 {copy.universityLabel}
@@ -79,7 +79,7 @@ export function AboutBlock({
           </div>
 
           <div className="p-3 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-card)] flex items-start gap-2.5">
-            <Building2 className="w-4 h-4 text-[#C99A5B] mt-0.5 shrink-0" aria-hidden="true" />
+            <Building2 className="w-4 h-4 text-[#F59E0B] mt-0.5 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[var(--text-secondary)]">
                 {copy.facultyLabel}
@@ -91,7 +91,7 @@ export function AboutBlock({
           </div>
 
           <div className="p-3 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-card)] flex items-start gap-2.5">
-            <GraduationCap className="w-4 h-4 text-[#C99A5B] mt-0.5 shrink-0" aria-hidden="true" />
+            <GraduationCap className="w-4 h-4 text-[#F59E0B] mt-0.5 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[var(--text-secondary)]">
                 {copy.levelLabel} · {copy.majorLabel}
@@ -103,7 +103,7 @@ export function AboutBlock({
           </div>
 
           <div className="p-3 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-card)] flex items-start gap-2.5">
-            <FlaskConical className="w-4 h-4 text-[#C99A5B] mt-0.5 shrink-0" aria-hidden="true" />
+            <FlaskConical className="w-4 h-4 text-[#F59E0B] mt-0.5 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[var(--text-secondary)]">
                 {copy.researchFieldLabel}

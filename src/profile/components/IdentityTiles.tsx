@@ -72,7 +72,7 @@ export function IdentityTiles({
               >
                 <div className="w-10 h-10 rounded-xl bg-[var(--tag-bg)] border border-[var(--tag-border)]/60 flex items-center justify-center shrink-0">
                   <Icon
-                    className="w-5 h-5 text-[#8B642B] dark:text-[#D4AE74]"
+                    className="w-5 h-5 text-[#B45309] dark:text-[#FFB020]"
                     aria-hidden="true"
                   />
                 </div>
@@ -100,7 +100,7 @@ export function IdentityTiles({
         <button
           type="button"
           onClick={onEditClick}
-          className="mt-3.5 w-full min-h-[48px] px-4 py-3 rounded-[14px] border-2 border-dashed border-[#D4AE74] bg-[var(--tag-bg)]/55 hover:bg-[var(--tag-bg)] text-[var(--tag-text)] font-bold text-[14.5px] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          className="mt-3.5 w-full min-h-[48px] px-4 py-3 rounded-[14px] border-2 border-dashed border-[#FFB020] bg-[var(--tag-bg)]/55 hover:bg-[var(--tag-bg)] text-[var(--tag-text)] font-bold text-[14.5px] flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{copy.emptyAcademicCta}</span>

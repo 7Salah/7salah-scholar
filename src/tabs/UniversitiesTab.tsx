@@ -775,16 +775,16 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-3 sm:space-y-4">
       {/* Universities Hero — Compact on mobile so cards appear immediately above the fold */}
       <section
-        className="univ-hero rounded-[20px] sm:rounded-[22px] p-3 sm:p-5 border border-[#D4AE74]/45 shadow-[var(--card-shadow)] space-y-2.5 sm:space-y-3.5 text-white overflow-hidden"
+        className="univ-hero rounded-[20px] sm:rounded-[22px] p-3 sm:p-5 border border-[#FFB020]/45 shadow-[var(--card-shadow)] space-y-2.5 sm:space-y-3.5 text-white overflow-hidden"
         style={{
           opacity: 1,
           animation: "none",
-          background: "linear-gradient(135deg, #050A2E 0%, #0E1546 58%, #14226B 100%)"
+          background: "linear-gradient(135deg, #4C1D95 0%, #7C3AED 58%, #8B5CF6 100%)"
         }}
       >
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3.5 w-full">
           <div className="flex items-center gap-2.5 sm:gap-3.5 w-full lg:flex-1 min-w-0">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl overflow-hidden border border-[#D4AE74]/70 bg-[#050A2E] shrink-0 flex items-center justify-center">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl overflow-hidden border border-[#FFB020]/70 bg-[#4C1D95] shrink-0 flex items-center justify-center">
               {!brokenImages[emblemSrc] ? (
                 <img
                   src={emblemSrc}
@@ -793,7 +793,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <GraduationCap className="w-5 h-5 sm:w-6 sm:h-6 text-[#F4D992]" aria-hidden="true" />
+                <GraduationCap className="w-5 h-5 sm:w-6 sm:h-6 text-[#FFE29A]" aria-hidden="true" />
               )}
             </div>
             <div className="flex-1 min-w-0 w-full">
@@ -812,7 +812,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
           {/* Scope Toggle: National vs Global */}
           <div
             role="tablist"
-            className="grid grid-cols-2 w-full lg:w-auto lg:inline-flex rounded-xl bg-[#050A2E] p-1 border border-[#D4AE74]/45 shrink-0 gap-1"
+            className="grid grid-cols-2 w-full lg:w-auto lg:inline-flex rounded-xl bg-[#4C1D95] p-1 border border-[#FFB020]/45 shrink-0 gap-1"
           >
             <button
               type="button"
@@ -821,7 +821,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
               onClick={() => setScope("national")}
               className={`min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 text-center leading-tight cursor-pointer transition-colors ${
                 scope === "national"
-                  ? "btn-gold-gradient text-[#050A2E]"
+                  ? "btn-gold-gradient text-[#4C1D95]"
                   : "text-[#D7E0F7] hover:text-white"
               }`}
             >
@@ -835,7 +835,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
               onClick={() => setScope("global")}
               className={`min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 text-center leading-tight cursor-pointer transition-colors ${
                 scope === "global"
-                  ? "btn-gold-gradient text-[#050A2E]"
+                  ? "btn-gold-gradient text-[#4C1D95]"
                   : "text-[#D7E0F7] hover:text-white"
               }`}
             >
@@ -1032,7 +1032,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                     <button
                       type="button"
                       onClick={() => setSelectedDetail({ kind: "national", item: inst })}
-                      className="relative h-32 sm:h-40 w-full bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden text-start cursor-pointer"
+                      className="relative h-32 sm:h-40 w-full bg-gradient-to-br from-[#4C1D95] via-[#7C3AED] to-[#8B5CF6] overflow-hidden text-start cursor-pointer"
                     >
                       {hasRealCover && coverUrl ? (
                         <img
@@ -1045,7 +1045,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center px-4 pb-3 pt-6 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.18),transparent_60%)]">
                           {hasRealLogo && logoUrl ? (
-                            <div className="w-16 h-16 rounded-2xl bg-white/95 border-2 border-[#D4AE74] p-1.5 shadow-lg flex items-center justify-center overflow-hidden">
+                            <div className="w-16 h-16 rounded-2xl bg-white/95 border-2 border-[#FFB020] p-1.5 shadow-lg flex items-center justify-center overflow-hidden">
                               <img
                                 src={logoUrl}
                                 alt={title}
@@ -1055,22 +1055,22 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                               />
                             </div>
                           ) : (
-                            <div className="w-16 h-16 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74]/80 shadow-lg flex flex-col items-center justify-center px-1.5">
-                              <GraduationCap className="w-4 h-4 text-[#D4AE74] mb-0.5" />
-                              <span className="text-[11px] font-extrabold text-[#F4D992] tracking-wider truncate max-w-full">
+                            <div className="w-16 h-16 rounded-2xl bg-[#7C3AED]/90 border-2 border-[#FFB020]/80 shadow-lg flex flex-col items-center justify-center px-1.5">
+                              <GraduationCap className="w-4 h-4 text-[#FFB020] mb-0.5" />
+                              <span className="text-[11px] font-extrabold text-[#FFE29A] tracking-wider truncate max-w-full">
                                 {monogram}
                               </span>
                             </div>
                           )}
                         </div>
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/15 to-transparent pointer-events-none" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#4C1D95]/90 via-[#4C1D95]/15 to-transparent pointer-events-none" />
                       <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2">
-                        <span className="px-2.5 py-1 rounded-lg bg-[#050A2E]/85 border border-[#D4AE74]/60 text-[11px] font-extrabold text-[#F3D286] truncate max-w-[65%]">
+                        <span className="px-2.5 py-1 rounded-lg bg-[#4C1D95]/85 border border-[#FFB020]/60 text-[11px] font-extrabold text-[#F3D286] truncate max-w-[65%]">
                           {copy.types[inst.institutionType] || inst.institutionType}
                         </span>
                         {inst.wilayaCode === "31" && (
-                          <span className="px-2.5 py-1 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold shrink-0">
+                          <span className="px-2.5 py-1 rounded-lg bg-[#FFB020] text-[#4C1D95] text-[11px] font-extrabold shrink-0">
                             {copy.oranBadge}
                           </span>
                         )}
@@ -1203,7 +1203,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                 <button
                   type="button"
                   onClick={() => setSelectedDetail({ kind: "global", item: g })}
-                  className="relative h-40 w-full bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden text-start cursor-pointer"
+                  className="relative h-40 w-full bg-gradient-to-br from-[#4C1D95] via-[#7C3AED] to-[#8B5CF6] overflow-hidden text-start cursor-pointer"
                 >
                   {hasRealCover && coverUrl ? (
                     <img
@@ -1215,20 +1215,20 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                     />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center px-4 pb-3 pt-6 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.18),transparent_60%)]">
-                      <div className="w-16 h-16 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74]/80 shadow-lg flex flex-col items-center justify-center px-1.5">
-                        <Globe2 className="w-4 h-4 text-[#D4AE74] mb-0.5" />
-                        <span className="text-[11px] font-extrabold text-[#F4D992] tracking-wider truncate max-w-full">
+                      <div className="w-16 h-16 rounded-2xl bg-[#7C3AED]/90 border-2 border-[#FFB020]/80 shadow-lg flex flex-col items-center justify-center px-1.5">
+                        <Globe2 className="w-4 h-4 text-[#FFB020] mb-0.5" />
+                        <span className="text-[11px] font-extrabold text-[#FFE29A] tracking-wider truncate max-w-full">
                           {monogram}
                         </span>
                       </div>
                     </div>
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/90 via-[#050A2E]/15 to-transparent pointer-events-none" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#4C1D95]/90 via-[#4C1D95]/15 to-transparent pointer-events-none" />
                   <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2">
-                    <span className="px-2.5 py-1 rounded-lg bg-[#050A2E]/85 border border-white/25 text-[11px] font-extrabold text-white truncate max-w-[68%]">
+                    <span className="px-2.5 py-1 rounded-lg bg-[#4C1D95]/85 border border-white/25 text-[11px] font-extrabold text-white truncate max-w-[68%]">
                       {countryName}
                     </span>
-                    <span className="px-2 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold tabular-nums shrink-0">
+                    <span className="px-2 py-0.5 rounded-lg bg-[#FFB020] text-[#4C1D95] text-[11px] font-extrabold tabular-nums shrink-0">
                       {g.establishedYear}
                     </span>
                   </div>
@@ -1314,7 +1314,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
             dir={lang === "ar" ? "rtl" : "ltr"}
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-50 bg-[#050A2E]/78 flex items-center justify-center p-2.5 sm:p-5"
+            className="fixed inset-0 z-50 bg-[#4C1D95]/78 flex items-center justify-center p-2.5 sm:p-5"
             onClick={(e) => {
               if (e.target === e.currentTarget) setSelectedDetail(null);
             }}
@@ -1352,7 +1352,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
 
                   return (
                     <>
-                      <div className="relative h-28 sm:h-40 bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden">
+                      <div className="relative h-28 sm:h-40 bg-gradient-to-br from-[#4C1D95] via-[#7C3AED] to-[#8B5CF6] overflow-hidden">
                       {hasRealCover && coverUrl ? (
                         <img
                           src={coverUrl}
@@ -1363,7 +1363,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                       ) : (
                         <div className="w-full h-full flex items-center justify-center pb-10 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.22),transparent_60%)]">
                           {hasRealLogo && logoUrl ? (
-                            <div className="w-16 h-16 rounded-2xl bg-white/95 border-2 border-[#D4AE74] p-1.5 shadow-xl flex items-center justify-center overflow-hidden">
+                            <div className="w-16 h-16 rounded-2xl bg-white/95 border-2 border-[#FFB020] p-1.5 shadow-xl flex items-center justify-center overflow-hidden">
                               <img
                                 src={logoUrl}
                                 alt={title}
@@ -1372,26 +1372,26 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                               />
                             </div>
                           ) : (
-                            <div className="w-16 h-16 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74] shadow-xl flex flex-col items-center justify-center px-2">
-                              <GraduationCap className="w-4 h-4 text-[#D4AE74] mb-0.5" />
-                              <span className="text-xs font-extrabold text-[#F4D992] tracking-wider truncate max-w-full">
+                            <div className="w-16 h-16 rounded-2xl bg-[#7C3AED]/90 border-2 border-[#FFB020] shadow-xl flex flex-col items-center justify-center px-2">
+                              <GraduationCap className="w-4 h-4 text-[#FFB020] mb-0.5" />
+                              <span className="text-xs font-extrabold text-[#FFE29A] tracking-wider truncate max-w-full">
                                 {monogram}
                               </span>
                             </div>
                           )}
                         </div>
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/92 via-[#050A2E]/25 to-transparent pointer-events-none" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#4C1D95]/92 via-[#4C1D95]/25 to-transparent pointer-events-none" />
                       <button
                         type="button"
                         aria-label={copy.closeBtn}
                         onClick={() => setSelectedDetail(null)}
-                        className="absolute top-3 end-3 w-9 h-9 rounded-full bg-[#050A2E]/85 text-white border border-white/25 flex items-center justify-center cursor-pointer"
+                        className="absolute top-3 end-3 w-9 h-9 rounded-full bg-[#4C1D95]/85 text-white border border-white/25 flex items-center justify-center cursor-pointer"
                       >
                         <X className="w-4 h-4" />
                       </button>
                       <div className="absolute bottom-3 inset-x-4 text-white">
-                        <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold mb-1">
+                        <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#FFB020] text-[#4C1D95] text-[11px] font-extrabold mb-1">
                           {copy.types[inst.institutionType] || inst.institutionType}
                         </span>
                         <h2 className="text-base sm:text-xl font-extrabold leading-snug line-clamp-2">{title}</h2>
@@ -1572,7 +1572,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
 
                 return (
                   <>
-                    <div className="relative h-28 sm:h-40 bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] overflow-hidden">
+                    <div className="relative h-28 sm:h-40 bg-gradient-to-br from-[#4C1D95] via-[#7C3AED] to-[#8B5CF6] overflow-hidden">
                       {hasRealCover && coverUrl ? (
                         <img
                           src={coverUrl}
@@ -1582,25 +1582,25 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center pb-10 bg-[radial-gradient(circle_at_top_right,rgba(212,174,116,0.22),transparent_60%)]">
-                          <div className="w-16 h-16 rounded-2xl bg-[#0E1546]/90 border-2 border-[#D4AE74] shadow-xl flex flex-col items-center justify-center px-2">
-                            <Globe2 className="w-4 h-4 text-[#D4AE74] mb-0.5" />
-                            <span className="text-xs font-extrabold text-[#F4D992] tracking-wider truncate max-w-full">
+                          <div className="w-16 h-16 rounded-2xl bg-[#7C3AED]/90 border-2 border-[#FFB020] shadow-xl flex flex-col items-center justify-center px-2">
+                            <Globe2 className="w-4 h-4 text-[#FFB020] mb-0.5" />
+                            <span className="text-xs font-extrabold text-[#FFE29A] tracking-wider truncate max-w-full">
                               {monogram}
                             </span>
                           </div>
                         </div>
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#050A2E]/92 via-[#050A2E]/25 to-transparent pointer-events-none" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#4C1D95]/92 via-[#4C1D95]/25 to-transparent pointer-events-none" />
                       <button
                         type="button"
                         aria-label={copy.closeBtn}
                         onClick={() => setSelectedDetail(null)}
-                        className="absolute top-3 end-3 w-9 h-9 rounded-full bg-[#050A2E]/85 text-white border border-white/25 flex items-center justify-center cursor-pointer"
+                        className="absolute top-3 end-3 w-9 h-9 rounded-full bg-[#4C1D95]/85 text-white border border-white/25 flex items-center justify-center cursor-pointer"
                       >
                         <X className="w-4 h-4" />
                       </button>
                       <div className="absolute bottom-3 inset-x-4 text-white">
-                        <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold mb-1">
+                        <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#FFB020] text-[#4C1D95] text-[11px] font-extrabold mb-1">
                           {countryName} · {g.establishedYear}
                         </span>
                         <h2 className="text-base sm:text-xl font-extrabold leading-snug line-clamp-2">{title}</h2>
@@ -1718,7 +1718,7 @@ export const UniversitiesTab: React.FC<UniversitiesTabProps> = ({ lang, user }) 
             dir={lang === "ar" ? "rtl" : "ltr"}
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-50 bg-[#050A2E]/78 flex items-center justify-center p-3 sm:p-5"
+            className="fixed inset-0 z-50 bg-[#4C1D95]/78 flex items-center justify-center p-3 sm:p-5"
             onClick={(e) => {
               if (e.target === e.currentTarget) setWayfinderTarget(null);
             }}

@@ -542,11 +542,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onClick={() => setAdminView(key)}
               className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                 adminView === key
-                  ? "bg-[#0E1546] text-[#F7EEDD] border border-[#D4AE74] shadow-xs"
+                  ? "bg-[#7C3AED] text-[#FFF3D6] border border-[#FFB020] shadow-xs"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              <Icon className="w-3.5 h-3.5 text-[#D4AE74]" />
+              <Icon className="w-3.5 h-3.5 text-[#FFB020]" />
               <span>{label}</span>
             </button>
           ))}
@@ -634,13 +634,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <span className="text-xs text-[var(--text-secondary)]" dir="ltr">@{u.username}</span>
                       {u.verified && <BadgeCheck className="w-4 h-4 text-blue-600 shrink-0" />}
                       {u.isInfluentialVerified && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]">
-                          <Award className="w-3 h-3 text-[#D4AE74]" />
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020]">
+                          <Award className="w-3 h-3 text-[#FFB020]" />
                           <span>{getInfluentialVerifiedLabel(uiLang)}</span>
                         </span>
                       )}
                       {u.isModerator && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0E1546] text-[#E5C793] border border-[#D4AE74]/60">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#7C3AED] text-[#E5C793] border border-[#FFB020]/60">
                           {ar ? "مشرف" : "Moderator"}
                         </span>
                       )}
@@ -685,11 +685,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       }
                       className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer ${
                         u.isInfluentialVerified
-                          ? "border-[#D4AE74] bg-[#0E1546] text-[#F4D992]"
+                          ? "border-[#FFB020] bg-[#7C3AED] text-[#FFE29A]"
                           : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                       }`}
                     >
-                      <Award className="w-3.5 h-3.5 text-[#D4AE74]" />
+                      <Award className="w-3.5 h-3.5 text-[#FFB020]" />
                       <span>
                         {u.isInfluentialVerified
                           ? ar
@@ -706,7 +706,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onClick={() => void handleToggleUserFlag(u.id, "isModerator", Boolean(u.isModerator))}
                       className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
                         u.isModerator
-                          ? "border-[#D4AE74] bg-[#0E1546] text-[#E5C793]"
+                          ? "border-[#FFB020] bg-[#7C3AED] text-[#E5C793]"
                           : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                       }`}
                     >
@@ -765,7 +765,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setPostFilter(k)}
                   className={`min-h-[32px] px-3 rounded-full text-xs font-bold border cursor-pointer ${
                     postFilter === k
-                      ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                      ? "bg-[#7C3AED] text-[#FFF3D6] border-[#FFB020]"
                       : "bg-[var(--bg-surface)] border-[var(--border-card)] text-[var(--text-secondary)]"
                   }`}
                 >
@@ -789,7 +789,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {post.kind === "moment" ? (ar ? "✨ لحظة جامعية" : "✨ Moment") : post.kind}
                       </span>
                       {post.pinned && (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--tag-bg)] border border-[#D4AE74]/60 text-[10px] font-extrabold text-[var(--gold-text)]">
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tag-bg)] border border-[#FFB020]/60 text-[10px] font-extrabold text-[var(--gold-text)]">
                           📌 {ar ? "مثبّت" : "Pinned"}
                         </span>
                       )}
@@ -836,7 +836,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onClick={() => void handleTogglePinPost(post.id, Boolean(post.pinned))}
                       className={`min-h-[34px] px-3 rounded-lg border text-xs font-bold inline-flex items-center gap-1 cursor-pointer ${
                         post.pinned
-                          ? "border-[#D4AE74] bg-[#0E1546] text-[#E5C793]"
+                          ? "border-[#FFB020] bg-[#7C3AED] text-[#E5C793]"
                           : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                       }`}
                     >
@@ -898,7 +898,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           )}
 
           {newUnivOpen && !instReadOnlyFallback && (
-            <form onSubmit={handleCreateInstitution} className="p-3.5 rounded-2xl bg-[var(--bg-surface)] border border-[#D4AE74]/55 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <form onSubmit={handleCreateInstitution} className="p-3.5 rounded-2xl bg-[var(--bg-surface)] border border-[#FFB020]/55 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <input
                 type="text"
                 placeholder={ar ? "اسم الجامعة بالعربية*" : "Arabic Name*"}
@@ -999,7 +999,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         onClick={() => void handleToggleInstFlag(inst, "isFeatured")}
                         className={`min-h-[32px] px-2.5 rounded-lg border text-xs font-bold cursor-pointer ${
                           inst.isFeatured
-                            ? "border-[#D4AE74] bg-[#0E1546] text-[#E5C793]"
+                            ? "border-[#FFB020] bg-[#7C3AED] text-[#E5C793]"
                             : "border-[var(--border-card)] bg-[var(--bg-surface)]"
                         }`}
                       >

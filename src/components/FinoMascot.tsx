@@ -1,54 +1,65 @@
 import React from "react";
 
-/** فيينو — فنك 2D أصلي: أذنان كبيرتان، وشاح فيروزي بنجمة صفراء. */
+/** فيينو — فنك صحراوي جزائري 2D: فراء رملي فاتح، أذنان ضخمتان ورديتا الداخل،
+ *  وجه صغير مستدير، عيون كبيرة، خدود وردية، ذيل بطرف بني، وشاح فيروزي بنجمة. */
 export const FinoMascot: React.FC<{ className?: string; mood?: "wave" | "study" | "celebrate" }> = ({
   className = "w-24 h-24",
   mood = "wave"
 }) => (
-  <svg viewBox="0 0 200 200" className={className} role="img" aria-label="فيينو">
-    {/* ears */}
-    <ellipse cx="48" cy="52" rx="26" ry="46" fill="#FF8A3D" transform="rotate(-18 48 52)" />
-    <ellipse cx="152" cy="52" rx="26" ry="46" fill="#FF8A3D" transform="rotate(18 152 52)" />
-    <ellipse cx="50" cy="56" rx="14" ry="32" fill="#FFD1DC" transform="rotate(-18 50 56)" />
-    <ellipse cx="150" cy="56" rx="14" ry="32" fill="#FFD1DC" transform="rotate(18 150 56)" />
-    <path d="M30 22 Q48 6 62 20 Q48 30 30 22Z" fill="#7C4A21" />
-    <path d="M170 22 Q152 6 138 20 Q152 30 170 22Z" fill="#7C4A21" />
-    {/* head */}
-    <ellipse cx="100" cy="108" rx="58" ry="52" fill="#FF9E4F" />
-    <ellipse cx="100" cy="132" rx="34" ry="26" fill="#FFF3E0" />
+  <svg viewBox="0 0 220 220" className={className} role="img" aria-label="فيينو الفنك">
+    {/* tail with brown tip */}
+    <path d="M168 158 Q214 150 206 104 Q202 78 182 84 Q196 104 188 128 Q182 146 162 146Z" fill="#EFD3A1" />
+    <path d="M206 104 Q202 78 182 84 Q192 96 194 112 Q202 112 206 104Z" fill="#6B4A2F" />
+    {/* huge ears */}
+    <path d="M62 92 Q18 78 22 26 Q24 4 44 12 Q78 26 84 74Z" fill="#F2D5A0" />
+    <path d="M158 92 Q202 78 198 26 Q196 4 176 12 Q142 26 136 74Z" fill="#F2D5A0" />
+    <path d="M60 80 Q34 66 36 32 Q38 20 48 26 Q68 38 72 68Z" fill="#FFB7C9" />
+    <path d="M160 80 Q186 66 184 32 Q182 20 172 26 Q152 38 148 68Z" fill="#FFB7C9" />
+    <path d="M22 26 Q24 4 44 12 Q34 20 30 34Z" fill="#6B4A2F" />
+    <path d="M198 26 Q196 4 176 12 Q186 20 190 34Z" fill="#6B4A2F" />
+    {/* small round head */}
+    <ellipse cx="110" cy="118" rx="56" ry="50" fill="#F6DCAC" />
+    <ellipse cx="110" cy="140" rx="32" ry="24" fill="#FFF8EA" />
     {/* cheeks */}
-    <circle cx="58" cy="122" r="9" fill="#FFB3C1" opacity="0.85" />
-    <circle cx="142" cy="122" r="9" fill="#FFB3C1" opacity="0.85" />
-    {/* eyes */}
+    <ellipse cx="70" cy="132" rx="11" ry="7" fill="#FFAFBE" opacity="0.9" />
+    <ellipse cx="150" cy="132" rx="11" ry="7" fill="#FFAFBE" opacity="0.9" />
+    {/* big eyes */}
     {mood === "celebrate" ? (
       <>
-        <path d="M66 104 Q76 94 86 104" stroke="#3B2314" strokeWidth="5" fill="none" strokeLinecap="round" />
-        <path d="M114 104 Q124 94 134 104" stroke="#3B2314" strokeWidth="5" fill="none" strokeLinecap="round" />
+        <path d="M76 112 Q87 100 98 112" stroke="#5B3427" strokeWidth="6" fill="none" strokeLinecap="round" />
+        <path d="M122 112 Q133 100 144 112" stroke="#5B3427" strokeWidth="6" fill="none" strokeLinecap="round" />
       </>
     ) : (
       <>
-        <circle cx="76" cy="102" r="8" fill="#3B2314" />
-        <circle cx="124" cy="102" r="8" fill="#3B2314" />
-        <circle cx="79" cy="99" r="2.6" fill="#fff" />
-        <circle cx="127" cy="99" r="2.6" fill="#fff" />
+        <ellipse cx="87" cy="112" rx="10" ry="13" fill="#7C2D3E" />
+        <ellipse cx="133" cy="112" rx="10" ry="13" fill="#7C2D3E" />
+        <circle cx="90" cy="107" r="3.6" fill="#fff" />
+        <circle cx="136" cy="107" r="3.6" fill="#fff" />
+        <circle cx="84" cy="117" r="1.8" fill="#fff" opacity="0.85" />
+        <circle cx="130" cy="117" r="1.8" fill="#fff" opacity="0.85" />
       </>
     )}
     {/* nose + mouth */}
-    <ellipse cx="100" cy="124" rx="7" ry="5" fill="#3B2314" />
-    <path d="M88 138 Q100 148 112 138" stroke="#3B2314" strokeWidth="4" fill="none" strokeLinecap="round" />
-    {/* scarf */}
-    <path d="M52 152 Q100 172 148 152 L142 172 Q100 190 58 172Z" fill="#14B8A6" />
-    <path d="M132 166 L146 192 L124 188 L122 168Z" fill="#0D9488" />
-    <path d="M100 160 l3.2 6.5 7.1 1 -5.1 5 1.2 7 -6.4-3.4 -6.4 3.4 1.2-7 -5.1-5 7.1-1Z" fill="#FFC93C" />
+    <ellipse cx="110" cy="132" rx="6" ry="4.5" fill="#5B3427" />
+    <path d="M98 145 Q110 155 122 145" stroke="#5B3427" strokeWidth="4" fill="none" strokeLinecap="round" />
+    {/* body + paws */}
+    <ellipse cx="110" cy="190" rx="42" ry="24" fill="#F2D5A0" />
+    <ellipse cx="110" cy="194" rx="24" ry="16" fill="#FFF8EA" />
+    <ellipse cx="82" cy="208" rx="13" ry="7" fill="#FFF8EA" />
+    <ellipse cx="138" cy="208" rx="13" ry="7" fill="#FFF8EA" />
+    {/* teal scarf with star */}
+    <path d="M66 160 Q110 178 154 160 L148 180 Q110 196 72 180Z" fill="#14B8A6" />
+    <path d="M140 174 L156 202 L132 196 L130 176Z" fill="#0D9488" />
+    <path d="M110 166 l3.4 6.9 7.6 1.1 -5.5 5.4 1.3 7.6 -6.8-3.6 -6.8 3.6 1.3-7.6 -5.5-5.4 7.6-1.1Z" fill="#FFC93C" />
     {mood === "wave" && (
-      <path d="M152 128 Q176 112 172 88" stroke="#FF8A3D" strokeWidth="13" fill="none" strokeLinecap="round" />
+      <path d="M158 150 Q186 134 182 106" stroke="#F2D5A0" strokeWidth="15" fill="none" strokeLinecap="round" />
     )}
     {mood === "celebrate" && (
       <>
-        <circle cx="26" cy="96" r="5" fill="#FFC93C" />
-        <circle cx="176" cy="80" r="5" fill="#8B5CF6" />
-        <rect x="160" y="116" width="9" height="9" rx="2" fill="#14B8A6" transform="rotate(24 164 120)" />
-        <rect x="28" y="132" width="9" height="9" rx="2" fill="#FF8A3D" transform="rotate(-18 32 136)" />
+        <circle cx="24" cy="120" r="6" fill="#FFC93C" />
+        <circle cx="198" cy="140" r="6" fill="#8B5CF6" />
+        <rect x="186" y="52" width="10" height="10" rx="2" fill="#14B8A6" transform="rotate(24 191 57)" />
+        <rect x="18" y="160" width="10" height="10" rx="2" fill="#FF8A3D" transform="rotate(-18 23 165)" />
       </>
     )}
   </svg>

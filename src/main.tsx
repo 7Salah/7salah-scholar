@@ -11,24 +11,24 @@ function renderBootFallback(message: string) {
 
   const wrapper = document.createElement("div");
   wrapper.style.cssText =
-    "min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:16px;background:#F5F6FB;color:#050A2E;font-family:system-ui,sans-serif;";
+    "min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:16px;background:#FFFBF2;color:#4C1D95;font-family:system-ui,sans-serif;";
 
   const card = document.createElement("div");
   card.style.cssText =
-    "max-width:420px;width:100%;background:#fff;border:1px solid #E4E7F1;border-radius:16px;padding:24px;text-align:center;box-shadow:0 10px 30px -12px rgba(5,10,46,.12);";
+    "max-width:420px;width:100%;background:#fff;border:1px solid #E5E7EB;border-radius:16px;padding:24px;text-align:center;box-shadow:0 10px 30px -12px rgba(5,10,46,.12);";
 
   const title = document.createElement("h2");
   title.style.cssText = "margin:0 0 8px;font-size:18px;font-weight:800;";
   title.textContent = "Something went wrong · حدث خطأ غير متوقع";
 
   const desc = document.createElement("p");
-  desc.style.cssText = "margin:0 0 14px;font-size:12px;color:#4D5B7C;word-break:break-word;";
+  desc.style.cssText = "margin:0 0 14px;font-size:12px;color:#6B7280;word-break:break-word;";
   desc.textContent = message || "Please reload the page.";
 
   const btn = document.createElement("button");
   btn.type = "button";
   btn.style.cssText =
-    "padding:10px 18px;border:none;border-radius:12px;background:#D4AE74;color:#050A2E;font-weight:700;font-size:13px;cursor:pointer;";
+    "padding:10px 18px;border:none;border-radius:12px;background:#FFB020;color:#4C1D95;font-weight:700;font-size:13px;cursor:pointer;";
   btn.textContent = "Reload · إعادة تحميل";
   btn.onclick = () => window.location.reload();
 

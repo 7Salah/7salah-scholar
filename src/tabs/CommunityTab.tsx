@@ -853,9 +853,9 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenChat(null)}
-                className="min-h-[38px] px-3.5 rounded-xl border border-[#D4AE74]/70 bg-[#0E1546] text-[#F4D992] hover:bg-[#17215E] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[38px] px-3.5 rounded-xl border border-[#FFB020]/70 bg-[#7C3AED] text-[#FFE29A] hover:bg-[#17215E] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <MessageSquare className="w-4 h-4 shrink-0 text-[#D4AE74]" />
+                <MessageSquare className="w-4 h-4 shrink-0 text-[#FFB020]" />
                 <span>{copy.liveChatBtn}</span>
               </button>
             )}
@@ -869,7 +869,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
             onClick={() => setSubView("feed")}
             className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors text-center leading-tight cursor-pointer ${
               activeSubView === "feed"
-                ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                ? "bg-[#7C3AED] text-[#FFF3D6] border-[#FFB020]"
                 : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
             }`}
           >
@@ -881,11 +881,11 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
               onClick={() => setSubView("reels")}
               className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-tight cursor-pointer ${
                 activeSubView === "reels"
-                  ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                  ? "bg-[#7C3AED] text-[#FFF3D6] border-[#FFB020]"
                   : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
               }`}
             >
-              <Clapperboard className="w-3.5 h-3.5 shrink-0 text-[#D4AE74]" />
+              <Clapperboard className="w-3.5 h-3.5 shrink-0 text-[#FFB020]" />
               <span>{copy.tabReels}</span>
             </button>
           )}
@@ -894,7 +894,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
             onClick={() => setSubView("researchers")}
             className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors text-center leading-tight cursor-pointer ${
               activeSubView === "researchers"
-                ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                ? "bg-[#7C3AED] text-[#FFF3D6] border-[#FFB020]"
                 : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
             }`}
           >
@@ -905,7 +905,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
             onClick={() => setSubView("rooms")}
             className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold border transition-colors text-center leading-tight cursor-pointer ${
               activeSubView === "rooms"
-                ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                ? "bg-[#7C3AED] text-[#FFF3D6] border-[#FFB020]"
                 : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
             }`}
           >
@@ -979,8 +979,8 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
       {REELS_ENABLED && activeSubView === "reels" && (
         <Suspense
           fallback={
-            <div className="mx-auto w-full max-w-[440px] h-[calc(100dvh-11.5rem)] min-h-[480px] rounded-[26px] bg-[#050A2E] border border-[#D4AE74]/40 flex items-center justify-center">
-              <div className="w-10 h-10 rounded-full border-2 border-[#D4AE74]/40 border-t-[#D4AE74] animate-spin" />
+            <div className="mx-auto w-full max-w-[440px] h-[calc(100dvh-11.5rem)] min-h-[480px] rounded-[26px] bg-[#4C1D95] border border-[#FFB020]/40 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-full border-2 border-[#FFB020]/40 border-t-[#FFB020] animate-spin" />
             </div>
           }
         >
@@ -1046,7 +1046,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
           <button
             type="button"
             onClick={communitySwr.retry}
-            className="min-h-[32px] px-3 rounded-lg bg-[#0E1546] text-[#F7EEDD] border border-[#D4AE74] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[32px] px-3 rounded-lg bg-[#7C3AED] text-[#FFF3D6] border border-[#FFB020] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>{copy.retryBtn}</span>
@@ -1071,7 +1071,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                   onClick={() => onOpenProfile(inf.username || inf.id)}
                   className="shrink-0 w-44 text-start rounded-xl border border-[var(--border-card)] bg-[var(--bg-surface)] hover:border-[var(--gold)] p-3 flex items-center gap-2.5 cursor-pointer"
                 >
-                  <div className="w-10 h-10 rounded-full overflow-hidden border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-full overflow-hidden border border-[#FFB020] bg-[#7C3AED] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
                     {inf.avatarUrl && !brokenAvatars[inf.avatarUrl] ? (
                       <img
                         src={resolveAppAssetUrl(inf.avatarUrl)}
@@ -1096,7 +1096,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                       {inf.isInfluentialVerified && (
                         <Award
                           aria-label={influentialBadgeLabel}
-                          className="w-3.5 h-3.5 text-[#C99A5B] shrink-0"
+                          className="w-3.5 h-3.5 text-[#F59E0B] shrink-0"
                         />
                       )}
                     </div>
@@ -1151,7 +1151,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                       onClick={() => onOpenProfile(post.authorHandle || post.userId)}
                       className="flex items-center gap-2.5 min-w-0 text-start cursor-pointer"
                     >
-                      <div className="w-10 h-10 rounded-full overflow-hidden border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-full overflow-hidden border border-[#FFB020] bg-[#7C3AED] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
                         {post.authorAvatarUrl && !brokenAvatars[post.authorAvatarUrl] ? (
                           <img
                             src={resolveAppAssetUrl(post.authorAvatarUrl)}
@@ -1177,8 +1177,8 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                             <BadgeCheck aria-label={lang === "ar" ? "حساب موثّق" : lang === "fr" ? "Compte vérifié" : "Verified account"} className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
                           )}
                           {post.isInfluentialVerified && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] text-[10px] font-extrabold shrink-0">
-                              <Award className="w-2.5 h-2.5 text-[#D4AE74]" />
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020] text-[10px] font-extrabold shrink-0">
+                              <Award className="w-2.5 h-2.5 text-[#FFB020]" />
                               <span>{influentialBadgeLabel}</span>
                             </span>
                           )}
@@ -1219,17 +1219,17 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setSubView("reels")}
-                      className="w-full rounded-xl bg-gradient-to-r from-[#050A2E] via-[#0E1546] to-[#14226B] border border-[#D4AE74]/50 p-3.5 flex items-center justify-between gap-3 text-white cursor-pointer hover:border-[#D4AE74]"
+                      className="w-full rounded-xl bg-gradient-to-r from-[#4C1D95] via-[#7C3AED] to-[#8B5CF6] border border-[#FFB020]/50 p-3.5 flex items-center justify-between gap-3 text-white cursor-pointer hover:border-[#FFB020]"
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-9 h-9 rounded-lg bg-[#D4AE74]/20 border border-[#D4AE74]/60 text-[#F4D992] flex items-center justify-center shrink-0">
+                        <span className="w-9 h-9 rounded-lg bg-[#FFB020]/20 border border-[#FFB020]/60 text-[#FFE29A] flex items-center justify-center shrink-0">
                           <Clapperboard className="w-4 h-4" />
                         </span>
                         <span className="text-xs font-extrabold truncate">
                           {post.title || copy.tabReels}
                         </span>
                       </span>
-                      <span className="px-2.5 py-1 rounded-lg bg-[#D4AE74] text-[#050A2E] text-[11px] font-extrabold shrink-0">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#FFB020] text-[#4C1D95] text-[11px] font-extrabold shrink-0">
                         {copy.tabReels}
                       </span>
                     </button>
@@ -1353,7 +1353,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                     onClick={() => onOpenProfile(person.username || person.id)}
                     className="flex items-center gap-3 min-w-0 text-start cursor-pointer"
                   >
-                    <div className="w-11 h-11 rounded-full overflow-hidden border border-[#D4AE74] bg-[#0E1546] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+                    <div className="w-11 h-11 rounded-full overflow-hidden border border-[#FFB020] bg-[#7C3AED] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
                       {person.avatarUrl && !brokenAvatars[person.avatarUrl] ? (
                         <img
                           src={resolveAppAssetUrl(person.avatarUrl)}
@@ -1376,10 +1376,10 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                           <BadgeCheck aria-label={lang === "ar" ? "حساب موثّق" : lang === "fr" ? "Compte vérifié" : "Verified account"} className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
                         )}
                         {person.isProfessor && (
-                          <GraduationCap aria-label={lang === "ar" ? "أستاذ" : lang === "fr" ? "Enseignant" : "Professor"} className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" />
+                          <GraduationCap aria-label={lang === "ar" ? "أستاذ" : lang === "fr" ? "Enseignant" : "Professor"} className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
                         )}
                         {person.accountType === "institution" && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]/70 text-[10px] font-extrabold shrink-0">
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020]/70 text-[10px] font-extrabold shrink-0">
                             <Building2 className="w-3 h-3 shrink-0" />
                             <span>{copy.institutionLabel}</span>
                           </span>
@@ -1387,7 +1387,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                         {person.isInfluentialVerified && (
                           <Award
                             aria-label={influentialBadgeLabel}
-                            className="w-3.5 h-3.5 text-[#C99A5B] shrink-0"
+                            className="w-3.5 h-3.5 text-[#F59E0B] shrink-0"
                           />
                         )}
                       </div>
@@ -1406,7 +1406,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                           onClick={() => onOpenChat(person.id)}
                           aria-label={copy.messageBtn}
                           title={copy.messageBtn}
-                          className="min-h-[36px] px-2.5 rounded-xl border border-[#D4AE74]/70 bg-[#0E1546] text-[#F4D992] hover:bg-[#17215E] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                          className="min-h-[36px] px-2.5 rounded-xl border border-[#FFB020]/70 bg-[#7C3AED] text-[#FFE29A] hover:bg-[#17215E] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <MessageSquare className="w-3.5 h-3.5 shrink-0" />
                           <span className="hidden sm:inline">{copy.messageBtn}</span>
@@ -1543,7 +1543,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
             dir={lang === "ar" ? "rtl" : "ltr"}
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-50 bg-[#050A2E]/78 flex items-center justify-center p-3"
+            className="fixed inset-0 z-50 bg-[#4C1D95]/78 flex items-center justify-center p-3"
             onClick={(e) => {
               if (e.target === e.currentTarget) setComposeOpen(false);
             }}
@@ -1574,7 +1574,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
                   onClick={() => setPostKind(k)}
                   className={`min-h-[34px] px-3 rounded-xl text-xs font-bold border cursor-pointer ${
                     postKind === k
-                      ? "bg-[#0E1546] text-[#F7EEDD] border-[#D4AE74]"
+                      ? "bg-[#7C3AED] text-[#FFF3D6] border-[#FFB020]"
                       : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-card)]"
                   }`}
                 >
@@ -1627,7 +1627,7 @@ export const CommunityTab: React.FC<CommunityTabProps> = ({
             dir={lang === "ar" ? "rtl" : "ltr"}
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-50 bg-[#050A2E]/78 flex items-center justify-center p-3"
+            className="fixed inset-0 z-50 bg-[#4C1D95]/78 flex items-center justify-center p-3"
             onClick={(e) => {
               if (e.target === e.currentTarget) setRoomModalOpen(false);
             }}
