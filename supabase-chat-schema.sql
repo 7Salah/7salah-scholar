@@ -35,7 +35,14 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS welcome_message text,
   ADD COLUMN IF NOT EXISTS quick_replies jsonb NOT NULL DEFAULT '[]'::jsonb,
   ADD COLUMN IF NOT EXISTS is_professor boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS faculty text;
+  ADD COLUMN IF NOT EXISTS faculty text,
+  -- Production-drift columns the live client updates directly (section 12):
+  ADD COLUMN IF NOT EXISTS cover_url text,
+  ADD COLUMN IF NOT EXISTS avatar_emoji text,
+  ADD COLUMN IF NOT EXISTS academic_level text NOT NULL DEFAULT 'l1',
+  ADD COLUMN IF NOT EXISTS hide_rank boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS mentor_open boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS mentor_topics text;
 
 DO $$
 BEGIN
@@ -85,6 +92,7 @@ END $$;
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "read" ON public.profiles;
+DROP POLICY IF EXISTS "read profiles" ON public.profiles; -- prod duplicate (section 12)
 DROP POLICY IF EXISTS "profiles_select_all" ON public.profiles;
 CREATE POLICY "profiles_select_all" ON public.profiles
   FOR SELECT
@@ -102,6 +110,7 @@ CREATE POLICY "profiles_insert_own_student" ON public.profiles
   );
 
 DROP POLICY IF EXISTS "upd own" ON public.profiles;
+DROP POLICY IF EXISTS "upd own profiles" ON public.profiles; -- prod duplicate (section 12)
 DROP POLICY IF EXISTS "profiles_update_own" ON public.profiles;
 CREATE POLICY "profiles_update_own" ON public.profiles
   FOR UPDATE TO authenticated
@@ -110,7 +119,10 @@ CREATE POLICY "profiles_update_own" ON public.profiles
 
 -- Strictly protect role and verification columns from direct client-side updates
 REVOKE UPDATE ON public.profiles FROM authenticated;
-GRANT UPDATE (name, bio, field, university, avatar_url, faculty) ON public.profiles TO authenticated;
+GRANT UPDATE (name, bio, field, university, avatar_url, faculty,
+              cover_url, avatar_emoji, academic_level, hide_rank,
+              mentor_open, mentor_topics, welcome_message, quick_replies)
+  ON public.profiles TO authenticated;
 
 -- Uses SECURITY INVOKER + session_user + JWT role so client calls can never bypass via owner identity
 CREATE OR REPLACE FUNCTION public.guard_profile_privilege_columns()
@@ -239,7 +251,11 @@ ALTER TABLE public.conversations
   ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'general',
   ADD COLUMN IF NOT EXISTS institution_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS welcome_message text,
-  ADD COLUMN IF NOT EXISTS last_message_preview text;
+  ADD COLUMN IF NOT EXISTS last_message_preview text,
+  -- Production-drift classification columns (section 12):
+  ADD COLUMN IF NOT EXISTS subject text,
+  ADD COLUMN IF NOT EXISTS level text,
+  ADD COLUMN IF NOT EXISTS university text;
 
 ALTER TABLE public.conversations DROP CONSTRAINT IF EXISTS conversations_kind_check;
 ALTER TABLE public.conversations
@@ -305,7 +321,19 @@ END $$;
 
 ALTER TABLE public.messages
   ADD COLUMN IF NOT EXISTS msg_type text NOT NULL DEFAULT 'text',
-  ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}'::jsonb;
+  ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  -- Production-drift file/reply/edit columns (section 12):
+  ADD COLUMN IF NOT EXISTS file_path text,
+  ADD COLUMN IF NOT EXISTS file_name text,
+  ADD COLUMN IF NOT EXISTS file_type text,
+  ADD COLUMN IF NOT EXISTS file_size integer,
+  ADD COLUMN IF NOT EXISTS reply_to uuid REFERENCES public.messages(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS edited_at timestamptz,
+  ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+
+-- File-only messages carry body = NULL in production (msg_has_content
+-- below still requires body, file, or a soft-delete marker).
+ALTER TABLE public.messages ALTER COLUMN body DROP NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_messages_conversation_created_at
   ON public.messages(conversation_id, created_at);
@@ -352,7 +380,9 @@ ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 
 -- Conversations: readable by members or public groups; editable ONLY by conversation admin (safe fields only)
 REVOKE UPDATE ON public.conversations FROM authenticated;
-GRANT UPDATE (title, category, is_public, welcome_message) ON public.conversations TO authenticated;
+GRANT UPDATE (title, category, is_public, welcome_message,
+              subject, level, university, institution_id)
+  ON public.conversations TO authenticated;
 
 DROP POLICY IF EXISTS "conv read" ON public.conversations;
 DROP POLICY IF EXISTS "conv_select_member" ON public.conversations;
@@ -2106,3 +2136,130 @@ GRANT EXECUTE ON FUNCTION public.appoint_moderator(uuid, uuid, text) TO authenti
 GRANT EXECUTE ON FUNCTION public.remove_moderator(uuid, uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.resolve_report(uuid, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.submit_appeal(uuid, text) TO authenticated;
+
+
+-- ============================================================================
+-- 12. Production-drift compatibility (inventory 2026-12-22, backup-verified)
+-- Production evolved live beyond this file: extra profile/conversation
+-- columns the client updates, file/reply/edit message columns, and
+-- duplicate profiles policies. This section makes applying the schema
+-- there non-breaking without widening privilege columns.
+-- ============================================================================
+
+-- 12A. Duplicate profiles policies from production, dropped explicitly
+-- (also dropped beside their replacements in section 1; repeated here so
+-- the intent survives section reordering). profiles_select_all /
+-- profiles_update_own remain the single SELECT/UPDATE policies.
+DROP POLICY IF EXISTS "read profiles" ON public.profiles;
+DROP POLICY IF EXISTS "upd own profiles" ON public.profiles;
+DROP POLICY IF EXISTS "profiles are public" ON public.profiles;
+DROP POLICY IF EXISTS "update own profile" ON public.profiles;
+
+-- 12B. Message content constraints matching production: a message must
+-- carry text, a file, or be a soft-deleted marker; file paths stay inside
+-- their conversation folder (storage bucket "chat", path "<conv>/<file>").
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'msg_has_content') THEN
+    ALTER TABLE public.messages
+      ADD CONSTRAINT msg_has_content
+      CHECK (body IS NOT NULL OR file_path IS NOT NULL OR deleted_at IS NOT NULL);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'msg_file_in_conv') THEN
+    ALTER TABLE public.messages
+      ADD CONSTRAINT msg_file_in_conv
+      CHECK (file_path IS NULL OR file_path LIKE conversation_id::text || '/%');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'messages_file_name_check') THEN
+    ALTER TABLE public.messages
+      ADD CONSTRAINT messages_file_name_check
+      CHECK (file_name IS NULL OR char_length(file_name) <= 100);
+  END IF;
+END $$;
+
+-- 12C. Reply target must live in the same conversation. Production's
+-- guard referenced the legacy conv_id column (renamed to
+-- conversation_id), which broke reply inserts; this replaces it.
+CREATE OR REPLACE FUNCTION public.messages_reply_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.reply_to IS NOT NULL THEN
+    IF NEW.reply_to = NEW.id OR NOT EXISTS (
+      SELECT 1 FROM public.messages m
+      WHERE m.id = NEW.reply_to AND m.conversation_id = NEW.conversation_id
+    ) THEN
+      RAISE EXCEPTION 'reply target must be a message in the same conversation';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS messages_reply_guard ON public.messages;
+CREATE TRIGGER messages_reply_guard
+  BEFORE INSERT ON public.messages
+  FOR EACH ROW
+  EXECUTE FUNCTION public.messages_reply_guard();
+
+-- 12D. Edit (15-minute window) and soft-delete RPCs the live client
+-- calls (chat.js edit_message/delete_message), owner-only via auth.uid().
+CREATE OR REPLACE FUNCTION public.edit_message(mid uuid, new_body text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'not authenticated'; END IF;
+  new_body := btrim(coalesce(new_body, ''));
+  IF char_length(new_body) < 1 OR char_length(new_body) > 2000 THEN
+    RAISE EXCEPTION 'invalid length';
+  END IF;
+  UPDATE public.messages SET body = new_body, edited_at = now()
+   WHERE id = mid AND user_id = auth.uid() AND deleted_at IS NULL
+     AND created_at > now() - interval '15 minutes';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'cannot edit: not yours, deleted, or older than 15 minutes';
+  END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.delete_message(mid uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'not authenticated'; END IF;
+  UPDATE public.messages
+     SET body = NULL, file_path = NULL, file_name = NULL,
+         file_type = NULL, file_size = NULL, deleted_at = now()
+   WHERE id = mid AND user_id = auth.uid() AND deleted_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'message not found or not yours'; END IF;
+END $$;
+
+REVOKE ALL ON FUNCTION public.edit_message(uuid, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.delete_message(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.edit_message(uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_message(uuid) TO authenticated;
+
+-- 12E. Insert policy reaffirmed for the file path: a member may insert a
+-- text/quick_reply row carrying file_path/file_name/file_type/file_size
+-- and reply_to (body may be NULL for file-only), metadata stays '{}',
+-- welcome/announcement stay verified-institution only, and muted/banned
+-- or unconfirmed-in-official members still cannot post (can_post...).
+DROP POLICY IF EXISTS "msg_insert_member" ON public.messages;
+CREATE POLICY "msg_insert_member" ON public.messages
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND public.can_post_to_conversation(conversation_id)
+    AND metadata = '{}'::jsonb
+    AND (msg_type IN ('text', 'quick_reply') OR (
+      msg_type IN ('welcome', 'announcement')
+      AND public.is_verified_institution()
+    ))
+  );
