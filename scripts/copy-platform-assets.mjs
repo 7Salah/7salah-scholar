@@ -11,6 +11,14 @@ if (!fs.existsSync(distDir)) {
 }
 
 // Explicit allowlist of public frontend assets needed by the active 7Salah Scholar platform.
+// Only what the React page (index.html + src/) actually loads at runtime:
+// manifest + icons (index.html/manifest.json) and the data JSON fetched by
+// UniversitiesTab/profileService/AdminDashboard. Legacy platform JS/CSS
+// (app.js, universities.js, config.js, ...) is NOT copied: index.html loads
+// only /src/main.tsx, and /legacy-platform.html redirects to / in production,
+// so those files were shipped in dist/ without ever being loaded — including
+// memberKey identity code and the production config.js. The legacy files
+// remain in the repository root for reference; they just no longer deploy.
 const PUBLIC_ROOT_FILES = [
   "manifest.json",
   "favicon-32.png",
@@ -18,50 +26,11 @@ const PUBLIC_ROOT_FILES = [
   "icon-192.png",
   "icon-512.png",
   "icon-maskable-512.png",
-  "apple-touch-icon.png",
-  "logo-source.jpg",
-  "salah-face.png",
-  "lion.png",
-  "lang-en-a1.json",
-  "styles.css",
-  "x.css",
-  "lecture.css",
-  "redesign.css",
-  "languages.css",
-  "design-tokens.css",
-  "replace-children-fix.js",
-  "theme.js",
-  "config.js",
-  "icons.js",
-  "firebase-auth.js",
-  "academic-core.js",
-  "app.js",
-  "network.js",
-  "social.js",
-  "diag.js",
-  "chat.js",
-  "admin.js",
-  "discover.js",
-  "rank.js",
-  "formats.js",
-  "stories.js",
-  "groups.js",
-  "global-universities.js",
-  "universities.js",
-  "translate.js",
-  "calls.js",
-  "maps.js",
-  "rooms.js",
-  "x.js",
-  "lecture.js",
-  "ai.js",
-  "mindmap.js",
-  "header-menu.js",
-  "languages.js",
-  "tabs-more.js",
-  "sync.js",
-  "platform.js"
+  "apple-touch-icon.png"
 ];
+
+// Guard: legacy identity/config code must never re-enter dist/ by accident.
+const FORBIDDEN_DIST_FILES = ["app.js", "universities.js", "config.js", "firebase-auth.js"];
 
 const PUBLIC_DATA_FILES = [
   "data/algerian-institutions.json",
@@ -86,5 +55,12 @@ if (fs.existsSync(distIndex)) {
   fs.copyFileSync(distIndex, path.join(distDir, "404.html"));
 }
 fs.writeFileSync(path.join(distDir, ".nojekyll"), "", "utf8");
+
+for (const relPath of FORBIDDEN_DIST_FILES) {
+  if (fs.existsSync(path.join(distDir, relPath))) {
+    console.error(`[copy-platform-assets] Forbidden legacy file present in dist/: ${relPath}`);
+    process.exit(1);
+  }
+}
 
 console.log(`[copy-platform-assets] Copied ${copiedCount} platform assets into dist/ (+ 404.html & .nojekyll).`);
