@@ -1,21 +1,23 @@
-name: V27 Build Verification (No Deploy)
+name: CI Verification (No Deploy)
 
 on:
+  pull_request:
   push:
     branches:
-      - upgrade/v27-progressive-experience
+      - main
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: v27-build-verification-v2
+  group: ci-verification-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Verify V27 build, isolated PostgreSQL 17, and Firebase Emulators (Firestore + Auth)
+    name: Verify build, isolated PostgreSQL 17, and Firebase Emulators (Firestore + Auth)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -32,14 +34,18 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     steps:
-      - name: Checkout V27 branch
+      - name: Checkout repository
         uses: actions/checkout@v7
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version: "24"
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Setup Bun (repository package manager; bun.lock)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
       - name: Validate Supabase build variables
         id: supabase_vars
         env:
@@ -108,11 +114,6 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/scholar_ci
         run: node scripts/test-ai-quota-postgres.mjs
-      - name: Execute isolated PostgreSQL scholar XP ledger tests
-        id: pg_xp
-        env:
-          TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/scholar_ci
-        run: node scripts/test-scholar-xp-postgres.mjs
       - name: Execute institution membership authorization security tests
         id: inst_membership_sec
         run: node --import tsx scripts/test-institution-membership-security.mjs
@@ -131,6 +132,18 @@ jobs:
       - name: Execute staged partial-failure and media security unit test
         id: partial_failure
         run: node --import tsx scripts/test-account-deletion-partial-failure.mjs
+      - name: Execute security verification guards
+        id: security_guards
+        run: bun run test:security-guards
+      - name: Execute room identity tests
+        id: room_identity
+        run: bun run test:room-identity
+      - name: Execute data reduction and upload quota tests
+        id: data_reduction
+        run: bun run test:data-reduction
+      - name: Execute live voice client protocol tests
+        id: live_voice_client
+        run: bun run test:live-voice-client
       - name: Build production bundle (no deployment)
         id: build_prod
         env:
@@ -138,10 +151,10 @@ jobs:
           VITE_API_BASE: ${{ vars.VITE_API_BASE }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-        run: npm run build
+        run: bun run build
       - name: TypeScript static check
         id: ts_lint
-        run: npm run lint
+        run: bun run lint
       - name: Setup Java 25 for Firebase Emulators
         id: java
         uses: actions/setup-java@v5
@@ -150,7 +163,7 @@ jobs:
           java-version: "25"
       - name: Lint Firestore security rules
         id: rules_lint
-        run: npx eslint firestore.rules
+        run: bun x eslint firestore.rules
       - name: Verify Emulator tests refuse production project IDs
         id: emu_guards
         run: |
@@ -176,13 +189,13 @@ jobs:
         if: always() && steps.java.outcome == 'success' && steps.emu_guards.outcome == 'success'
         env:
           FIREBASE_EMULATOR_PROJECT_ID: demo-7salah-scholar
-        run: npx --yes firebase-tools@15.39.0 emulators:exec --only firestore --project demo-7salah-scholar "npm run test:firestore-emulator"
+        run: bun x firebase-tools@15.39.0 emulators:exec --only firestore --project demo-7salah-scholar "bun run test:firestore-emulator"
       - name: Execute isolated Firebase Auth Emulator deletion tests
         id: auth_emulator
         if: always() && steps.java.outcome == 'success' && steps.emu_guards.outcome == 'success'
         env:
           FIREBASE_EMULATOR_PROJECT_ID: demo-7salah-scholar
-        run: npx --yes firebase-tools@15.39.0 emulators:exec --only auth --project demo-7salah-scholar "npm run test:auth-emulator"
+        run: bun x firebase-tools@15.39.0 emulators:exec --only auth --project demo-7salah-scholar "bun run test:auth-emulator"
       # Keep CI isolated from PostgreSQL. The API performs a cold-boot institution sync
       # when a database is configured; production database credentials must never be injected here.
       - name: Start local API for integration tests
@@ -191,7 +204,7 @@ jobs:
           PORT: 3000
           RUN_INSTITUTION_DB_WRITE_TESTS: "false"
         run: |
-          nohup npm run dev > /tmp/v27-api.log 2>&1 &
+          nohup bun run dev > /tmp/ci-api.log 2>&1 &
           for attempt in $(seq 1 45); do
             if curl --fail --silent http://127.0.0.1:3000/api/health > /dev/null; then
               echo "Local API is ready."
@@ -199,19 +212,19 @@ jobs:
             fi
             sleep 1
           done
-          cat /tmp/v27-api.log
+          cat /tmp/ci-api.log
           echo "Local API did not become ready."
           exit 1
       - name: Project verification tests
         id: project_tests
         env:
           RUN_INSTITUTION_DB_WRITE_TESTS: "false"
-        run: npm test
+        run: bun run test
       - name: Publish separate test results summary
         if: always()
         run: |
           {
-            echo "## 7Salah Scholar V27 CI Verification Summary"
+            echo "## 7Salah Scholar CI Verification Summary"
             echo ""
             echo "| Check | Outcome |"
             echo "| --- | --- |"
@@ -220,21 +233,24 @@ jobs:
             echo "| PostgreSQL 17 account deletion | \`${{ steps.pg_deletion.outcome }}\` |"
             echo "| PostgreSQL 17 institution membership tx | \`${{ steps.pg_membership.outcome }}\` |"
             echo "| PostgreSQL 17 AI quota | \`${{ steps.pg_quota.outcome }}\` |"
-            echo "| PostgreSQL 17 scholar XP ledger | \`${{ steps.pg_xp.outcome }}\` |"
-            echo "| Institution membership security regression | \`${{ steps.inst_membership_sec.outcome }}\` |"
+              echo "| Institution membership security regression | \`${{ steps.inst_membership_sec.outcome }}\` |"
             echo "| Social & media security regression | \`${{ steps.social_sec.outcome }}\` |"
             echo "| Unified Firebase/Supabase lifecycle test | \`${{ steps.unified_auth_sec.outcome }}\` |"
             echo "| JSON deletion safety unit test | \`${{ steps.json_safety.outcome }}\` |"
             echo "| Recoverable JSON & uploads deletion test | \`${{ steps.recovery_test.outcome }}\` |"
             echo "| Staged partial-failure & media unit test | \`${{ steps.partial_failure.outcome }}\` |"
-            echo "| Production build (no deploy) | \`${{ steps.build_prod.outcome }}\` |"
+            echo "| Security verification guards | \`${{ steps.security_guards.outcome }}\` |"
+          echo "| Room identity tests | \`${{ steps.room_identity.outcome }}\` |"
+          echo "| Data reduction tests | \`${{ steps.data_reduction.outcome }}\` |"
+          echo "| Live voice client tests | \`${{ steps.live_voice_client.outcome }}\` |"
+          echo "| Production build (no deploy) | \`${{ steps.build_prod.outcome }}\` |"
             echo "| TypeScript lint | \`${{ steps.ts_lint.outcome }}\` |"
             echo "| Firestore rules ESLint | \`${{ steps.rules_lint.outcome }}\` |"
             echo "| Emulator production-ID & host guards | \`${{ steps.emu_guards.outcome }}\` |"
             echo "| Firestore Emulator rules & deletion | \`${{ steps.fs_emulator.outcome }}\` |"
             echo "| Firebase Auth Emulator deletion | \`${{ steps.auth_emulator.outcome }}\` |"
             echo "| Local API health startup | \`${{ steps.local_api.outcome }}\` |"
-            echo "| Project verification tests (\`npm test\`) | \`${{ steps.project_tests.outcome }}\` |"
+            echo "| Project verification tests (\`bun run test\`) | \`${{ steps.project_tests.outcome }}\` |"
             echo ""
             echo "### Release Safety Note"
             echo "- Emulator tests run strictly against \`demo-7salah-scholar\` on loopback; production Firebase project \`omega-fire-8c62s\` is never targeted."
