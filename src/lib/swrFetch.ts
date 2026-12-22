@@ -35,7 +35,9 @@ export function isStaticHostingEnv(): boolean {
     window.location.protocol === "file:" ||
     /\.github\.io$/i.test(host) ||
     /\.pages\.dev$/i.test(host) ||
-    /\.netlify\.app$/i.test(host)
+    /\.netlify\.app$/i.test(host) ||
+    /\.workers\.dev$/i.test(host) ||
+    /\.vercel\.app$/i.test(host)
   );
 }
 

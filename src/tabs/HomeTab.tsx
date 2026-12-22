@@ -25,6 +25,7 @@ import {
   useSwrResource
 } from "../lib/swrFetch";
 import type { HistoryEntry } from "../research/types";
+import { FinoMascot } from "../components/FinoMascot";
 
 interface HomeTabProps {
   lang: AppLanguage;
@@ -111,11 +112,11 @@ const HOME_COPY: Record<
   }
 > = {
   ar: {
-    eyebrow: "ادرس بدليل · 7Salah Scholar",
+    eyebrow: "فيينو معك · ادرس ولا تدرس وحدك",
     greetPrefix: "أهلاً بك يا",
-    guestHeadline: "مرحباً في 7Salah Scholar",
+    guestHeadline: "أهلاً! أنا فيينو 🦊",
     subtitle:
-      "بطاقات دراسة، ملخصات بحثية موثّقة بالمصادر العلمية، ودليل شامل للجامعات ومجتمع الباحثين.",
+      "مجتمعك الجامعي، غرف دردشة مصنفة، دراسة جماعية، وبحث يجد لك فيديوهات ومصادر — بمرح وتحفيز كل يوم.",
     searchPlaceholder: "ماذا تريد أن تدرس أو تبحث اليوم؟",
     searchBtn: "ابدأ",
     suggestionsLabel: "اقتراحات:",
@@ -442,33 +443,35 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-5">
       {/* Hero Banner with Wordless Student Collaboration Emblem */}
-      <section className="rounded-[22px] bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] text-white p-5 sm:p-7 border border-[#D4AE74]/40 shadow-[var(--card-shadow)] space-y-4">
+      <section className="rounded-[28px] bg-gradient-to-br from-[#FFF7ED] via-[#FFEDD5] to-[#CCFBF1] text-[#431407] p-5 sm:p-7 border-2 border-[#FF8A3D]/40 shadow-[0_10px_0_rgba(229,107,31,0.18)] space-y-4">
         <div className="flex items-center gap-3.5 sm:gap-4">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border border-[#D4AE74]/70 bg-[#050A2E] shrink-0 shadow-md flex items-center justify-center">
-            {!emblemFailed ? (
-              <img
-                src={emblemSrc}
-                alt="7Salah Scholar"
-                onError={() => setEmblemFailed(true)}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <GraduationCap className="w-7 h-7 text-[#F4D992]" aria-hidden="true" />
-            )}
+          <div className="shrink-0 rounded-full bg-white/80 border-2 border-[#FFC93C] p-1 shadow-sm">
+            <FinoMascot className="w-20 h-20 sm:w-24 sm:h-24" mood="wave" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs font-extrabold tracking-wide text-[#E5C793] uppercase">
+            <p className="text-[11px] sm:text-xs font-extrabold tracking-wide text-[#0D9488] uppercase">
               {copy.eyebrow}
             </p>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white leading-snug mt-0.5">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#431407] leading-snug mt-0.5">
               {displayName ? `${copy.greetPrefix} ${displayName}` : copy.guestHeadline}
             </h1>
           </div>
         </div>
 
-        <p className="text-xs sm:text-sm text-[#D7E0F7] leading-relaxed max-w-3xl">
+        <p className="text-xs sm:text-sm text-[#7C4A21] leading-relaxed max-w-3xl font-semibold">
           {copy.subtitle}
         </p>
+
+        <div className="flex flex-wrap items-center gap-2" aria-label="تحفيز فيينو">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white border-2 border-[#FFC93C] px-3 py-1.5 text-xs font-extrabold text-[#92400E]">🔥 سلسلة الدراسة: ابدأ اليوم</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white border-2 border-[#8B5CF6]/50 px-3 py-1.5 text-xs font-extrabold text-[#6D28D9]">⭐ XP: {deckSummary.mastered * 10} من بطاقاتك المتقنة</span>
+          {onOpenChat && (
+            <button type="button" onClick={onOpenChat} className="inline-flex items-center gap-1.5 rounded-full bg-[#14B8A6] hover:bg-[#0D9488] px-4 py-2 text-xs sm:text-sm font-extrabold text-white shadow-[0_4px_0_#0F766E] active:translate-y-0.5 cursor-pointer">
+              <MessageSquare className="w-4 h-4" aria-hidden="true" />
+              غرف الدردشة الرسمية
+            </button>
+          )}
+        </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">

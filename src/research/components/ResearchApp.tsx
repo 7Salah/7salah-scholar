@@ -799,7 +799,7 @@ export const ResearchApp: React.FC = () => {
   const labelCommunity =
     appLang === "ar" ? "المجتمع" : appLang === "fr" ? "Communauté" : "Community";
   const labelChat =
-    appLang === "ar" ? "المحادثات" : appLang === "fr" ? "Messages" : "Messages";
+    appLang === "ar" ? "غرف الدردشة" : appLang === "fr" ? "Messages" : "Messages";
   const labelReels = appLang === "ar" ? "ريلز" : "Reels";
   const labelAccount = appLang === "ar" ? "حسابي" : appLang === "fr" ? "Compte" : "Account";
   const labelAdmin = appLang === "ar" ? "لوحة المسؤول" : appLang === "fr" ? "Admin" : "Admin";
@@ -1532,16 +1532,16 @@ export const ResearchApp: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => navigateTab("universities")}
-            aria-current={activeTab === "universities" ? "page" : undefined}
+            onClick={() => navigateTab("chat")}
+            aria-current={activeTab === "chat" ? "page" : undefined}
             className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
-              activeTab === "universities"
-                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
+              activeTab === "chat"
+                ? "bg-[#CCFBF1] text-[#0F766E] border border-[#14B8A6]/50 shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
-            <GraduationCap className="w-4 h-4 shrink-0" />
-            <span className="whitespace-nowrap">{labelUniversities}</span>
+            <MessageSquare className="w-4 h-4 shrink-0" />
+            <span className="whitespace-nowrap">{labelChat}</span>
           </button>
 
           <button

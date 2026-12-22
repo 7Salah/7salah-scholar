@@ -49,6 +49,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     } catch (err: any) {
       if (err?.code === "auth/popup-closed-by-user") {
         setError("");
+      } else if (err?.code === "auth/unauthorized-domain") {
+        setError(uiLang === "ar" ? "تسجيل الدخول غير مفعّل على نطاق المعاينة هذا بعد. جرّب التصفح كضيف وغرف الدردشة، أو افتح النسخة الرسمية." : "Sign-in is not enabled on this preview domain yet.");
       } else {
         setError(err?.message || t.genericError);
       }
@@ -89,6 +91,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setError(t.disposableEmailError);
       } else if (code === "INVALID_EMAIL") {
         setError(t.invalidEmailError);
+      } else if (code === "auth/unauthorized-domain") {
+        setError(uiLang === "ar" ? "رابط الدخول غير مفعّل على نطاق المعاينة هذا بعد. جرّب التصفح كضيف وغرف الدردشة." : "Email link is not enabled on this preview domain yet.");
       } else if (code === "auth/operation-not-allowed") {
         setError(t.emailLinkDisabledError);
       } else {

@@ -28,6 +28,13 @@
   --card-shadow: 0 10px 30px -12px rgba(5, 10, 46, 0.10);
   --avatar-ring-inner: #FFFFFF;
   --avatar-ring-outer: #D4AE74;
+  --fino-orange: #FF8A3D;
+  --fino-orange-dark: #E56B1F;
+  --fino-teal: #14B8A6;
+  --fino-teal-dark: #0D9488;
+  --fino-yellow: #FFC93C;
+  --fino-purple: #8B5CF6;
+  --fino-cream: #FFF7ED;
 }
 
 .dark {
