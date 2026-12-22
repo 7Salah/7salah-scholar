@@ -96,7 +96,7 @@ export function FollowersModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#050A2E]/65 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#4C1D95]/65 backdrop-blur-sm p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -134,7 +134,7 @@ export function FollowersModal({
                 return (
                   <li key={item.connId} className="py-3 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#0E1546] to-[#14226B] border-2 border-[#D4AE74] text-[#F7EEDD] font-extrabold text-sm flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#7C3AED] to-[#8B5CF6] border-2 border-[#FFB020] text-[#FFF3D6] font-extrabold text-sm flex items-center justify-center shrink-0">
                         {initial}
                       </div>
                       <div className="min-w-0">
@@ -188,7 +188,7 @@ export function FollowersModal({
                   return (
                     <li key={person.id} className="py-2.5 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-full overflow-hidden bg-gradient-to-br from-[#0E1546] to-[#14226B] border border-[#D4AE74] text-[#F7EEDD] font-extrabold text-xs flex items-center justify-center shrink-0">
+                        <div className="w-9 h-9 rounded-full overflow-hidden bg-gradient-to-br from-[#7C3AED] to-[#8B5CF6] border border-[#FFB020] text-[#FFF3D6] font-extrabold text-xs flex items-center justify-center shrink-0">
                           {person.avatarUrl && !brokenAvatars[person.avatarUrl] ? (
                             <img
                               src={resolveAppAssetUrl(person.avatarUrl)}
@@ -212,7 +212,7 @@ export function FollowersModal({
                               <BadgeCheck className="w-3.5 h-3.5 fill-[#2563EB] text-white shrink-0" />
                             )}
                             {person.isProfessor && (
-                              <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B] shrink-0" />
+                              <GraduationCap className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
                             )}
                           </div>
                           <div className="text-[11.5px] text-[var(--text-secondary)] truncate">

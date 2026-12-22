@@ -61,11 +61,11 @@ export function ProfileStats({
               type="button"
               onClick={item.onClick}
               style={{ "--stagger-idx": idx } as CSSProperties}
-              className="stagger-card interactive-card interactive-btn min-h-[68px] py-2.5 px-2 rounded-2xl bg-[var(--bg-surface)]/85 border border-[var(--border-card)] hover:border-[#D4AE74] flex flex-col items-center justify-center gap-0.5 cursor-pointer shadow-xs"
+              className="stagger-card interactive-card interactive-btn min-h-[68px] py-2.5 px-2 rounded-2xl bg-[var(--bg-surface)]/85 border border-[var(--border-card)] hover:border-[#FFB020] flex flex-col items-center justify-center gap-0.5 cursor-pointer shadow-xs"
             >
               <div className="flex items-center gap-1.5">
                 <Icon
-                  className="w-4 h-4 text-[#0E1546] dark:text-[#D4AE74] shrink-0"
+                  className="w-4 h-4 text-[#7C3AED] dark:text-[#FFB020] shrink-0"
                   aria-hidden="true"
                 />
                 <span className="text-[19px] sm:text-[22px] font-extrabold leading-tight tabular-nums text-[var(--text-primary)]">

@@ -100,12 +100,12 @@ async function serverGroupChatRoom(v,gid){
  inp.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)send()};
  sendB.onclick=send;
 
- const copyInv=()=>group&&shareLink(baseUrl()+"#room="+(group.roomId||group.inviteCode),cTr("رمز دعوة المجموعة: ","Group invite code: ","Code du groupe : ")+group.inviteCode);
+ const copyInv=()=>group&&shareLink(baseUrl()+"#room="+(group.roomId||group.inviteCode||group.id),group.inviteCode?cTr("رمز دعوة المجموعة: ","Group invite code: ","Code du groupe : ")+group.inviteCode:group.title);
  v.append(h("section",{class:"chatwrap"},
   h("header",{class:"chead"},
    h("button",{class:"ibtn back","aria-label":cTr("رجوع","Back","Retour"),onclick:()=>{stopChat();SC.view="chats";render()}},ic("arrow-right",{cls:"flip"})),
    h("div",{class:"hav"},grpAv(40)),
-   h("div",{class:"ctitle"},h("b",{dir:"auto"},title),h("span",{class:"csub"},group?[group.visibility==="private"?"🔒":"🌐",group.field&&Net.discLabel(group.field),(group.members||[]).length+" "+cTr("أعضاء","members","membres"),cTr("رمز: ","Code: ")+group.inviteCode].filter(Boolean).join(" · "):cTr("مجموعة بحثية","Academic group","Groupe"))),
+   h("div",{class:"ctitle"},h("b",{dir:"auto"},title),h("span",{class:"csub"},group?[group.visibility==="private"?"🔒":"🌐",group.field&&Net.discLabel(group.field),(group.members||[]).length+" "+cTr("أعضاء","members","membres"),group.inviteCode&&cTr("رمز: ","Code: ")+group.inviteCode].filter(Boolean).join(" · "):cTr("مجموعة بحثية","Academic group","Groupe"))),
    h("div",{class:"cops"},
     group&&group.roomId&&window.joinStudyRoom?h("button",{class:"ibtn","aria-label":cTr("غرفة دراسة بالفيديو","Video Study Room","Salle vidéo"),title:cTr("غرفة دراسة بالفيديو","Video Study Room","Salle vidéo"),onclick:()=>joinStudyRoom(group.roomId)},ic("video")):null,
     group?h("button",{class:"ibtn","aria-label":cTr("نسخ الدعوة","Share Invite","Inviter"),title:cTr("نسخ الدعوة","Share Invite","Inviter"),onclick:copyInv},ic("link")):null

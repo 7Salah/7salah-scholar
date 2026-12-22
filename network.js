@@ -108,6 +108,9 @@
   ws:null,
   wsConnected:false,
   wsDisabled:false,
+  _wsAuthed:false,
+  _authChangeBound:false,
+  _authUnsubscribe:null,
   _wsFailures:0,
   _wsEverOpened:false,
   onlinePeers:[],
@@ -129,14 +132,25 @@
     this._wsFailures=0;
     this._reconDelay=1200;
     this.sendHello();
-    while(this._queue.length&&ws.readyState===WebSocket.OPEN){
-     ws.send(JSON.stringify(this._queue.shift()));
-    }
     emit("ws:open",{});
    };
    ws.onmessage=ev=>{
     let msg;try{msg=JSON.parse(ev.data)}catch(e){return}
     if(!msg||!msg.type)return;
+    if(msg.type==="hello:ack"){
+     this._wsAuthed=true;
+     while(this._queue.length&&ws.readyState===WebSocket.OPEN){
+      ws.send(JSON.stringify(this._queue.shift()));
+     }
+     emit("ws:auth",msg);
+     return;
+    }
+    if(msg.type==="auth:error"){
+     this._wsAuthed=false;
+     this._queue.length=0;
+     ws.close(1008,"Authentication failed");
+     return;
+    }
     if(msg.type==="online:peers"){this.onlinePeers=msg.peers||[]}
     if(msg.type==="connection:request"){
      this.refreshConnectionCount();
@@ -148,10 +162,17 @@
       toast(tr3("تم قبول طلب التواصل الأكاديمي ✓","Academic connection accepted ✓","Connexion académique acceptée ✓"));
      }
     }
+    if(msg.type==="call:rate-limited"){
+     toast(tr3("أرسلت دعوات اتصال كثيرة. حاول لاحقًا.","Too many call invitations. Please try again later.","Trop d'invitations d'appel. Réessayez plus tard."));
+    }
+    if(msg.type==="call:forbidden"){
+     toast(tr3("يمكنك الاتصال بالمستخدمين الذين قبلوا طلب التواصل الأكاديمي فقط.","Direct calls are available only between accepted academic connections.","Les appels directs sont réservés aux contacts académiques acceptés."));
+    }
     emit(msg.type,msg);
    };
    ws.onclose=()=>{
     this.wsConnected=false;
+    this._wsAuthed=false;
     this.ws=null;
     if(!this._wsEverOpened){
      this._wsFailures++;
@@ -176,7 +197,7 @@
 
   send(payload){
    if(this.wsDisabled)return false;
-   if(this.ws&&this.ws.readyState===WebSocket.OPEN){
+   if(this.ws&&this.ws.readyState===WebSocket.OPEN&&(this._wsAuthed||(payload&&payload.type==="hello"))){
     this.ws.send(JSON.stringify(payload));
     return true;
    }
@@ -186,12 +207,34 @@
    return false;
   },
 
-  sendHello(){
-   if(this.wsDisabled)return;
+  async sendHello(){
    const me=myIdentity();
+   let token=null;
+   try{
+    token=window.ScholarAuth&&typeof window.ScholarAuth.getFreshIdToken==="function"
+     ? await window.ScholarAuth.getFreshIdToken()
+     : null;
+   }catch(e){}
+   if(!token){
+    // Guests browse only: no room identity without a signed-in account.
+    this.wsDisabled=true;
+    this._wsAuthed=false;
+    if(this.ws&&this.ws.readyState===WebSocket.OPEN)this.ws.close(1000,"Sign in required");
+    if(!this._authChangeBound&&window.ScholarAuth&&typeof window.ScholarAuth.onChange==="function"){
+     this._authChangeBound=true;
+     this._authUnsubscribe=window.ScholarAuth.onChange(user=>{
+      if(user){this.wsDisabled=false;this._wsFailures=0;this.connect()}
+      else{this.wsDisabled=true;this._wsAuthed=false;if(this.ws&&this.ws.readyState===WebSocket.OPEN)this.ws.close(1000,"Signed out")}
+     });
+    }
+    return;
+   }
+   this.wsDisabled=false;
+   if(!this.ws||this.ws.readyState!==WebSocket.OPEN){this.connect();return}
+   if(this._wsAuthed)return;
    this.send({
     type:"hello",
-    peerId:me.id,
+    token,
     name:me.name,
     handle:me.username,
     field:me.field,

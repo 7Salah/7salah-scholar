@@ -93,12 +93,12 @@ export function ProfileHeader({
           <span
             title={institutionVerified ? copy.institutionVerifiedBadge : copy.institutionAccountBadge}
             aria-label={institutionVerified ? copy.institutionVerifiedBadge : copy.institutionAccountBadge}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] shrink-0 whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020] shrink-0 whitespace-nowrap"
           >
             {institutionVerified ? (
-              <ShieldCheck className="w-3.5 h-3.5 text-[#D4AE74]" aria-hidden="true" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[#FFB020]" aria-hidden="true" />
             ) : (
-              <Building2 className="w-3.5 h-3.5 text-[#D4AE74]" aria-hidden="true" />
+              <Building2 className="w-3.5 h-3.5 text-[#FFB020]" aria-hidden="true" />
             )}
             <span>
               {institutionVerified ? copy.institutionVerifiedBadge : copy.institutionAccountBadge}
@@ -110,7 +110,7 @@ export function ProfileHeader({
             aria-label={copy.studentAccountBadge}
             className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-[var(--bg-surface)] border border-[var(--border-card)] text-[var(--text-secondary)] shrink-0 whitespace-nowrap"
           >
-            <GraduationCap className="w-3.5 h-3.5 text-[#C99A5B]" aria-hidden="true" />
+            <GraduationCap className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
             <span>{copy.studentAccountBadge}</span>
           </span>
         )}
@@ -130,9 +130,9 @@ export function ProfileHeader({
           <span
             title={copy.influentialVerifiedBadge}
             aria-label={copy.influentialVerifiedBadge}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold bg-[#0E1546] text-[#F4D992] border border-[#D4AE74] shrink-0 whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold bg-[#7C3AED] text-[#FFE29A] border border-[#FFB020] shrink-0 whitespace-nowrap"
           >
-            <Award className="w-3.5 h-3.5 text-[#D4AE74]" aria-hidden="true" />
+            <Award className="w-3.5 h-3.5 text-[#FFB020]" aria-hidden="true" />
             <span>{copy.influentialVerifiedBadge}</span>
           </span>
         )}
@@ -151,7 +151,7 @@ export function ProfileHeader({
           onClick={handleCopyUid}
           aria-label={copy.copyUid}
           title={copy.copyUid}
-          className="inline-flex items-center gap-1.5 min-h-[28px] px-2 py-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-card)] text-[11.5px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#D4AE74] transition-colors cursor-pointer tabular-nums"
+          className="inline-flex items-center gap-1.5 min-h-[28px] px-2 py-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-card)] text-[11.5px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#FFB020] transition-colors cursor-pointer tabular-nums"
         >
           <span dir="ltr">{researcherUid}</span>
           {copied ? (
@@ -167,7 +167,7 @@ export function ProfileHeader({
         <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[13px] sm:text-[14px] font-semibold text-[var(--text-primary)]">
           {hasUni && (
             <span className="inline-flex items-center gap-1.5">
-              <BookOpen className="w-4 h-4 text-[#0E1546] dark:text-[#D4AE74] shrink-0" aria-hidden="true" />
+              <BookOpen className="w-4 h-4 text-[#7C3AED] dark:text-[#FFB020] shrink-0" aria-hidden="true" />
               <span>{university}</span>
             </span>
           )}
@@ -178,7 +178,7 @@ export function ProfileHeader({
           )}
           {studySummary && (
             <span className="inline-flex items-center gap-1.5">
-              <GraduationCap className="w-4 h-4 text-[#0E1546] dark:text-[#D4AE74] shrink-0" aria-hidden="true" />
+              <GraduationCap className="w-4 h-4 text-[#7C3AED] dark:text-[#FFB020] shrink-0" aria-hidden="true" />
               <span>{studySummary}</span>
             </span>
           )}
@@ -195,7 +195,7 @@ export function ProfileHeader({
           <button
             type="button"
             onClick={onEditBio}
-            className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[var(--gold-text)] bg-[var(--tag-bg)]/70 border border-dashed border-[#D4AE74] hover:bg-[var(--tag-bg)] transition-colors cursor-pointer"
+            className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[var(--gold-text)] bg-[var(--tag-bg)]/70 border border-dashed border-[#FFB020] hover:bg-[var(--tag-bg)] transition-colors cursor-pointer"
           >
             <Pencil className="w-3 h-3" aria-hidden="true" />
             <span>{copy.emptyBioCta}</span>

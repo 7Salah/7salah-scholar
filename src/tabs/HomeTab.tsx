@@ -25,6 +25,7 @@ import {
   useSwrResource
 } from "../lib/swrFetch";
 import type { HistoryEntry } from "../research/types";
+import { FinoMascot } from "../components/FinoMascot";
 
 interface HomeTabProps {
   lang: AppLanguage;
@@ -111,11 +112,11 @@ const HOME_COPY: Record<
   }
 > = {
   ar: {
-    eyebrow: "ادرس بدليل · 7Salah Scholar",
+    eyebrow: "فيينو معك · ادرس ولا تدرس وحدك",
     greetPrefix: "أهلاً بك يا",
-    guestHeadline: "مرحباً في 7Salah Scholar",
+    guestHeadline: "أهلاً! أنا فيينو ",
     subtitle:
-      "بطاقات دراسة، ملخصات بحثية موثّقة بالمصادر العلمية، ودليل شامل للجامعات ومجتمع الباحثين.",
+      "مجتمعك الجامعي، غرف دردشة مصنفة، دراسة جماعية، وبحث يجد لك فيديوهات ومصادر — بمرح وتحفيز كل يوم.",
     searchPlaceholder: "ماذا تريد أن تدرس أو تبحث اليوم؟",
     searchBtn: "ابدأ",
     suggestionsLabel: "اقتراحات:",
@@ -442,38 +443,40 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-5">
       {/* Hero Banner with Wordless Student Collaboration Emblem */}
-      <section className="rounded-[22px] bg-gradient-to-br from-[#050A2E] via-[#0E1546] to-[#14226B] text-white p-5 sm:p-7 border border-[#D4AE74]/40 shadow-[var(--card-shadow)] space-y-4">
+      <section className="rounded-[28px] bg-gradient-to-br from-[#FFF7ED] via-[#FFEDD5] to-[#CCFBF1] text-[#431407] p-5 sm:p-7 border-2 border-[#FF8A3D]/40 shadow-[0_10px_0_rgba(229,107,31,0.18)] space-y-4">
         <div className="flex items-center gap-3.5 sm:gap-4">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border border-[#D4AE74]/70 bg-[#050A2E] shrink-0 shadow-md flex items-center justify-center">
-            {!emblemFailed ? (
-              <img
-                src={emblemSrc}
-                alt="7Salah Scholar"
-                onError={() => setEmblemFailed(true)}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <GraduationCap className="w-7 h-7 text-[#F4D992]" aria-hidden="true" />
-            )}
+          <div className="shrink-0 rounded-full bg-white/80 border-2 border-[#FFC93C] p-1 shadow-sm">
+            <FinoMascot className="w-32 h-32 sm:w-40 sm:h-40" mood="wave" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs font-extrabold tracking-wide text-[#E5C793] uppercase">
+            <p className="text-[11px] sm:text-xs font-extrabold tracking-wide text-[#0D9488] uppercase">
               {copy.eyebrow}
             </p>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white leading-snug mt-0.5">
+            <h1 className="text-3xl sm:text-4xl font-black text-[#431407] leading-snug mt-0.5">
               {displayName ? `${copy.greetPrefix} ${displayName}` : copy.guestHeadline}
             </h1>
           </div>
         </div>
 
-        <p className="text-xs sm:text-sm text-[#D7E0F7] leading-relaxed max-w-3xl">
+        <p className="text-xs sm:text-sm text-[#7C4A21] leading-relaxed max-w-3xl font-semibold">
           {copy.subtitle}
         </p>
+
+        <div className="flex flex-wrap items-center gap-2" aria-label="تحفيز فيينو">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white border-2 border-[#FFC93C] px-3 py-1.5 text-xs font-extrabold text-[#92400E]">🔥 سلسلة الدراسة: ابدأ اليوم</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white border-2 border-[#8B5CF6]/50 px-3 py-1.5 text-xs font-extrabold text-[#6D28D9]">⭐ XP: {deckSummary.mastered * 10} من بطاقاتك المتقنة</span>
+          {onOpenChat && (
+            <button type="button" onClick={onOpenChat} className="inline-flex items-center gap-1.5 rounded-full bg-[#14B8A6] hover:bg-[#0D9488] px-4 py-2 text-xs sm:text-sm font-extrabold text-white shadow-[0_4px_0_#0F766E] active:translate-y-0.5 cursor-pointer">
+              <MessageSquare className="w-4 h-4" aria-hidden="true" />
+              غرف الدردشة الرسمية
+            </button>
+          )}
+        </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
             <Search
-              className="w-4 h-4 text-[#D4AE74] absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none"
+              className="w-4 h-4 text-[#FFB020] absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -481,12 +484,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={copy.searchPlaceholder}
-              className="w-full min-h-[46px] ps-10 pe-3.5 rounded-xl bg-white text-[#050A2E] placeholder:text-[#4D5B7C] text-sm font-semibold border border-[#D4AE74]/60 focus:outline-none focus:ring-2 focus:ring-[#D4AE74]"
+              className="w-full min-h-[46px] ps-10 pe-3.5 rounded-xl bg-white text-[#4C1D95] placeholder:text-[#6B7280] text-sm font-semibold border border-[#FFB020]/60 focus:outline-none focus:ring-2 focus:ring-[#FFB020]"
             />
           </div>
           <button
             type="submit"
-            className="btn-gold-gradient min-h-[46px] px-5 rounded-xl text-sm font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+            className="bg-[#FF8A3D] hover:bg-[#F97316] text-white shadow-[0_5px_0_#C2410C] active:translate-y-1 min-h-[52px] px-7 rounded-2xl text-sm font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
           >
             <span>{copy.searchBtn}</span>
             <ArrowUpRight className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />
@@ -494,7 +497,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </form>
 
         <div className="horizontal-rail items-center gap-2 pt-0.5">
-          <span className="text-[11px] font-bold text-[#BAC5E3] shrink-0">
+          <span className="text-[11px] font-bold text-[#0D9488] shrink-0">
             {copy.suggestionsLabel}
           </span>
           {copy.suggestions.map((item) => (
@@ -502,7 +505,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               key={item}
               type="button"
               onClick={() => onRunSearch(item)}
-              className="shrink-0 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/18 border border-white/20 text-xs font-bold text-white transition-colors cursor-pointer"
+              className="shrink-0 px-3 py-1.5 rounded-xl bg-white hover:bg-[#FFEDD5] border-2 border-[#FFC93C] text-xs font-extrabold text-[#9A3412] transition-colors cursor-pointer"
             >
               {item}
             </button>
@@ -513,11 +516,34 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-[#D4AE74]/55 text-xs sm:text-sm font-extrabold text-[#F7EEDD] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] border-b-4 border-[#5B21B6] text-xs sm:text-sm font-extrabold text-white shadow-[0_4px_0_#5B21B6] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
-            <Sparkles className="w-4 h-4 text-[#D4AE74] shrink-0" aria-hidden="true" />
+            <Sparkles className="w-4 h-4 text-[#FFB020] shrink-0" aria-hidden="true" />
             <span>{copy.aiCta}</span>
           </button>
+        </div>
+      </section>
+
+
+      {/* مسار فيينو المتعرج */}
+      <section aria-label="مسار الدراسة مع فيينو" className="research-card p-5 overflow-hidden">
+        <h2 className="text-lg font-black text-[var(--text-primary)]">مسارك مع فيينو</h2>
+        <p className="text-xs font-bold text-[var(--text-secondary)] mt-0.5">خطوة صغيرة كل يوم، ونجوم في الطريق ⭐</p>
+        <div className="relative mt-4 space-y-1">
+          {[
+            { label: "غرف الدردشة", sub: "قابل زملاءك", color: "#14B8A6", dark: "#0F766E", align: "me-auto", act: onOpenChat },
+            { label: "ابحث عن موضوع", sub: "فيديوهات ومصادر", color: "#1CB0F6", dark: "#1899D6", align: "mx-auto", act: onOpenSearch },
+            { label: "المجتمع", sub: "أسئلة ومساعدة", color: "#8B5CF6", dark: "#6D28D9", align: "ms-auto", act: onOpenCommunity },
+            { label: "الجامعات", sub: "اكتشف جامعتك", color: "#FF9600", dark: "#E08600", align: "mx-auto", act: onOpenUniversities },
+          ].map((s, i) => (
+            <div key={s.label} className={`flex flex-col items-center w-36 ${s.align}`}>
+              {i > 0 && <span aria-hidden="true" className="text-[#C4B5FD] text-lg leading-none tracking-[0.35em]">•••</span>}
+              <button type="button" onClick={s.act} className="w-[72px] h-[72px] rounded-full text-white text-2xl font-black cursor-pointer active:translate-y-1 transition-transform" style={{ background: s.color, boxShadow: `0 6px 0 ${s.dark}` }} aria-label={s.label}>{i + 1}</button>
+              <span className="mt-1.5 text-xs font-black text-[var(--text-primary)]">{s.label}</span>
+              <span className="text-[11px] font-bold text-[var(--text-secondary)]">{s.sub}</span>
+              <span aria-hidden="true" className="text-[#FFC93C] text-sm tracking-widest">★★★</span>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -532,8 +558,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           onClick={onOpenSearch}
           className="research-card interactive-card p-3.5 flex flex-col items-center justify-center gap-2 text-center cursor-pointer"
         >
-          <span className="w-9 h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center">
-            <FlaskConical className="w-4 h-4" />
+          <span className="w-14 h-14 rounded-2xl bg-[#FFF3D6] border-b-4 border-[#FFC93C] flex items-center justify-center">
+            <FlaskConical className="w-7 h-7" style={{color:"#1CB0F6"}} />
           </span>
           <span className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
             {copy.quickSearch}
@@ -545,8 +571,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           onClick={onOpenCompare}
           className="research-card interactive-card p-3.5 flex flex-col items-center justify-center gap-2 text-center cursor-pointer"
         >
-          <span className="w-9 h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center">
-            <Columns2 className="w-4 h-4" />
+          <span className="w-14 h-14 rounded-2xl bg-[#FFF3D6] border-b-4 border-[#FFC93C] flex items-center justify-center">
+            <Columns2 className="w-7 h-7" style={{color:"#8B5CF6"}} />
           </span>
           <span className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
             {copy.quickCompare}
@@ -558,8 +584,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           onClick={onOpenUniversities}
           className="research-card interactive-card p-3.5 flex flex-col items-center justify-center gap-2 text-center cursor-pointer"
         >
-          <span className="w-9 h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center">
-            <GraduationCap className="w-4 h-4" />
+          <span className="w-14 h-14 rounded-2xl bg-[#FFF3D6] border-b-4 border-[#FFC93C] flex items-center justify-center">
+            <GraduationCap className="w-7 h-7" style={{color:"#F59E0B"}} />
           </span>
           <span className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
             {copy.quickUniversities}
@@ -571,8 +597,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           onClick={onOpenCommunity}
           className="research-card interactive-card p-3.5 flex flex-col items-center justify-center gap-2 text-center cursor-pointer"
         >
-          <span className="w-9 h-9 rounded-xl bg-[var(--tag-bg)] text-[var(--gold-text)] flex items-center justify-center">
-            <Users className="w-4 h-4" />
+          <span className="w-14 h-14 rounded-2xl bg-[#FFF3D6] border-b-4 border-[#FFC93C] flex items-center justify-center">
+            <Users className="w-7 h-7" style={{color:"#FF4B8B"}} />
           </span>
           <span className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
             {copy.quickCommunity}
@@ -583,10 +609,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           <button
             type="button"
             onClick={onOpenChat}
-            className="col-span-2 sm:col-span-1 research-card interactive-card p-3.5 flex flex-col items-center justify-center gap-2 text-center cursor-pointer border-[#D4AE74]/60"
+            className="col-span-2 sm:col-span-1 research-card interactive-card p-3.5 flex flex-col items-center justify-center gap-2 text-center cursor-pointer border-[#FFB020]/60"
           >
-            <span className="w-9 h-9 rounded-xl bg-[#0E1546] text-[#F4D992] border border-[#D4AE74]/70 flex items-center justify-center">
-              <MessageSquare className="w-4 h-4" />
+            <span className="w-14 h-14 rounded-2xl bg-[#CCFBF1] border-b-4 border-[#14B8A6] flex items-center justify-center">
+              <MessageSquare className="w-7 h-7" style={{color:"#14B8A6"}} />
             </span>
             <span className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
               {copy.quickChat}
@@ -596,9 +622,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       </section>
 
       {onOpenReels && (
-        <section className="rounded-[20px] bg-gradient-to-r from-[#050A2E] via-[#0E1546] to-[#14226B] text-white p-4 border border-[#D4AE74]/45 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <section className="rounded-[20px] bg-gradient-to-r from-[#4C1D95] via-[#7C3AED] to-[#8B5CF6] text-white p-4 border border-[#FFB020]/45 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-[#D4AE74]/20 border border-[#D4AE74]/60 text-[#F4D992] flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-xl bg-[#FFB020]/20 border border-[#FFB020]/60 text-[#FFE29A] flex items-center justify-center shrink-0">
               <Clapperboard className="w-5 h-5" />
             </span>
             <div className="min-w-0">

@@ -30,7 +30,7 @@ function renderAchievementIcon(key: ProfileAchievement["iconKey"], unlocked: boo
     case "certificate":
       return <Award className={cls} aria-hidden="true" />;
     case "star":
-      return <Star className={`${cls} ${unlocked ? "fill-[#D4AE74]/40" : ""}`} aria-hidden="true" />;
+      return <Star className={`${cls} ${unlocked ? "fill-[#FFB020]/40" : ""}`} aria-hidden="true" />;
     case "posts":
       return <FileCheck2 className={cls} aria-hidden="true" />;
     case "research":
@@ -73,7 +73,7 @@ export function AchievementsSection({ achievements, copy, xpSummary }: Achieveme
               id="achievements-heading"
               className="text-[15.5px] sm:text-[17px] font-extrabold text-[var(--text-primary)] inline-flex items-center gap-2"
             >
-              <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-[#C99A5B]" aria-hidden="true" />
+              <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-[#F59E0B]" aria-hidden="true" />
               <span>{copy.achievementsTitle}</span>
             </h2>
             {xpSummary && (
@@ -115,14 +115,14 @@ export function AchievementsSection({ achievements, copy, xpSummary }: Achieveme
               style={{ "--stagger-idx": idx } as CSSProperties}
               className={`stagger-card interactive-card interactive-btn p-2.5 rounded-2xl border text-center flex flex-col items-center justify-between gap-1.5 cursor-pointer ${
                 item.unlocked
-                  ? "bg-[var(--tag-bg)]/45 border-[#D4AE74]/70"
+                  ? "bg-[var(--tag-bg)]/45 border-[#FFB020]/70"
                   : "bg-[var(--bg-surface)]/70 border-[var(--border-card)]"
               }`}
             >
               <span
                 className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
                   item.unlocked
-                    ? "bg-[var(--tag-bg)] border-[#D4AE74]/70"
+                    ? "bg-[var(--tag-bg)] border-[#FFB020]/70"
                     : "bg-[var(--bg-card)] border-[var(--border-card)]"
                 }`}
               >
@@ -136,7 +136,7 @@ export function AchievementsSection({ achievements, copy, xpSummary }: Achieveme
               <span
                 className={`text-[10.5px] font-extrabold tabular-nums px-2 py-0.5 rounded-full ${
                   item.unlocked
-                    ? "bg-[#D4AE74]/25 text-[#7A5218] dark:text-[#F4E2C1]"
+                    ? "bg-[#FFB020]/25 text-[#7A5218] dark:text-[#F4E2C1]"
                     : "bg-[var(--bg-card)] text-[var(--text-secondary)]"
                 }`}
               >
@@ -149,7 +149,7 @@ export function AchievementsSection({ achievements, copy, xpSummary }: Achieveme
 
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#050A2E]/65 backdrop-blur-sm p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#4C1D95]/65 backdrop-blur-sm p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setModalOpen(false);
           }}
@@ -163,7 +163,7 @@ export function AchievementsSection({ achievements, copy, xpSummary }: Achieveme
           >
             <div className="px-5 py-3.5 border-b border-[var(--border-card)] flex items-center justify-between gap-3">
               <h2 id={modalTitleId} className="text-[16.5px] font-extrabold inline-flex items-center gap-2">
-                <Trophy className="w-5 h-5 text-[#C99A5B]" aria-hidden="true" />
+                <Trophy className="w-5 h-5 text-[#F59E0B]" aria-hidden="true" />
                 <span>{copy.achievementsModalTitle}</span>
               </h2>
               <button
@@ -183,7 +183,7 @@ export function AchievementsSection({ achievements, copy, xpSummary }: Achieveme
                   style={{ "--stagger-idx": idx } as CSSProperties}
                   className={`stagger-card p-3.5 rounded-2xl border space-y-2 ${
                     item.unlocked
-                      ? "bg-[var(--tag-bg)]/35 border-[#D4AE74]/70"
+                      ? "bg-[var(--tag-bg)]/35 border-[#FFB020]/70"
                       : "bg-[var(--bg-surface)] border-[var(--border-card)]"
                   }`}
                 >
@@ -192,7 +192,7 @@ export function AchievementsSection({ achievements, copy, xpSummary }: Achieveme
                       <span
                         className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${
                           item.unlocked
-                            ? "bg-[var(--tag-bg)] border-[#D4AE74]/75"
+                            ? "bg-[var(--tag-bg)] border-[#FFB020]/75"
                             : "bg-[var(--bg-card)] border-[var(--border-card)]"
                         }`}
                       >
@@ -211,7 +211,7 @@ export function AchievementsSection({ achievements, copy, xpSummary }: Achieveme
                     <span
                       className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full whitespace-nowrap shrink-0 ${
                         item.unlocked
-                          ? "bg-[#D4AE74] text-[#050A2E]"
+                          ? "bg-[#FFB020] text-[#4C1D95]"
                           : "bg-[var(--bg-card)] border border-[var(--border-card)] text-[var(--text-secondary)]"
                       }`}
                     >
@@ -225,8 +225,8 @@ export function AchievementsSection({ achievements, copy, xpSummary }: Achieveme
                       style={{
                         width: barsReady ? `${Math.max(4, item.progressPercent)}%` : "0%",
                         background: item.unlocked
-                          ? "linear-gradient(90deg, #C99A5B, #E5C793)"
-                          : "#14226B"
+                          ? "linear-gradient(90deg, #F59E0B, #E5C793)"
+                          : "#8B5CF6"
                       }}
                     />
                   </div>

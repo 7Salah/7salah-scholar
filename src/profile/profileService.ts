@@ -346,8 +346,12 @@ export async function fetchOwnerRemoteUpdates(
     }).catch(() => null);
   })();
 
+  // The directory returns daily XP only to the verified owner, so the
+  // self lookup must carry the Firebase token when signed in.
+  const dirSelfToken = await getFreshIdToken().catch(() => null);
   const dirSelfTask = fetchJsonWithTimeout<{ profile?: Record<string, any> }>(
-    `/api/directory/${encodeURIComponent(viewerId)}`
+    `/api/directory/${encodeURIComponent(viewerId)}`,
+    dirSelfToken ? { headers: { Authorization: `Bearer ${dirSelfToken}` } } : undefined
   ).catch(() => null);
 
   const feedTask = fetchJsonWithTimeout<{ posts?: RawServerPost[] }>("/api/community/feed").catch(

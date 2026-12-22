@@ -73,9 +73,9 @@ export function AcademicIdentityCard({
   return (
     <section
       aria-labelledby="academic-identity-heading"
-      className="relative overflow-hidden rounded-[20px] border border-[#D4AE74]/40 shadow-[0_14px_34px_-14px_rgba(5,10,46,0.45)] text-white"
+      className="relative overflow-hidden rounded-[20px] border border-[#FFB020]/40 shadow-[0_14px_34px_-14px_rgba(5,10,46,0.45)] text-white"
       style={{
-        background: "linear-gradient(135deg, #050A2E 0%, #0E1546 58%, #14226B 100%)"
+        background: "linear-gradient(135deg, #4C1D95 0%, #7C3AED 58%, #8B5CF6 100%)"
       }}
     >
       {/* Subtle monochrome campus architecture silhouette */}
@@ -117,7 +117,7 @@ export function AcademicIdentityCard({
               type="button"
               onClick={onEditClick}
               aria-label={copy.editProfile}
-              className="min-h-[32px] px-2.5 rounded-lg bg-white/10 hover:bg-white/18 border border-[#D4AE74]/35 text-[11.5px] font-bold text-[#F7EEDD] inline-flex items-center gap-1 transition-colors cursor-pointer"
+              className="min-h-[32px] px-2.5 rounded-lg bg-white/10 hover:bg-white/18 border border-[#FFB020]/35 text-[11.5px] font-bold text-[#FFF3D6] inline-flex items-center gap-1 transition-colors cursor-pointer"
             >
               <Pencil className="w-3 h-3 text-[#E5C793]" aria-hidden="true" />
               <span>{copy.editProfile}</span>

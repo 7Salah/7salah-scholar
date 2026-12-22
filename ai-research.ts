@@ -1,4 +1,8 @@
 import type { Express } from "express";
+import { requireAuth as requireAuthStrict } from "./src/middleware/auth.ts";
+const requireAuth = (req: any, res: any, next: any) =>
+  aiQuotaGuardsEnabled() ? requireAuthStrict(req, res, next) : next();
+import { aiQuotaGuardsEnabled, requireAiQuota } from "./src/ai-quota.ts";
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 
 const VALID_MODEL_RX = /^gemini-\d[a-z0-9._-]*$/i;
@@ -58,7 +62,7 @@ function buildConfigForModel(model: string, baseConfig: Record<string, any>, lev
 }
 
 function getApiKey(): string {
-  return (process.env.GEMINI_API_KEY || process.env.API_KEY || process.env.VITE_GEMINI_API_KEY || "").trim();
+  return (process.env.GEMINI_API_KEY || process.env.API_KEY || "").trim();
 }
 
 function getAi(): GoogleGenAI {
@@ -386,7 +390,7 @@ export function registerAiResearchRoutes(app: Express) {
   });
 
   // Live Google Search Grounding Synthesis for Academic Research Tab
-  app.post("/api/ai/web-grounding", async (req, res) => {
+  app.post("/api/ai/web-grounding", requireAuth, requireAiQuota("web_grounding"), async (req, res) => {
     const lang = cleanText(req.body?.lang || "ar", 8);
     try {
       const ai = getAi();
@@ -441,7 +445,7 @@ export function registerAiResearchRoutes(app: Express) {
   });
 
   // 1) Interactive AI Research Chat, Outline Builder & Literature Review Synthesizer
-  app.post("/api/ai/research", async (req, res) => {
+  app.post("/api/ai/research", requireAuth, requireAiQuota("research"), async (req, res) => {
     const lang = cleanText(req.body?.lang || "ar", 8);
     try {
       const ai = getAi();
@@ -667,7 +671,7 @@ export function registerAiResearchRoutes(app: Express) {
   });
 
   // 2) Strict Document & Paper Analyzer (PDF / Lecture / Text)
-  app.post("/api/ai/analyze", async (req, res) => {
+  app.post("/api/ai/analyze", requireAuth, requireAiQuota("analyze"), async (req, res) => {
     const lang = cleanText(req.body?.lang || "ar", 8);
     try {
       const ai = getAi();
@@ -841,7 +845,7 @@ export function registerAiResearchRoutes(app: Express) {
   });
 
   // 3) Convert any AI Research Answer into Smart Flashcards
-  app.post("/api/ai/flashcards", async (req, res) => {
+  app.post("/api/ai/flashcards", requireAuth, requireAiQuota("flashcards"), async (req, res) => {
     const lang = cleanText(req.body?.lang || "ar", 8);
     try {
       const ai = getAi();
@@ -892,7 +896,7 @@ export function registerAiResearchRoutes(app: Express) {
   });
 
   // 4) Google Maps Grounding via Gemini + Places API (New) grounded synthesis fallback
-  app.post("/api/ai/maps-grounding", async (req, res) => {
+  app.post("/api/ai/maps-grounding", requireAuth, requireAiQuota("maps_grounding"), async (req, res) => {
     const lang = cleanText(req.body?.lang || "ar", 8);
     try {
       const query = cleanText(req.body?.query || "", 400);

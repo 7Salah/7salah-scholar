@@ -49,6 +49,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     } catch (err: any) {
       if (err?.code === "auth/popup-closed-by-user") {
         setError("");
+      } else if (err?.code === "auth/unauthorized-domain") {
+        setError(uiLang === "ar" ? "تسجيل الدخول غير مفعّل على نطاق المعاينة هذا بعد. جرّب التصفح كضيف وغرف الدردشة، أو افتح النسخة الرسمية." : "Sign-in is not enabled on this preview domain yet.");
       } else {
         setError(err?.message || t.genericError);
       }
@@ -89,6 +91,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setError(t.disposableEmailError);
       } else if (code === "INVALID_EMAIL") {
         setError(t.invalidEmailError);
+      } else if (code === "auth/unauthorized-domain") {
+        setError(uiLang === "ar" ? "رابط الدخول غير مفعّل على نطاق المعاينة هذا بعد. جرّب التصفح كضيف وغرف الدردشة." : "Email link is not enabled on this preview domain yet.");
       } else if (code === "auth/operation-not-allowed") {
         setError(t.emailLinkDisabledError);
       } else {
@@ -104,9 +108,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={pendingEmailLinkCallback ? t.completeEmailLinkTitle : t.authModalTitle}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#050A2E]/45 backdrop-blur-md p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#4C1D95]/45 backdrop-blur-md p-4"
     >
-      <div className="w-full max-w-md p-6 sm:p-7 space-y-5 relative rounded-3xl border border-white/45 dark:border-[#D4AE74]/35 bg-white/82 dark:bg-[#0B1338]/82 backdrop-blur-2xl shadow-[0_24px_64px_rgba(5,10,46,0.32)]">
+      <div className="w-full max-w-md p-6 sm:p-7 space-y-5 relative rounded-3xl border border-white/45 dark:border-[#FFB020]/35 bg-white/82 dark:bg-[#0B1338]/82 backdrop-blur-2xl shadow-[0_24px_64px_rgba(5,10,46,0.32)]">
         <button
           type="button"
           onClick={onClose}
@@ -149,7 +153,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         ) : (
           <>
             <div className="space-y-2 pe-8">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--navy-deep)]/90 text-[#F4D992] border border-[#D4AE74]/40 text-[11px] font-bold">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--navy-deep)]/90 text-[#FFE29A] border border-[#FFB020]/40 text-[11px] font-bold">
                 {!emblemFailed ? (
                   <img
                     src={`${import.meta.env.BASE_URL}assets/aistudio/1796885451652_6dea4665.jpg`}
@@ -158,7 +162,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     className="w-4 h-4 rounded-sm object-cover shrink-0"
                   />
                 ) : (
-                  <GraduationCap className="w-3.5 h-3.5 text-[#F4D992] shrink-0" aria-hidden="true" />
+                  <GraduationCap className="w-3.5 h-3.5 text-[#FFE29A] shrink-0" aria-hidden="true" />
                 )}
                 <span>7Salah Scholar</span>
                 <Sparkles className="w-3 h-3" />
@@ -177,12 +181,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               type="button"
               disabled={loadingGoogle || loadingEmail}
               onClick={handleGoogleSignIn}
-              className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl border border-[#D4AE74]/45 bg-white/90 dark:bg-[#131F54]/85 hover:border-[#D4AE74] text-sm font-extrabold text-[var(--text-primary)] inline-flex items-center justify-center gap-3 shadow-sm transition-all disabled:opacity-60 cursor-pointer"
+              className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl border border-[#FFB020]/45 bg-white/90 dark:bg-[#131F54]/85 hover:border-[#FFB020] text-sm font-extrabold text-[var(--text-primary)] inline-flex items-center justify-center gap-3 shadow-sm transition-all disabled:opacity-60 cursor-pointer"
             >
               {loadingGoogle ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <span className="w-5 h-5 rounded-full bg-white text-[#050A2E] font-extrabold text-xs inline-flex items-center justify-center border border-slate-200 shadow-2xs">
+                <span className="w-5 h-5 rounded-full bg-white text-[#4C1D95] font-extrabold text-xs inline-flex items-center justify-center border border-slate-200 shadow-2xs">
                   G
                 </span>
               )}

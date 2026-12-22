@@ -252,7 +252,7 @@ export function EditProfileSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#050A2E]/65 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#4C1D95]/65 backdrop-blur-sm p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -294,8 +294,8 @@ export function EditProfileSheet({
                 {copy.avatarField}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="min-h-[40px] px-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-card)] hover:border-[#D4AE74] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
-                  <Upload className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
+                <label className="min-h-[40px] px-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-card)] hover:border-[#FFB020] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                  <Upload className="w-4 h-4 text-[#F59E0B]" aria-hidden="true" />
                   <span>{copy.uploadAvatar}</span>
                   <input
                     type="file"
@@ -322,7 +322,7 @@ export function EditProfileSheet({
               {compressingKind === "avatar" && (
                 <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--text-secondary)]">
                   <span className="inline-flex items-center gap-1.5">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C99A5B]" aria-hidden="true" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F59E0B]" aria-hidden="true" />
                     <span>
                       {lang === "ar" ? "جارٍ ضغط الصورة..." : lang === "fr" ? "Compression..." : "Compressing..."}
                     </span>
@@ -341,7 +341,7 @@ export function EditProfileSheet({
                   <img
                     src={resolveAppAssetUrl(avatarUrl)}
                     alt=""
-                    className="w-9 h-9 rounded-full object-cover border border-[#D4AE74]/60 shrink-0"
+                    className="w-9 h-9 rounded-full object-cover border border-[#FFB020]/60 shrink-0"
                   />
                   {avatarSizeBytes !== null && (
                     <span className="text-[11px] font-bold text-[var(--text-secondary)] tabular-nums">
@@ -361,8 +361,8 @@ export function EditProfileSheet({
                 {copy.coverField}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="min-h-[40px] px-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-card)] hover:border-[#D4AE74] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
-                  <ImagePlus className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
+                <label className="min-h-[40px] px-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-card)] hover:border-[#FFB020] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                  <ImagePlus className="w-4 h-4 text-[#F59E0B]" aria-hidden="true" />
                   <span>{copy.uploadCover}</span>
                   <input
                     type="file"
@@ -389,7 +389,7 @@ export function EditProfileSheet({
               {compressingKind === "cover" && (
                 <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--text-secondary)]">
                   <span className="inline-flex items-center gap-1.5">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C99A5B]" aria-hidden="true" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F59E0B]" aria-hidden="true" />
                     <span>
                       {lang === "ar" ? "جارٍ ضغط الصورة..." : lang === "fr" ? "Compression..." : "Compressing..."}
                     </span>
@@ -408,7 +408,7 @@ export function EditProfileSheet({
                   <img
                     src={resolveAppAssetUrl(coverUrl)}
                     alt=""
-                    className="w-full h-14 rounded-lg object-cover border border-[#D4AE74]/50"
+                    className="w-full h-14 rounded-lg object-cover border border-[#FFB020]/50"
                   />
                   {coverSizeBytes !== null && (
                     <div className="text-[11px] font-bold text-[var(--text-secondary)] tabular-nums">
@@ -435,7 +435,7 @@ export function EditProfileSheet({
                 onClick={() => setCoverUrl(undefined)}
                 className={`relative overflow-hidden rounded-xl border p-1.5 flex items-center gap-2 text-xs font-bold cursor-pointer ${
                   !coverUrl
-                    ? "border-[#D4AE74] bg-[var(--tag-bg)] text-[var(--tag-text)]"
+                    ? "border-[#FFB020] bg-[var(--tag-bg)] text-[var(--tag-text)]"
                     : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                 }`}
               >
@@ -447,10 +447,10 @@ export function EditProfileSheet({
                     className="w-11 h-7 rounded-md object-cover shrink-0"
                   />
                 ) : (
-                  <span className="w-11 h-7 rounded-md bg-[#0E1546] border border-[#D4AE74]/50 shrink-0" />
+                  <span className="w-11 h-7 rounded-md bg-[#7C3AED] border border-[#FFB020]/50 shrink-0" />
                 )}
                 <span>{copy.defaultCampusCover}</span>
-                {!coverUrl && <Check className="w-3.5 h-3.5 text-[#C99A5B]" />}
+                {!coverUrl && <Check className="w-3.5 h-3.5 text-[#F59E0B]" />}
               </button>
 
               {matchedInstitution?.coverPath && (
@@ -462,7 +462,7 @@ export function EditProfileSheet({
                   className={`relative overflow-hidden rounded-xl border p-1.5 flex items-center gap-2 text-xs font-bold cursor-pointer ${
                     coverUrl === resolveAppAssetUrl(matchedInstitution.coverPath) ||
                     coverUrl === matchedInstitution.coverPath
-                      ? "border-[#D4AE74] bg-[var(--tag-bg)] text-[var(--tag-text)]"
+                      ? "border-[#FFB020] bg-[var(--tag-bg)] text-[var(--tag-text)]"
                       : "border-[var(--border-card)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                   }`}
                 >
@@ -474,12 +474,12 @@ export function EditProfileSheet({
                       className="w-11 h-7 rounded-md object-cover shrink-0"
                     />
                   ) : (
-                    <span className="w-11 h-7 rounded-md bg-[#0E1546] border border-[#D4AE74]/50 shrink-0" />
+                    <span className="w-11 h-7 rounded-md bg-[#7C3AED] border border-[#FFB020]/50 shrink-0" />
                   )}
                   <span>{copy.uniCampusCover}</span>
                   {(coverUrl === resolveAppAssetUrl(matchedInstitution.coverPath) ||
                     coverUrl === matchedInstitution.coverPath) && (
-                    <Check className="w-3.5 h-3.5 text-[#C99A5B]" />
+                    <Check className="w-3.5 h-3.5 text-[#F59E0B]" />
                   )}
                 </button>
               )}
@@ -498,7 +498,7 @@ export function EditProfileSheet({
                 maxLength={80}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-[15px] text-[var(--text-primary)]"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-[15px] text-[var(--text-primary)]"
               />
             </div>
 
@@ -513,7 +513,7 @@ export function EditProfileSheet({
                 maxLength={28}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-[15px] text-[var(--text-primary)]"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-[15px] text-[var(--text-primary)]"
               />
             </div>
           </div>
@@ -528,7 +528,7 @@ export function EditProfileSheet({
                 id="ep-level"
                 value={level}
                 onChange={(e) => setLevel(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-[15px] text-[var(--text-primary)]"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-[15px] text-[var(--text-primary)]"
               >
                 <option value="">{copy.notSpecified}</option>
                 {level && !levelOptions.includes(level) && (
@@ -558,7 +558,7 @@ export function EditProfileSheet({
                 value={major}
                 placeholder={copy.majorPlaceholder}
                 onChange={(e) => setMajor(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-[15px] text-[var(--text-primary)]"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-[15px] text-[var(--text-primary)]"
               />
             </div>
           </div>
@@ -577,7 +577,7 @@ export function EditProfileSheet({
                 value={university}
                 placeholder={copy.universityPlaceholder}
                 onChange={(e) => handleUniversityChange(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-[15px] text-[var(--text-primary)]"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-[15px] text-[var(--text-primary)]"
               />
               <datalist id={uniListId}>
                 {institutions.map((u) => (
@@ -600,7 +600,7 @@ export function EditProfileSheet({
                 value={researchField}
                 placeholder={copy.researchFieldPlaceholder}
                 onChange={(e) => setResearchField(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-[15px] text-[var(--text-primary)]"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-[15px] text-[var(--text-primary)]"
               />
             </div>
           </div>
@@ -618,7 +618,7 @@ export function EditProfileSheet({
               value={faculty}
               placeholder={copy.facultyPlaceholder}
               onChange={(e) => setFaculty(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-[15px] text-[var(--text-primary)]"
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-[15px] text-[var(--text-primary)]"
             />
             <datalist id={facListId}>
               {facultyOptions.map((f, idx) => {
@@ -642,7 +642,7 @@ export function EditProfileSheet({
                 setBioText(e.target.value);
                 if (errorMsg) setErrorMsg(null);
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-[15px] leading-relaxed text-[var(--text-primary)] resize-y"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-[15px] leading-relaxed text-[var(--text-primary)] resize-y"
             />
           </div>
 
@@ -660,7 +660,7 @@ export function EditProfileSheet({
                 setInterestsInput(e.target.value);
                 if (errorMsg) setErrorMsg(null);
               }}
-              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#D4AE74] text-[15px] text-[var(--text-primary)]"
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] focus:border-[#FFB020] text-[15px] text-[var(--text-primary)]"
             />
             <p className="mt-1.5 text-xs text-[var(--text-secondary)] leading-relaxed">
               {copy.interestsHint}

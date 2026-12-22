@@ -32,8 +32,16 @@ import {
   createUploadsAccessGuard,
   hasIdentityMismatch,
   timingSafeCodeMatch,
-  verifyLocalMediaAttachmentOwnership
+  verifyLocalMediaAttachmentOwnership,
+  type VerifiedActor
 } from "./src/lib/socialAuthz.ts";
+import {
+  checkMediaUploadQuota,
+  currentMediaUsage,
+  mediaUploadDay,
+  recordMediaUpload,
+  type MediaUploadUsage
+} from "./src/lib/mediaUploadQuota.ts";
 import { isDatabaseConfigured } from "./src/db/index.ts";
 import {
   getUserAcademicBundle,
@@ -107,7 +115,7 @@ function loadEnvFiles() {
     } catch {}
   }
   if (!process.env.GEMINI_API_KEY) {
-    const altKey = process.env.API_KEY || process.env.VITE_GEMINI_API_KEY;
+    const altKey = process.env.API_KEY;
     if (altKey) process.env.GEMINI_API_KEY = altKey;
   }
 }
@@ -262,6 +270,7 @@ interface NetworkStore {
   posts: CommunityPostRecord[];
   groups: AcademicGroupRecord[];
   groupMessages: Record<string, GroupMessageRecord[]>;
+  mediaUploadUsage: Record<string, MediaUploadUsage>;
 }
 
 function emptyStore(): NetworkStore {
@@ -273,7 +282,8 @@ function emptyStore(): NetworkStore {
     roomShared: {},
     posts: [],
     groups: [],
-    groupMessages: {}
+    groupMessages: {},
+    mediaUploadUsage: {}
   };
 }
 
@@ -349,6 +359,8 @@ function purgeUserFromNetworkStore(uid: string) {
   store.posts = next.posts;
   store.groups = next.groups;
   store.groupMessages = next.groupMessages;
+  store.mediaUploadUsage =
+    (next as unknown as NetworkStore).mediaUploadUsage || store.mediaUploadUsage || {};
   return {
     txId: result.txId,
     markedPendingPolicyCount: result.markedPendingPolicyCount,
@@ -380,6 +392,8 @@ function genRoomCode() {
 
 interface LivePeer {
   ws: WebSocket;
+  authenticated: boolean;
+  actor: VerifiedActor | null;
   peerId: string;
   name: string;
   handle: string;
@@ -392,6 +406,11 @@ interface LivePeer {
 
 const onlinePeers = new Map<string, Set<LivePeer>>();
 const roomMembers = new Map<string, Map<string, LivePeer>>();
+// Per-verified-account direct-call invitation throttle. Process-local only;
+// multi-replica enforcement remains a separate production concern.
+const directCallInviteWindows = new Map<string, { count: number; resetAt: number }>();
+const DIRECT_CALL_INVITE_LIMIT = 5;
+const DIRECT_CALL_INVITE_WINDOW_MS = 10 * 60 * 1000;
 
 function getRoomParticipants(roomId: string) {
   const map = roomMembers.get(roomId);
@@ -496,17 +515,17 @@ async function startServer() {
     if (!originHeader) return "*";
     const normalized = originHeader.trim().replace(/\/+$/, "");
     if (explicitCorsOrigins.has(normalized)) return normalized;
+    // Deployment decision (2026-12-22): GitHub Pages is the only official
+    // web origin (https://7salah.github.io, in the explicit set above and
+    // extendable via CORS_ORIGINS for a future custom domain). Hosting
+    // platform suffixes (*.github.io, *.pages.dev, *.run.app,
+    // *.onrender.com) are NOT trusted: any tenant of those platforms
+    // could otherwise call this API from a browser. Localhost stays
+    // allowed for local development only.
     try {
       const parsed = new URL(normalized);
       const h = parsed.hostname.toLowerCase();
-      if (
-        h === "localhost" ||
-        h === "127.0.0.1" ||
-        h.endsWith(".run.app") ||
-        h.endsWith(".onrender.com") ||
-        h.endsWith(".pages.dev") ||
-        h.endsWith(".github.io")
-      ) {
+      if (h === "localhost" || h === "127.0.0.1") {
         return normalized;
       }
     } catch {
@@ -585,7 +604,59 @@ async function startServer() {
     }
     next();
   });
-  app.use(express.json({ limit: "30mb" }));
+  // JSON body limits (deployment decision 2026-12-22): no large global
+  // parser before authentication. The general parser is small; the only
+  // routes that legitimately receive multi-megabyte base64 payloads get
+  // their own parser mounted AFTER an authentication check, so an
+  // unauthenticated caller cannot make the server buffer/parse tens of
+  // megabytes. Route handlers re-run their full authorization checks.
+  const requireMediaUploadAuth = async (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (req.method !== "POST") return next();
+    const authRes = await resolveOptionalAuth(req);
+    if (authRes.disposableEmail) {
+      res.status(403).json({
+        code: "DISPOSABLE_EMAIL",
+        error: "لا يُسمح برفع الوسائط باستخدام بريد إلكتروني مؤقت."
+      });
+      return;
+    }
+    if (authRes.invalidToken || !authRes.user) {
+      res.status(401).json({
+        code: "UNAUTHORIZED",
+        error: "يرجى تسجيل الدخول بحساب موثّق قبل رفع الصور أو الفيديو."
+      });
+      return;
+    }
+    next();
+  };
+  const requireAuthenticatedJson = (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (req.method !== "POST") return next();
+    return requireAuth(req as AuthRequest, res, next);
+  };
+  app.use(
+    "/api/community/media",
+    requireMediaUploadAuth,
+    express.json({ limit: "30mb" })
+  );
+  app.use(
+    "/api/admin/institutions/:id/media",
+    requireAuthenticatedJson,
+    express.json({ limit: "8mb" })
+  );
+  app.use(
+    "/api/admin/institutions/import",
+    requireAuthenticatedJson,
+    express.json({ limit: "5mb" })
+  );
+  app.use(express.json({ limit: "2mb" }));
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   app.use("/uploads", applyCorsHeaders, uploadsGuard, express.static(UPLOADS_DIR, { maxAge: "7d" }));
   app.use("/7salah-scholar/uploads", applyCorsHeaders, uploadsGuard, express.static(UPLOADS_DIR, { maxAge: "7d" }));
@@ -773,10 +844,27 @@ async function startServer() {
     }
   });
 
+  const safeSqlRoom = (room: Record<string, any>) => ({
+    id: room.id,
+    roomCode: room.roomCode,
+    title: room.title,
+    field: room.field,
+    university: room.university,
+    institutionId: room.institutionId,
+    description: room.description,
+    visibility: room.visibility,
+    status: room.status,
+    hostName: room.hostName,
+    focusDurationMin: room.focusDurationMin,
+    durationMin: room.durationMin,
+    scheduledAt: room.scheduledAt,
+    createdAt: room.createdAt
+  });
+
   app.get("/api/sql/rooms", async (_req, res) => {
     try {
       const rows = await listOpenSqlRooms();
-      res.json({ rooms: rows });
+      res.json({ rooms: rows.map((room) => safeSqlRoom(room as Record<string, any>)) });
     } catch (err) {
       console.error("[sql/rooms:list]", err);
       res.status(500).json({ error: "Unable to load study rooms." });
@@ -798,7 +886,19 @@ async function startServer() {
         res.status(404).json({ error: "Study room not found." });
         return;
       }
-      res.json({ room });
+      // A private room's code is an invitation credential, not a
+      // substitute for authentication (ported from PR #1).
+      if (room.visibility === "private") {
+        const authRes = await socialAuth.resolveOptionalActor(req);
+        if (!authRes.actor) {
+          res.status(authRes.status || 401).json({
+            code: authRes.code || "AUTH_REQUIRED",
+            error: "Sign in to access this private study room."
+          });
+          return;
+        }
+      }
+      res.json({ room: safeSqlRoom(room as Record<string, any>) });
     } catch (err) {
       console.error("[sql/rooms:get]", err);
       res.status(500).json({ error: "Unable to look up study room." });
@@ -882,7 +982,8 @@ async function startServer() {
   app.get("/api/directory", (req, res) => {
     const q = cleanStr(req.query.q, 80).toLowerCase();
     const field = cleanStr(req.query.field, 80).toLowerCase();
-    let list = Object.values(store.profiles);
+    // Banned accounts never appear in the public directory.
+    let list = Object.values(store.profiles).filter((profile) => !profile.banned);
     if (field) {
       list = list.filter((p) => (p.field || "").toLowerCase().includes(field));
     }
@@ -894,14 +995,27 @@ async function startServer() {
       );
     }
     list.sort((a, b) => b.updatedAt - a.updatedAt);
+    // Explicit public columns only: no ban state, no daily XP, no
+    // moderator flag, nothing a future profile field might add by default.
     res.json({
       profiles: list.slice(0, 60).map((p) => {
         const snap = buildUserIntegritySnapshot(p);
         return {
-          ...p,
+          id: p.id,
+          name: p.name,
+          username: p.username,
+          field: p.field,
+          level: p.level,
+          university: p.university,
+          avatar: p.avatar,
+          avatarUrl: p.avatarUrl,
+          accountType: p.accountType,
+          institutionCategory: p.institutionCategory,
+          institutionVerified: p.institutionVerified,
+          verified: p.verified,
+          isProfessor: p.isProfessor,
+          bio: p.bio,
           xp: snap.xp,
-          dailyXp: snap.dailyXp,
-          dailyLimit: snap.dailyLimit,
           isInfluentialVerified: snap.isInfluentialVerified,
           online: onlinePeers.has(p.id)
         };
@@ -909,19 +1023,21 @@ async function startServer() {
     });
   });
 
-  app.get("/api/directory/:idOrHandle", (req, res) => {
+  app.get("/api/directory/:idOrHandle", async (req, res) => {
     const rawKey = cleanStr(req.params.idOrHandle, 120);
     const key = rawKey.toLowerCase().replace(/^@+/, "");
-    let profile =
+    let profile: ScholarProfile | undefined =
       store.profiles[rawKey] ||
       Object.values(store.profiles).find(
-        (p) => p.id.toLowerCase() === key || p.username.toLowerCase() === key
+        (p) => !p.banned && (p.id.toLowerCase() === key || p.username.toLowerCase() === key)
       );
+    if (profile?.banned) profile = undefined;
     if (!profile) {
       const fromPost = store.posts.find(
         (p) =>
-          p.userId.toLowerCase() === key ||
-          cleanHandle(p.authorHandle).toLowerCase() === key
+          (p.userId.toLowerCase() === key ||
+            cleanHandle(p.authorHandle).toLowerCase() === key) &&
+          !store.profiles[p.userId]?.banned
       );
       if (fromPost) {
         profile = {
@@ -942,14 +1058,36 @@ async function startServer() {
       return;
     }
     const snap = buildUserIntegritySnapshot(profile);
+    // Daily XP is the owner's own progress data: only a verified actor
+    // looking at their own profile receives it.
+    const authRes = await socialAuth.resolveOptionalActor(req);
+    const isOwner = Boolean(authRes.actor && authRes.actor.uid === profile.id);
     res.json({
       profile: {
-        ...profile,
+        id: profile.id,
+        name: profile.name,
+        username: profile.username,
+        field: profile.field,
+        level: profile.level,
+        university: profile.university,
+        avatar: profile.avatar,
+        avatarUrl: profile.avatarUrl,
+        coverUrl: profile.coverUrl,
+        researchField: profile.researchField,
+        institutionId: profile.institutionId,
+        institutionSlug: profile.institutionSlug,
+        faculty: profile.faculty,
+        academicTitle: profile.academicTitle,
+        bio: profile.bio,
+        accountType: profile.accountType,
+        institutionCategory: profile.institutionCategory,
+        institutionVerified: profile.institutionVerified,
+        verified: profile.verified,
+        isProfessor: profile.isProfessor,
         xp: snap.xp,
-        dailyXp: snap.dailyXp,
-        dailyLimit: snap.dailyLimit,
         isInfluentialVerified: snap.isInfluentialVerified,
-        online: onlinePeers.has(profile.id)
+        online: onlinePeers.has(profile.id),
+        ...(isOwner ? { dailyXp: snap.dailyXp, dailyLimit: snap.dailyLimit } : {})
       }
     });
   });
@@ -971,13 +1109,8 @@ async function startServer() {
       store.profiles[uid].verified = true;
       changed = true;
     }
-    const adminByHandle = Object.values(store.profiles).find(
-      (p) => p.username.toLowerCase() === "208sportiv"
-    );
-    if (adminByHandle && !adminByHandle.verified) {
-      adminByHandle.verified = true;
-      changed = true;
-    }
+    // Verified status follows the authenticated admin uid only; a claimable
+    // username must never grant it (PR #1 guard, ported 2026-12-21).
     if (changed) scheduleSave();
   };
 
@@ -1142,8 +1275,7 @@ async function startServer() {
     const hasCoverUrl = Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl");
     const instIdRaw = Number(req.body?.institutionId);
     const username = cleanHandle(req.body?.username || prev?.username || id);
-    const isAdminAccount =
-      (callerIsAdmin && actor.uid === id) || (callerIsAdmin && username.toLowerCase() === "208sportiv");
+    const isAdminAccount = callerIsAdmin && actor.uid === id;
     const next: ScholarProfile = {
       id,
       username,
@@ -1428,8 +1560,8 @@ async function startServer() {
       field: cleanStr(req.body?.field || "General", 80),
       description: cleanStr(req.body?.description || "", 400),
       hostId: actor.uid,
-      hostName: cleanStr(prof?.name || req.body?.hostName || actor.name || "Scholar", 80),
-      hostHandle: cleanHandle(prof?.username || req.body?.hostHandle || "scholar"),
+      hostName: cleanStr(prof?.name || actor.name || "Scholar", 80),
+      hostHandle: cleanHandle(prof?.username || "scholar"),
       visibility: req.body?.visibility === "private" ? "private" : "public",
       scheduledAt: req.body?.scheduledAt ? cleanStr(req.body.scheduledAt, 40) : null,
       durationMin: Math.min(240, Math.max(15, Number(req.body?.durationMin) || 60)),
@@ -1593,6 +1725,20 @@ async function startServer() {
       });
       return;
     }
+    // Daily quota (20 uploads / 100MB per verified account, from PR #1),
+    // checked only after every existing security gate has passed.
+    const uploadDay = mediaUploadDay();
+    const dailyUsage = currentMediaUsage(store.mediaUploadUsage[ownerUid], uploadDay);
+    const quota = checkMediaUploadQuota(dailyUsage, buf.length);
+    if (!quota.allowed) {
+      res.status(429).json({
+        code: "MEDIA_DAILY_QUOTA_EXCEEDED",
+        error: "تم بلوغ الحد اليومي لرفع الوسائط. حاول مجدداً غداً.",
+        uploadsRemaining: quota.uploadsRemaining,
+        bytesRemaining: quota.bytesRemaining
+      });
+      return;
+    }
     let writtenTargetPath: string | null = null;
     try {
       fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -1614,6 +1760,10 @@ async function startServer() {
         createdAt: new Date().toISOString(),
         retentionStatus: "active"
       });
+      // Count the upload only once the file and its ownership manifest
+      // are durably stored; failed uploads never consume quota.
+      store.mediaUploadUsage[ownerUid] = recordMediaUpload(dailyUsage, buf.length);
+      scheduleSave();
       res.json({
         mediaUrl: `/uploads/${filename}`,
         mediaType: isVideo ? "video" : "image",
@@ -2053,8 +2203,7 @@ async function startServer() {
         return {
           ...item,
           xp: snap.xp,
-          dailyXp: snap.dailyXp,
-          dailyLimit: snap.dailyLimit,
+          // Daily XP is owner-only progress data; never in this public list.
           isInfluentialVerified: snap.isInfluentialVerified,
           score,
           badge
@@ -2068,6 +2217,22 @@ async function startServer() {
   });
 
   // ---- Public & Private Academic Groups ----
+  // Group responses never carry the invite code or creator id to anyone
+  // but the verified creator (who legitimately shares the invitation).
+  // Membership is reported as flags relative to the verified actor.
+  const safeGroup = (group: AcademicGroupRecord, actor: VerifiedActor | null) => {
+    const isVerifiedCreator = Boolean(actor && group.creatorId === actor.uid);
+    const { inviteCode, creatorId: _creatorId, ...publicGroup } = group;
+    return {
+      ...publicGroup,
+      isVerifiedCreator,
+      isVerifiedMember: Boolean(
+        actor && group.members.some((member) => member.id === actor.uid)
+      ),
+      ...(isVerifiedCreator ? { inviteCode } : {})
+    };
+  };
+
   app.get("/api/groups", async (req, res) => {
     const field = cleanStr(req.query.field, 80).toLowerCase();
     const q = cleanStr(req.query.q, 80).toLowerCase();
@@ -2086,7 +2251,7 @@ async function startServer() {
       );
     }
     groups.sort((a, b) => b.lastAt - a.lastAt);
-    res.json({ groups });
+    res.json({ groups: groups.map((group) => safeGroup(group, authRes.actor)) });
   });
 
   app.post("/api/groups", async (req, res) => {
@@ -2142,7 +2307,9 @@ async function startServer() {
     };
     store.groups.unshift(group);
     scheduleSave();
-    res.json({ group, room });
+    // The creator receives the invite code they just created (legacy
+    // client shows it in a toast); creatorId still never leaves.
+    res.json({ group: safeGroup(group, actor), room });
   });
 
   app.post("/api/groups/join", async (req, res) => {
@@ -2181,7 +2348,7 @@ async function startServer() {
       group.lastAt = Date.now();
       scheduleSave();
     }
-    res.json({ group });
+    res.json({ group: safeGroup(group, actor) });
   });
 
   app.get("/api/groups/:id/messages", async (req, res) => {
@@ -2254,7 +2421,7 @@ async function startServer() {
 
   // ---- HTTP + WebSocket Server ----
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   const liveWss = createLiveVoiceWss();
 
   server.on("upgrade", (req, socket, head) => {
@@ -2275,6 +2442,8 @@ async function startServer() {
   wss.on("connection", (ws) => {
     const peer: LivePeer = {
       ws,
+      authenticated: false,
+      actor: null,
       peerId: "peer_" + crypto.randomUUID(),
       name: "Scholar",
       handle: "scholar",
@@ -2289,7 +2458,7 @@ async function startServer() {
       peer.alive = true;
     });
 
-    ws.on("message", (raw) => {
+    ws.on("message", async (raw) => {
       let msg: Record<string, any>;
       try {
         msg = JSON.parse(String(raw));
@@ -2298,21 +2467,48 @@ async function startServer() {
       }
       if (!msg || typeof msg.type !== "string") return;
 
-      if (msg.type === "hello") {
-        const nextId = cleanStr(msg.peerId, 100);
-        if (nextId && nextId !== peer.peerId) {
-          const oldSet = onlinePeers.get(peer.peerId);
-          if (oldSet) {
-            oldSet.delete(peer);
-            if (oldSet.size === 0) onlinePeers.delete(peer.peerId);
-          }
-          peer.peerId = nextId;
+      // Room identity: the first frame must be hello carrying a Firebase ID
+      // token, verified through the same socialAuth resolver as HTTP routes
+      // (disposable-email, banned and admin policy included). Client-supplied
+      // peerId/name/handle are never trusted as identity.
+      const isInitialHello = !peer.authenticated;
+      if (isInitialHello) {
+        if (msg.type !== "hello") return;
+        const token = cleanStr(msg.token, 6000);
+        if (!token) {
+          sendWs(ws, { type: "auth:error", error: "Authentication required." });
+          ws.close(1008, "Authentication required");
+          return;
         }
-        peer.name = cleanStr(msg.name || peer.name, 80);
-        peer.handle = cleanHandle(msg.handle || peer.handle);
-        peer.field = cleanStr(msg.field || "", 80);
-        peer.university = cleanStr(msg.university || "", 100);
-        peer.avatar = cleanStr(msg.avatar || "🎓", 8);
+        const authRes = await socialAuth.resolveOptionalActor({
+          headers: { authorization: `Bearer ${token}` }
+        } as any);
+        if (!authRes.actor) {
+          sendWs(ws, { type: "auth:error", error: "Invalid authentication token." });
+          ws.close(1008, "Invalid authentication token");
+          return;
+        }
+        if (authRes.actor.isBanned) {
+          sendWs(ws, { type: "auth:error", error: "This account has been restricted by administration." });
+          ws.close(1008, "Account restricted");
+          return;
+        }
+        const stored = store.profiles[authRes.actor.uid];
+        peer.authenticated = true;
+        peer.actor = authRes.actor;
+        peer.peerId = authRes.actor.uid;
+        peer.name = cleanStr(stored?.name || authRes.actor.name || authRes.actor.email || "Scholar", 80);
+        peer.handle = cleanHandle(stored?.username || cleanHandle(authRes.actor.email?.split("@")[0] || authRes.actor.uid));
+        peer.field = cleanStr(stored?.field || "", 80);
+        peer.university = cleanStr(stored?.university || "", 100);
+        peer.avatar = cleanStr(stored?.avatar || "🎓", 8);
+      }
+      if (!peer.authenticated) return;
+
+      if (msg.type === "hello") {
+        if (!isInitialHello) return;
+        // Identity/profile stay as established from the verified token and
+        // the server-side profile; hello display fields are ignored.
 
         let set = onlinePeers.get(peer.peerId);
         if (!set) {
@@ -2328,7 +2524,7 @@ async function startServer() {
           name: peer.name,
           field: peer.field,
           university: peer.university,
-          level: cleanStr(msg.level || store.profiles[peer.peerId]?.level || "", 24),
+          level: cleanStr(store.profiles[peer.peerId]?.level || "", 24),
           bio: store.profiles[peer.peerId]?.bio || "",
           avatar: peer.avatar,
           avatarUrl: store.profiles[peer.peerId]?.avatarUrl,
@@ -2345,8 +2541,61 @@ async function startServer() {
       if (msg.type === "room:join") {
         const roomId = cleanStr(msg.roomId, 100);
         if (!roomId) return;
-        const room = store.rooms.find((r) => r.id === roomId || r.code === roomId);
-        const targetRoomId = room ? room.id : roomId;
+        let room = store.rooms.find(
+          (r) => r.id === roomId || r.code.toUpperCase() === roomId.toUpperCase()
+        );
+        if (!room) {
+          try {
+            const sqlRoom = await findOpenSqlRoomByCode(roomId.toUpperCase());
+            if (sqlRoom) {
+              room = {
+                id: "room_sql_" + sqlRoom.id,
+                code: sqlRoom.roomCode,
+                title: sqlRoom.title,
+                field: sqlRoom.field || "General",
+                description: sqlRoom.description || "",
+                hostId: "sql_" + sqlRoom.hostUserId,
+                hostName: sqlRoom.hostName,
+                hostHandle: "scholar",
+                visibility: sqlRoom.visibility === "private" ? "private" : "public",
+                scheduledAt: sqlRoom.scheduledAt || null,
+                durationMin: sqlRoom.durationMin || 60,
+                focusDurationMin: sqlRoom.focusDurationMin || 25,
+                venue: null,
+                linkedItem: null,
+                createdAt: sqlRoom.createdAt ? new Date(sqlRoom.createdAt).getTime() : Date.now()
+              };
+              store.rooms.unshift(room);
+              scheduleSave();
+            }
+          } catch {}
+        }
+        if (!room) {
+          sendWs(ws, { type: "room:error", roomId, error: "Study room not found." });
+          return;
+        }
+        // Private rooms: host/admin, verified member of the linked group, or
+        // holder of the room invite code (compared timing-safely). Joining
+        // by code itself counts as presenting the code.
+        if (room.visibility === "private") {
+          const linkedGroup = store.groups.find((group) => group.roomId === room!.id);
+          const inviteCandidate =
+            cleanStr(msg.inviteCode, 32) ||
+            (roomId.toUpperCase() === room.code.toUpperCase() ? roomId : "");
+          const allowed =
+            canAccessPrivateRoom(peer.actor, room.hostId) ||
+            Boolean(linkedGroup && canAccessPrivateGroup(peer.actor, linkedGroup)) ||
+            timingSafeCodeMatch(room.code, inviteCandidate);
+          if (!allowed) {
+            sendWs(ws, {
+              type: "room:error",
+              roomId,
+              error: "Private room or verified group membership required."
+            });
+            return;
+          }
+        }
+        const targetRoomId = room.id;
 
         peer.rooms.set(targetRoomId, {
           mic: msg.mic !== false,
@@ -2408,7 +2657,7 @@ async function startServer() {
         const toPeerId = cleanStr(msg.toPeerId, 100);
         const map = roomMembers.get(roomId);
         const target = map?.get(toPeerId);
-        if (target) {
+        if (peer.rooms.has(roomId) && target?.rooms.has(roomId)) {
           sendWs(target.ws, {
             type: msg.type,
             roomId,
@@ -2423,7 +2672,7 @@ async function startServer() {
         const roomId = cleanStr(msg.roomId, 100);
         const text = cleanStr(msg.text, 1500);
         const msgId = cleanStr(msg.id, 100) || "msg_" + crypto.randomUUID();
-        if (!roomId || (!text && !msg.attachment)) return;
+        if (!roomId || !peer.rooms.has(roomId) || (!text && !msg.attachment)) return;
         const list = (store.roomMessages[roomId] = store.roomMessages[roomId] || []);
         if (list.some((m) => m.id === msgId)) return;
         const entry: RoomChatMessage = {
@@ -2446,7 +2695,7 @@ async function startServer() {
 
       if (msg.type === "study:sync") {
         const roomId = cleanStr(msg.roomId, 100);
-        if (!roomId) return;
+        if (!roomId || !peer.rooms.has(roomId)) return;
         store.roomShared[roomId] =
           msg.item && typeof msg.item === "object" ? msg.item : null;
         scheduleSave();
@@ -2462,7 +2711,7 @@ async function startServer() {
 
       if (msg.type === "room:timer") {
         const roomId = cleanStr(msg.roomId, 100);
-        if (!roomId) return;
+        if (!roomId || !peer.rooms.has(roomId)) return;
         broadcastRoom(
           roomId,
           {
@@ -2489,6 +2738,45 @@ async function startServer() {
         msg.type === "call:bye"
       ) {
         const toPeerId = cleanStr(msg.toPeerId, 100);
+        if (!toPeerId || toPeerId === peer.peerId) return;
+        const hasAcceptedConnection = store.connections.some(
+          (connection) =>
+            connection.status === "accepted" &&
+            ((connection.fromId === peer.peerId && connection.toId === toPeerId) ||
+              (connection.fromId === toPeerId && connection.toId === peer.peerId))
+        );
+        if (!hasAcceptedConnection) {
+          sendWs(ws, {
+            type: "call:forbidden",
+            callId: msg.callId,
+            toPeerId,
+            error: "An accepted academic connection is required before starting or continuing a direct call."
+          });
+          return;
+        }
+        if (msg.type === "call:invite") {
+          const now = Date.now();
+          const windowState = directCallInviteWindows.get(peer.peerId);
+          if (!windowState || now >= windowState.resetAt) {
+            directCallInviteWindows.set(peer.peerId, {
+              count: 1,
+              resetAt: now + DIRECT_CALL_INVITE_WINDOW_MS
+            });
+          } else if (windowState.count >= DIRECT_CALL_INVITE_LIMIT) {
+            sendWs(ws, {
+              type: "call:rate-limited",
+              retryAfterMs: Math.max(0, windowState.resetAt - now)
+            });
+            return;
+          } else {
+            windowState.count += 1;
+          }
+          if (directCallInviteWindows.size > 10000) {
+            for (const [uid, state] of directCallInviteWindows) {
+              if (now >= state.resetAt) directCallInviteWindows.delete(uid);
+            }
+          }
+        }
         const targets = onlinePeers.get(toPeerId);
         if (!targets || targets.size === 0) {
           if (msg.type === "call:invite" || msg.type === "call:offer") {

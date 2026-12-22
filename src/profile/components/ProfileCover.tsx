@@ -37,7 +37,7 @@ export function ProfileCover({
     <div
       className="relative w-full h-[175px] sm:h-[230px] md:h-[260px] overflow-hidden select-none"
       style={{
-        background: "linear-gradient(125deg, #050A2E 0%, #0E1546 58%, #14226B 100%)"
+        background: "linear-gradient(125deg, #4C1D95 0%, #7C3AED 58%, #8B5CF6 100%)"
       }}
     >
       {resolvedSrc && (
@@ -82,7 +82,7 @@ export function ProfileCover({
         <span className="text-[14px] sm:text-[20px] font-extrabold italic tracking-tight text-[#E5C793] drop-shadow-sm leading-tight">
           Grow Further.
         </span>
-        <span className="mt-1 h-[2px] w-20 sm:w-28 rounded-full bg-gradient-to-r from-transparent via-[#D4AE74] to-[#E5C793]" />
+        <span className="mt-1 h-[2px] w-20 sm:w-28 rounded-full bg-gradient-to-r from-transparent via-[#FFB020] to-[#E5C793]" />
       </div>
 
       {/* Gold-trimmed curved wave footer */}
@@ -94,9 +94,9 @@ export function ProfileCover({
       >
         <defs>
           <linearGradient id="coverGoldCurve" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#C99A5B" />
+            <stop offset="0%" stopColor="#F59E0B" />
             <stop offset="50%" stopColor="#E5C793" />
-            <stop offset="100%" stopColor="#C99A5B" />
+            <stop offset="100%" stopColor="#F59E0B" />
           </linearGradient>
         </defs>
         <path
@@ -115,7 +115,7 @@ export function ProfileCover({
           onClick={onEditCover}
           aria-label={editLabel}
           title={editLabel}
-          className="absolute bottom-9 start-3 sm:bottom-11 sm:start-5 z-10 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-full bg-[#050A2E]/78 hover:bg-[#050A2E] text-white border border-[#D4AE74]/60 backdrop-blur-sm flex items-center gap-1.5 text-xs font-semibold transition-transform duration-150 hover:scale-[1.03] cursor-pointer shadow-md"
+          className="absolute bottom-9 start-3 sm:bottom-11 sm:start-5 z-10 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-full bg-[#4C1D95]/78 hover:bg-[#4C1D95] text-white border border-[#FFB020]/60 backdrop-blur-sm flex items-center gap-1.5 text-xs font-semibold transition-transform duration-150 hover:scale-[1.03] cursor-pointer shadow-md"
         >
           <Camera className="w-4 h-4 text-[#E5C793]" aria-hidden="true" />
           <span className="hidden sm:inline">{editLabel}</span>

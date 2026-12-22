@@ -7,7 +7,7 @@ interface GeometricLogoProps {
 }
 
 /**
- * Geometric student-collaboration emblem in Deep Navy (#050A2E) & Gold (#D4AE74),
+ * Geometric student-collaboration emblem in Deep Navy (#4C1D95) & Gold (#FFB020),
  * intentionally free of digits ("7") or any typography.
  */
 export const GeometricLogo: React.FC<GeometricLogoProps> = ({
@@ -31,21 +31,21 @@ export const GeometricLogo: React.FC<GeometricLogoProps> = ({
     >
       <defs>
         <linearGradient id={goldGradId} x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#F4D992" />
-          <stop offset="55%" stopColor="#D4AE74" />
+          <stop offset="0%" stopColor="#FFE29A" />
+          <stop offset="55%" stopColor="#FFB020" />
           <stop offset="100%" stopColor="#B8873D" />
         </linearGradient>
         <linearGradient id={navyGradId} x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#0E1546" />
-          <stop offset="100%" stopColor="#050A2E" />
+          <stop offset="0%" stopColor="#7C3AED" />
+          <stop offset="100%" stopColor="#4C1D95" />
         </linearGradient>
       </defs>
 
       {/* Navy hexagon-rounded badge base */}
-      <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${navyGradId})`} stroke="#D4AE74" strokeWidth="2" />
+      <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${navyGradId})`} stroke="#FFB020" strokeWidth="2" />
 
       {/* Outer subtle geometric collaboration halo */}
-      <circle cx="32" cy="32" r="21" fill="none" stroke="rgba(212, 174, 116, 0.25)" strokeWidth="1.2" />
+      <circle cx="32" cy="32" r="21" fill="none" stroke="rgba(255, 176, 32, 0.25)" strokeWidth="1.2" />
 
       {/* Two collaborative scholarly nodes / heads */}
       <circle cx="22.5" cy="21.5" r="4.2" fill={`url(#${goldGradId})`} />

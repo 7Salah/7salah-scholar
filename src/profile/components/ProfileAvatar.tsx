@@ -42,11 +42,11 @@ export function ProfileAvatar({
         <div
           className="w-[128px] h-[128px] sm:w-[154px] sm:h-[154px] rounded-full p-[3px] shadow-[0_14px_34px_-10px_rgba(5,10,46,0.45)]"
           style={{
-            background: "linear-gradient(135deg, #E5C793 0%, #D4AE74 50%, #C99A5B 100%)"
+            background: "linear-gradient(135deg, #E5C793 0%, #FFB020 50%, #F59E0B 100%)"
           }}
         >
           <div className="w-full h-full rounded-full p-[3.5px] bg-[var(--bg-card)]">
-            <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-gradient-to-br from-[#0E1546] via-[#14226B] to-[#050A2E] text-white">
+            <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-gradient-to-br from-[#7C3AED] via-[#8B5CF6] to-[#4C1D95] text-white">
               {showImg ? (
                 <img
                   src={resolvedAvatar}
@@ -61,7 +61,7 @@ export function ProfileAvatar({
               ) : (
                 <span
                   aria-hidden="true"
-                  className="text-[46px] sm:text-[56px] leading-none font-extrabold select-none text-[#F7EEDD]"
+                  className="text-[46px] sm:text-[56px] leading-none font-extrabold select-none text-[#FFF3D6]"
                 >
                   {fallbackSymbol}
                 </span>
@@ -88,9 +88,9 @@ export function ProfileAvatar({
             onClick={onEditAvatar}
             aria-label={editAvatarLabel}
             title={editAvatarLabel}
-            className="absolute bottom-0 start-0 min-w-[40px] min-h-[40px] w-10 h-10 rounded-full bg-[var(--bg-card)] text-[var(--text-primary)] border-2 border-[#D4AE74] shadow-md flex items-center justify-center hover:scale-105 transition-transform duration-150 cursor-pointer"
+            className="absolute bottom-0 start-0 min-w-[40px] min-h-[40px] w-10 h-10 rounded-full bg-[var(--bg-card)] text-[var(--text-primary)] border-2 border-[#FFB020] shadow-md flex items-center justify-center hover:scale-105 transition-transform duration-150 cursor-pointer"
           >
-            <Camera className="w-4 h-4 text-[#C99A5B]" aria-hidden="true" />
+            <Camera className="w-4 h-4 text-[#F59E0B]" aria-hidden="true" />
           </button>
         )}
       </div>

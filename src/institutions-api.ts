@@ -19,6 +19,7 @@ import { adminAuth } from "./lib/firebase-admin.ts";
 import { isDisposableEmail } from "./lib/disposable-emails.ts";
 import { createInstitutionMembershipHandlers } from "./lib/institutionMembershipAuthz.ts";
 import { requireAuth, type AuthRequest } from "./middleware/auth.ts";
+import { isConfiguredAdminEmail } from "./account-routes.ts";
 import { seedInstitutions } from "../scripts/seed-institutions.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1055,6 +1056,12 @@ export function registerInstitutionsRoutes(app: Express, networkBridge?: Network
       const uid = req.user!.uid;
       const email = req.user!.email || "";
       const displayName = (req.user as any).name || "";
+      // Bootstrap is bound to a configured, verified admin email in addition
+      // to the passcode/dev rules below (PR #1 guard, ported 2026-12-21).
+      if (!isConfiguredAdminEmail(email, req.user!.email_verified)) {
+        res.status(403).json({ code: "ADMIN_BOOTSTRAP_DISABLED", error: "Admin bootstrap is restricted to a configured verified admin email." });
+        return;
+      }
       const envPasscode = (process.env.ADMIN_PASSCODE || "").trim();
       if (envPasscode) {
         const supplied = cleanText(req.body?.passcode, 120);

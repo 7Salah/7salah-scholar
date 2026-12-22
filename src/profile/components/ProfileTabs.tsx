@@ -47,20 +47,20 @@ export function ProfileTabs({
             onClick={() => onChange(tab.key)}
             className={`min-h-[44px] px-3 sm:px-2.5 py-2 rounded-2xl border text-[12px] sm:text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 sm:shrink ${
               selected
-                ? "text-white border-[#D4AE74] shadow-sm"
-                : "bg-[var(--bg-card)] border-[var(--border-card)] text-[var(--text-primary)] hover:border-[#D4AE74]/70"
+                ? "text-white border-[#FFB020] shadow-sm"
+                : "bg-[var(--bg-card)] border-[var(--border-card)] text-[var(--text-primary)] hover:border-[#FFB020]/70"
             }`}
             style={
               selected
                 ? {
-                    background: "linear-gradient(135deg, #050A2E 0%, #0E1546 55%, #14226B 100%)"
+                    background: "linear-gradient(135deg, #4C1D95 0%, #7C3AED 55%, #8B5CF6 100%)"
                   }
                 : undefined
             }
           >
             <Icon
               className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
-                selected ? "text-[#E5C793]" : "text-[#0E1546] dark:text-[#D4AE74]"
+                selected ? "text-[#E5C793]" : "text-[#7C3AED] dark:text-[#FFB020]"
               }`}
               aria-hidden="true"
             />
