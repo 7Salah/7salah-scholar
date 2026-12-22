@@ -446,13 +446,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       <section className="rounded-[28px] bg-gradient-to-br from-[#FFF7ED] via-[#FFEDD5] to-[#CCFBF1] text-[#431407] p-5 sm:p-7 border-2 border-[#FF8A3D]/40 shadow-[0_10px_0_rgba(229,107,31,0.18)] space-y-4">
         <div className="flex items-center gap-3.5 sm:gap-4">
           <div className="shrink-0 rounded-full bg-white/80 border-2 border-[#FFC93C] p-1 shadow-sm">
-            <FinoMascot className="w-20 h-20 sm:w-24 sm:h-24" mood="wave" />
+            <FinoMascot className="w-32 h-32 sm:w-40 sm:h-40" mood="wave" />
           </div>
           <div className="min-w-0">
             <p className="text-[11px] sm:text-xs font-extrabold tracking-wide text-[#0D9488] uppercase">
               {copy.eyebrow}
             </p>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-[#431407] leading-snug mt-0.5">
+            <h1 className="text-3xl sm:text-4xl font-black text-[#431407] leading-snug mt-0.5">
               {displayName ? `${copy.greetPrefix} ${displayName}` : copy.guestHeadline}
             </h1>
           </div>
@@ -489,7 +489,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           </div>
           <button
             type="submit"
-            className="btn-gold-gradient min-h-[46px] px-5 rounded-xl text-sm font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+            className="bg-[#FF8A3D] hover:bg-[#F97316] text-white shadow-[0_5px_0_#C2410C] active:translate-y-1 min-h-[52px] px-7 rounded-2xl text-sm font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
           >
             <span>{copy.searchBtn}</span>
             <ArrowUpRight className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />
@@ -497,7 +497,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </form>
 
         <div className="horizontal-rail items-center gap-2 pt-0.5">
-          <span className="text-[11px] font-bold text-[#BAC5E3] shrink-0">
+          <span className="text-[11px] font-bold text-[#0D9488] shrink-0">
             {copy.suggestionsLabel}
           </span>
           {copy.suggestions.map((item) => (
@@ -505,7 +505,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               key={item}
               type="button"
               onClick={() => onRunSearch(item)}
-              className="shrink-0 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/18 border border-white/20 text-xs font-bold text-white transition-colors cursor-pointer"
+              className="shrink-0 px-3 py-1.5 rounded-xl bg-white hover:bg-[#FFEDD5] border-2 border-[#FFC93C] text-xs font-extrabold text-[#9A3412] transition-colors cursor-pointer"
             >
               {item}
             </button>
@@ -516,7 +516,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-[#D4AE74]/55 text-xs sm:text-sm font-extrabold text-[#F7EEDD] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] border-b-4 border-[#5B21B6] text-xs sm:text-sm font-extrabold text-white shadow-[0_4px_0_#5B21B6] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <Sparkles className="w-4 h-4 text-[#D4AE74] shrink-0" aria-hidden="true" />
             <span>{copy.aiCta}</span>

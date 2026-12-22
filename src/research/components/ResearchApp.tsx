@@ -27,6 +27,7 @@ import {
   ScholarAuth
 } from "../../lib/firebase";
 import { SplashIntro } from "../../components/SplashIntro";
+import { FinoMascot } from "../../components/FinoMascot";
 import { toBriefLanguage, useAppLanguage } from "../../lib/languageStore";
 import { awardClientDailyXp } from "../../lib/scholarIntegrity";
 import { REELS_ENABLED } from "../../lib/swrFetch";
@@ -826,20 +827,12 @@ export const ResearchApp: React.FC = () => {
             onClick={() => navigateTab("home")}
             className="flex items-center gap-2 min-w-0 text-start cursor-pointer"
           >
-            <span className="w-9 h-9 rounded-xl overflow-hidden border border-[var(--gold)]/65 bg-[#050A2E] shadow-xs shrink-0 flex items-center justify-center">
-              {!headerEmblemFailed ? (
-                <img
-                  src={emblemSrc}
-                  alt="7Salah Scholar"
-                  onError={() => setHeaderEmblemFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <GraduationCap className="w-5 h-5 text-[#F4D992]" aria-hidden="true" />
-              )}
+            <span className="w-12 h-12 rounded-full border-[3px] border-[#FFC93C] bg-[#FFF7ED] shadow-[0_3px_0_#FF8A3D] shrink-0 flex items-center justify-center overflow-hidden">
+              <FinoMascot className="w-11 h-11" mood="wave" />
             </span>
-            <span className="text-sm sm:text-lg font-extrabold tracking-tight text-[var(--text-primary)] truncate">
-              7Salah Scholar
+            <span className="leading-none truncate">
+              <span className="block text-xl sm:text-2xl font-black text-[#E85D04]">فيينو</span>
+              <span className="block text-[10px] font-extrabold text-[#0D9488] mt-0.5">ادرس معًا، لا وحدك</span>
             </span>
           </button>
 
@@ -896,7 +889,7 @@ export const ResearchApp: React.FC = () => {
                   setPendingEmailLinkPrompt(false);
                   setAuthModalOpen(true);
                 }}
-                className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl btn-gold-gradient text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[40px] px-3.5 py-1.5 rounded-2xl bg-[#FF8A3D] hover:bg-[#F97316] text-white shadow-[0_4px_0_#C2410C] active:translate-y-0.5 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.signInBtn}</span>
@@ -1508,7 +1501,7 @@ export const ResearchApp: React.FC = () => {
             aria-current={activeTab === "home" ? "page" : undefined}
             className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "home"
-                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
+                ? "bg-[#FFEDD5] text-[#C2410C] border-2 border-[#FF8A3D]/60 shadow-[0_3px_0_rgba(255,138,61,.45)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
@@ -1522,7 +1515,7 @@ export const ResearchApp: React.FC = () => {
             aria-current={isSearchCluster ? "page" : undefined}
             className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               isSearchCluster
-                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
+                ? "bg-[#FFEDD5] text-[#C2410C] border-2 border-[#FF8A3D]/60 shadow-[0_3px_0_rgba(255,138,61,.45)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >
@@ -1550,7 +1543,7 @@ export const ResearchApp: React.FC = () => {
             aria-current={activeTab === "community" || activeTab === "reels" ? "page" : undefined}
             className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer text-center leading-tight ${
               activeTab === "community" || activeTab === "reels"
-                ? "bg-[var(--tag-bg)] text-[var(--gold-text)] border border-[var(--gold)]/45 shadow-xs"
+                ? "bg-[#FFEDD5] text-[#C2410C] border-2 border-[#FF8A3D]/60 shadow-[0_3px_0_rgba(255,138,61,.45)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
             }`}
           >

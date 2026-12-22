@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { GraduationCap } from "lucide-react";
+import { FinoMascot } from "./FinoMascot";
 
 interface SplashIntroProps {
   emblemSrc: string;
@@ -76,25 +76,13 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({ emblemSrc }) => {
       }`}
     >
       <div
-        className="w-20 h-20 sm:w-24 sm:h-24 rounded-[22px] overflow-hidden border-2 border-[#D4AE74] bg-[#0A1938] shadow-lg flex items-center justify-center"
+        className="w-32 h-32 rounded-full border-4 border-[#FFC93C] bg-[#FFF7ED] shadow-lg flex items-center justify-center"
         style={{
           animation: "splashEmblemPop 420ms cubic-bezier(0.16, 1, 0.3, 1) both",
           willChange: "transform, opacity"
         }}
       >
-        {!imgFailed && emblemSrc ? (
-          <img
-            src={emblemSrc}
-            alt=""
-            width={96}
-            height={96}
-            decoding="async"
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <GraduationCap className="w-10 h-10 text-[#F4D992]" aria-hidden="true" />
-        )}
+        <FinoMascot className="w-28 h-28" mood="celebrate" />
       </div>
       <div
         className="text-base sm:text-lg font-extrabold tracking-tight text-[var(--text-primary)]"
@@ -103,7 +91,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({ emblemSrc }) => {
           willChange: "transform, opacity"
         }}
       >
-        7Salah Scholar
+        فيينو 🦊
       </div>
     </div>
   );
